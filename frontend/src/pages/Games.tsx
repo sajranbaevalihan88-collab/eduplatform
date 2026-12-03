@@ -9,7 +9,8 @@ function best(key: string): string | null {
 }
 
 export default function Games() {
-  const {t}=useLang()
+  const { t, lang } = useLang()
+  const gLang = lang === 'en' || lang === 'kg' ? lang : 'ru'
   const [projector, setProjector] = useState(() => {
     try { return document.documentElement.classList.contains('projector') } catch { return false }
   })
@@ -40,9 +41,49 @@ export default function Games() {
   const smBest = best('edu-soundmem-best')
   const c4Best = best('edu-c4-best')
   const blocadeBest = best('edu-blocade-best')
+  const bugBest = best('edu-bugfeature-best')
+  const monopolyBest = best('edu-monopoly-best')
   const isHost = canTeach()
 
   const cards = [
+    {
+      to: '/games/kyrgyz-monopoly',
+      icon: '🏔️',
+      title: gLang === 'en' ? 'Kyrgyz Monopoly' : 'Кыргыз Монополия',
+      desc:
+        gLang === 'en'
+          ? 'Board game across all of Kyrgyzstan: all 7 regions & Bishkek VIP, 3D dice, airports, Toktogul HPP, yurts, resorts, auctions & Jailoo jackpot!'
+          : gLang === 'kg'
+          ? 'Бүт Кыргызстан боюнча үстөл оюну: 7 облус жана Бишкек VIP, 3D кубиктер, аэропорттор, Токтогул ГЭСи, боз үйлөр, аукциондор жана Жайлоо джекпоту!'
+          : 'Настольная игра по всему Кыргызстану: все 7 областей и Бишкек VIP, 3D-кости, аэропорты, Токтогульская ГЭС, юрты, курорты, аукционы и джекпот Жайлоо!',
+      best: monopolyBest
+        ? `🏆 ${monopolyBest}`
+        : gLang === 'en'
+        ? 'NEW · 3D Dice · 7 Regions + Bishkek'
+        : gLang === 'kg'
+        ? 'ЖАҢЫ · 3D Кубик · 7 облус + Бишкек'
+        : 'NEW · 3D-кости · 7 областей + Бишкек',
+      ready: true,
+    },
+    {
+      to: '/games/bug-feature',
+      icon: '👾',
+      title: gLang === 'en' ? 'BUG = FEATURE' : gLang === 'kg' ? 'КАТА = ФИЧА' : 'БАГ = ФИЧА',
+      desc:
+        gLang === 'en'
+          ? 'Logic puzzle without boring quizzes: world rules sit on the floor as pushable code blocks (WALL = STOP, NOT, AND, FLOAT). Rewrite reality & build custom levels!'
+          : gLang === 'kg'
+          ? 'Тестсиз логикалык баш катырма: оюн эрежелери полдо код блоктору түрүндө жатат (ДУБАЛ = ТОКТО, NOT, AND, УЧУУ). Сөздөрдү түртүп эрежелерди өзгөрт!'
+          : 'Логическая головоломка без тестов: законы мира лежат прямо на полу в виде блоков кода (СТЕНА = СТОП, NOT, AND, ПОЛЁТ). Двигай слова, взламывай правила и создавай свои уровни!',
+      best: bugBest
+        ? `🏆 ${bugBest}`
+        : gLang === 'en'
+        ? 'NEW · 24 Random Levels + Editor'
+        : gLang === 'kg'
+        ? 'ЖАҢЫ · 24 деңгээл + Конструктор'
+        : 'NEW · Генератор + 15 уровней',
+      ready: true,
+    },
     {
       to: isHost ? '/mafia/host' : '/mafia', icon: '🕵️', title: 'Школьная Мафия Live',
       desc: 'Логика, тактика и дедукция на весь класс: вход по PIN/QR, роли Мафия, Дон, Доктор, Шериф и Мирные под контролем учителя.',

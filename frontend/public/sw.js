@@ -6,11 +6,12 @@
  * - Privacy-safe: clears API cache on logout via postMessage({ type: 'CLEAR_API_CACHE' }).
  */
 
-const CACHE_VERSION = 'edu-v6'
+const CACHE_VERSION = 'edu-v7'
 const SHELL_CACHE = `${CACHE_VERSION}-shell`
 const ASSET_CACHE = `${CACHE_VERSION}-assets`
 const API_CACHE = `${CACHE_VERSION}-api`
-const VALID_CACHES = new Set([SHELL_CACHE, ASSET_CACHE, API_CACHE])
+const OFFLINE_MEDIA_CACHE = 'edu-offline-media-v1'
+const VALID_CACHES = new Set([SHELL_CACHE, ASSET_CACHE, API_CACHE, OFFLINE_MEDIA_CACHE])
 
 const PRECACHE_SHELL = [
   '/',
@@ -48,6 +49,7 @@ const CACHEABLE_API_PREFIXES = [
   '/api/subjects',
   '/api/lessons',
   '/api/presentations',
+  '/api/tests',
   '/api/code-tasks',
   '/api/programs',
 ]
@@ -124,6 +126,7 @@ self.addEventListener('message', (event) => {
     self.skipWaiting()
   } else if (msg.type === 'CLEAR_API_CACHE') {
     caches.delete(API_CACHE).catch(() => {})
+    caches.delete(OFFLINE_MEDIA_CACHE).catch(() => {})
   }
 })
 

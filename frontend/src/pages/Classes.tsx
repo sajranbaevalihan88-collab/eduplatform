@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import client from '../api/client'
-import { GraduationCap, Plus, Copy, Check, LogOut, Users, UsersRound, Search, Wallet } from 'lucide-react'
+import { GraduationCap, Plus, Copy, Check, LogOut, Users, UsersRound, Search, Wallet, Trophy, Flame } from 'lucide-react'
 import { useLang } from '../context/LangContext'
 import { canTeach, getRole } from '../utils/role'
 import { toast } from '../context/UIContext'
@@ -21,6 +21,8 @@ export default function Classes(){
   const [creating,setCreating]=useState(false)
   const [form,setForm]=useState({title:'',description:'',color:'#3B82F6',subject:'',is_paid:false,price:'',payment_details:''})
   const [subjects,setSubjects]=useState<any[]>([])
+  const [tournament,setTournament]=useState<any[]>([])
+  const [showTournament,setShowTournament]=useState(false)
   const [copied,setCopied]=useState<number|null>(null)
   const role = getRole()
   const isAdmin = role === 'admin'
@@ -53,6 +55,9 @@ export default function Classes(){
         .then(r => setSubjects(Array.isArray(r.data) ? r.data : (r.data?.results || [])))
         .catch(() => {})
     }
+    client.get('/classrooms/tournament/')
+      .then(r => setTournament(Array.isArray(r.data?.standings) ? r.data.standings : []))
+      .catch(() => {})
   }, [teach])
 
   const create=async()=>{
@@ -205,6 +210,46 @@ export default function Classes(){
               ))}
             </div>
             <button onClick={create} className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] rounded-xl bg-indigo-600 text-white font-semibold flex items-center justify-center">{t('create')}</button>
+          </div>
+        </div>
+      )}
+
+      {/* Турнир классов: командный рейтинг по баллам и активности */}
+      {tournament.some(x => x.points > 0) && (
+        <div className="rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-gradient-to-r from-amber-50/80 via-white to-indigo-50/60 dark:from-amber-950/25 dark:via-slate-900 dark:to-indigo-950/25 p-4 space-y-3" data-testid="classes-tournament">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Trophy size={19} className="text-amber-500 shrink-0" />
+              <span className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">Турнир классов</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">({tournament.length})</span>
+            </div>
+            {tournament.length > 3 && (
+              <button
+                type="button"
+                onClick={() => setShowTournament(v => !v)}
+                className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline min-h-[36px] px-2"
+              >
+                {showTournament ? 'Свернуть' : `Показать все (${tournament.length})`}
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {(showTournament ? tournament : tournament.slice(0, 3)).map((row: any, i: number) => (
+              <Link
+                key={row.classroom_id}
+                to={`/classes/${row.classroom_id}`}
+                className="flex items-center gap-3 p-3 rounded-xl bg-white/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 hover:border-indigo-400 transition min-h-[56px]"
+              >
+                <span className="text-xl shrink-0">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${row.rank}`}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-sm text-slate-900 dark:text-white truncate">{row.title}</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">ср. {row.avg_pct}% · {row.students_count} уч.</div>
+                </div>
+                <span className="inline-flex items-center gap-0.5 text-xs font-extrabold text-amber-600 dark:text-amber-400 shrink-0">
+                  <Flame size={13} /> {row.points}
+                </span>
+              </Link>
+            ))}
           </div>
         </div>
       )}

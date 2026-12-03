@@ -12,6 +12,7 @@ import {
 import { extractPages, isLegacyBoardMeta, importLegacyPages } from '../board/legacy'
 import { PenStrokeShapeUtil, type PenPoint } from '../board/PenStrokeShapeUtil'
 import GraphBuilderModal from '../board/GraphBuilderModal'
+import { prefetchBoard3D } from '../utils/prefetch'
 
 const Board3D = lazy(() => import('../components/Board3D'))
 
@@ -91,6 +92,17 @@ export default function Board() {
   const bgMenuRef = useRef<HTMLDivElement | null>(null)
   const langRef = useRef(lang)
   langRef.current = lang
+
+  // Фоновая предзагрузка 3D-движка в свободный кадр браузера — переход в «3D Фигуры» становится мгновенным
+  useEffect(() => {
+    const w = window as any
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(() => prefetchBoard3D(), { timeout: 2000 })
+      return () => w.cancelIdleCallback?.(id)
+    }
+    const tid = window.setTimeout(() => prefetchBoard3D(), 1100)
+    return () => window.clearTimeout(tid)
+  }, [])
 
   // Регулируемый карандаш/маркер: произвольный цвет HEX + плавный размер 1..40 px
   const [penColor, setPenColor] = useState<string>('#0f172a')
@@ -739,8 +751,13 @@ export default function Board() {
       )}
 
       {mode === '3d' && (
-        <div className="absolute inset-0 z-10 bg-slate-100">
-          <Suspense fallback={<div className="h-full flex items-center justify-center text-slate-400 text-sm">Загрузка 3D…</div>}>
+        <div className="absolute inset-0 z-10 bg-gradient-to-b from-sky-50 to-slate-100 dark:from-slate-900 dark:to-slate-950">
+          <Suspense fallback={
+            <div className="h-full flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-300 text-sm">
+              <div className="w-9 h-9 rounded-full border-3 border-indigo-200 dark:border-indigo-900 border-t-indigo-600 animate-spin" />
+              <span className="font-semibold">Готовим 3D-стереометрию…</span>
+            </div>
+          }>
             <Board3D onSnapshot={on3dSnapshot} />
           </Suspense>
         </div>
@@ -759,7 +776,7 @@ export default function Board() {
           <span className="font-bold hidden sm:inline text-sm">{title}</span>
           <div className="hidden sm:flex p-0.5 rounded-lg bg-white/10 text-xs font-bold">
             <button onClick={() => { flushDraft(); setMode('2d') }} className={`px-2.5 py-1 rounded-md ${mode === '2d' ? 'bg-white text-slate-900' : 'text-white/75'}`}>2D</button>
-            <button onClick={() => { flushDraft(); setMode('3d') }} className={`px-2.5 py-1 rounded-md ${mode === '3d' ? 'bg-white text-slate-900' : 'text-white/75'}`}>3D</button>
+            <button onMouseEnter={prefetchBoard3D} onFocus={prefetchBoard3D} onClick={() => { flushDraft(); setMode('3d') }} className={`px-2.5 py-1 rounded-md ${mode === '3d' ? 'bg-white text-slate-900' : 'text-white/75'}`}>3D</button>
           </div>
           <input value={title} onChange={e => setTitle(e.target.value)} aria-label={t('board_title')}
             className="sm:hidden flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-white/10 text-white text-sm font-medium placeholder:text-white/50" />
@@ -859,6 +876,8 @@ export default function Board() {
             2D Доска
           </button>
           <button
+            onMouseEnter={prefetchBoard3D}
+            onFocus={prefetchBoard3D}
             onClick={() => { flushDraft(); setMode('3d') }}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${mode === '3d' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}
           >

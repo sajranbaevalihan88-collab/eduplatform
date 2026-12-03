@@ -93,6 +93,7 @@ const Portfolio = lazy(() => import('./pages/Portfolio'))
 const TeacherAI = lazy(() => import('./pages/TeacherAI'))
 const Diary = lazy(() => import('./pages/Diary'))
 const Children = lazy(() => import('./pages/Children'))
+const AdminPanel = lazy(() => import('./pages/AdminPanel'))
 const Notes = lazy(() => import('./pages/Notes'))
 const Guide = lazy(() => import('./pages/Guide'))
 const Games = lazy(() => import('./pages/Games'))
@@ -107,6 +108,8 @@ const MathBattle = lazy(() => import('./pages/MathBattle'))
 const SoundMemory = lazy(() => import('./pages/SoundMemory'))
 const ConnectFour = lazy(() => import('./pages/ConnectFour'))
 const Blocade = lazy(() => import('./pages/Blocade'))
+const BugIsFeature = lazy(() => import('./pages/BugIsFeature'))
+const KyrgyzMonopoly = lazy(() => import('./pages/KyrgyzMonopoly'))
 const LiveQuizHost = lazy(() => import('./pages/LiveQuizHost'))
 const LiveQuizPlay = lazy(() => import('./pages/LiveQuizPlay'))
 const MafiaHost = lazy(() => import('./pages/MafiaHost'))
@@ -153,6 +156,7 @@ export default function App() {
                 <Route path="/diary" element={<PrivateRoute><Diary /></PrivateRoute>} />
 
                 <Route path="/children" element={<PrivateRoute><Children /></PrivateRoute>} />
+                <Route path="/admin-panel" element={<PrivateRoute><AdminPanel /></PrivateRoute>} />
                 <Route path="/code" element={<CodeLab />} />
                 <Route path="/notes" element={<PrivateRoute><Notes /></PrivateRoute>} />
                 <Route path="/word" element={<PrivateRoute><WordEditor /></PrivateRoute>} />
@@ -169,6 +173,8 @@ export default function App() {
                 <Route path="/games/sound-memory" element={<SoundMemory />} />
                 <Route path="/games/connect-four" element={<ConnectFour />} />
                 <Route path="/games/blocade" element={<Blocade />} />
+                <Route path="/games/bug-feature" element={<BugIsFeature />} />
+                <Route path="/games/kyrgyz-monopoly" element={<KyrgyzMonopoly />} />
                 <Route path="/live" element={<LiveQuizPlay />} />
                 <Route path="/live/host" element={<TeacherRoute><LiveQuizHost /></TeacherRoute>} />
                 <Route path="/mafia" element={<MafiaPlay />} />

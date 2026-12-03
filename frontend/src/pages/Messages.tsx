@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import client from '../api/client'
 import { toast } from '../context/UIContext'
 import { useLang } from '../context/LangContext'
@@ -131,6 +132,7 @@ function renderTextWithLinks(text: string, isMine: boolean) {
 
 export default function Messages() {
   const { t } = useLang()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [threads, setThreads] = useState<Thread[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
   const [peer, setPeer] = useState<PeerInfo | null>(null)
@@ -181,6 +183,23 @@ export default function Messages() {
     const iv = setInterval(loadThreads, 8000)
     return () => clearInterval(iv)
   }, [loadThreads, loadContacts])
+
+  // Автооткрытие диалога при переходе по ссылке /messages?with=<id> (например из «Мои дети» -> «Написать учителю»)
+  useEffect(() => {
+    const withId = Number(searchParams.get('with') || '0')
+    if (!withId || peer?.id === withId) return
+    const fromContact = contacts.find(c => c.id === withId)
+    if (fromContact) {
+      setPeer({ id: fromContact.id, username: fromContact.username, first_name: fromContact.first_name, role: fromContact.role, via_children: fromContact.via_children })
+      setSearchParams({}, { replace: true })
+      return
+    }
+    const fromThread = threads.find(th => th.user === withId)
+    if (fromThread) {
+      setPeer({ id: fromThread.user, username: fromThread.username, first_name: fromThread.first_name, role: fromThread.role, via_children: fromThread.via_children })
+      setSearchParams({}, { replace: true })
+    }
+  }, [searchParams, contacts, threads, peer, setSearchParams])
 
   const openPeer = useCallback((p: PeerInfo) => {
     setPeer(p)

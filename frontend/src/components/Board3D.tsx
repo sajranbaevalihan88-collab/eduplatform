@@ -868,6 +868,11 @@ export default function Board3D({ onSnapshot }: { onSnapshot: (dataUrl: string) 
     }
     ;(window as any).__bd3 = { count: () => itemsRef.current.length, sel: () => selRef.current }
 
+    // Мгновенный живой старт 3D-сцены: вместо пустой сетки сразу показываем базовый куб с формулами
+    if (itemsRef.current.length === 0) {
+      addItem(0, 0, { ty: 'cube', s: 1.6, col: '#4F46E5', st: 'solid', noUndo: true })
+    }
+
     // Горячие клавиши 3D-доски
     const onKey = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return

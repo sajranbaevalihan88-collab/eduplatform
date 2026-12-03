@@ -46,10 +46,11 @@ _BLOCKED_JS_RE = [
 # Строгий белый список безопасных модулей Python для школьных задач (вместо неполного denylist)
 _SAFE_PY_MODULES = {
     'math', 'cmath', 'random', 'statistics', 'decimal', 'fractions', 'numbers',
-    'datetime', 'time', 'collections', 'itertools', 'functools', 'operator',
-    'string', 're', 'json', 'hashlib', 'hmac', 'base64', 'copy', 'textwrap',
-    'difflib', 'unicodedata', 'enum', 'dataclasses', 'typing', 'heapq',
-    'bisect', 'array', 'queue', 'abc',
+    'datetime', 'time', 'calendar', 'collections', 'itertools', 'functools', 'operator',
+    'string', 're', 'json', 'csv', 'html', 'hashlib', 'hmac', 'base64', 'binascii',
+    'copy', 'textwrap', 'pprint', 'difflib', 'unicodedata', 'enum', 'dataclasses',
+    'typing', 'heapq', 'bisect', 'array', 'queue', 'abc', 'colorsys', 'graphlib',
+    'keyword', 'secrets', 'uuid', 'zlib', 'struct',
 }
 
 # Опасные встроенные имена — запрещены везде (не только в прямом вызове, чтобы заблокировать f = open)

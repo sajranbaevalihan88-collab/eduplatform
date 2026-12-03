@@ -484,6 +484,8 @@ def set_user_password_view(request):
     from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
     for t in OutstandingToken.objects.filter(user=u):
         BlacklistedToken.objects.get_or_create(token=t)
+    from .admin_api import record_admin_audit
+    record_admin_audit(request.user, 'set_password', u.username, 'Пароль сброшен администратором')
     return Response({'status': 'ok', 'username': u.username})
 
 @api_view(['POST'])
@@ -505,6 +507,8 @@ def delete_user_view(request):
     if (u.is_staff or getattr(u, 'role', None) == 'admin') and not request.user.is_superuser:
         return Response({'error': 'Сотрудников может удалить только суперпользователь'}, status=status.HTTP_403_FORBIDDEN)
     u.delete()
+    from .admin_api import record_admin_audit
+    record_admin_audit(request.user, 'delete_user', username, 'Аккаунт удалён')
     return Response({'status': 'ok', 'deleted': username})
 
 @api_view(['GET'])
@@ -609,8 +613,13 @@ def parents_link_view(request):
         deleted, _ = ParentLink.objects.filter(parent=parent, student=student).delete()
         if not deleted:
             return Response({'error': 'Эта связка и так не существует'}, status=status.HTTP_400_BAD_REQUEST)
+        from .admin_api import record_admin_audit
+        record_admin_audit(request.user, 'parent_unlink', f'{parent.username} -/- {student.username}', 'Отвязка ребёнка')
         return Response({'status': 'ok', 'action': 'unlinked'})
     link, created = ParentLink.objects.get_or_create(parent=parent, student=student)
+    if created:
+        from .admin_api import record_admin_audit
+        record_admin_audit(request.user, 'parent_link', f'{parent.username} -> {student.username}', 'Привязка ребёнка')
     return Response({'status': 'ok', 'action': 'linked' if created else 'already', 'link_id': link.id})
 
 @api_view(['GET'])

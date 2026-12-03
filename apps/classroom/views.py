@@ -614,6 +614,99 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
         lines.append('💡 Советы учителю: назначьте персональные задания ученикам из списка «Кого нужно подтянуть» и разберите темы с пробелами (<50%).')
         return Response({'report': '\n'.join(lines), 'source': 'offline', 'stats': stats})
 
+    @action(detail=True, methods=['get'])
+    def leaderboard(self, request, pk=None):
+        """Рейтинг учеников внутри класса (XP по сданным заданиям и среднему баллу)."""
+        room = self.get_object()
+        if not room.has_access(request.user):
+            raise PermissionDenied('Нет доступа к рейтингу этого класса')
+        enrollments = list(
+            room.enrollments.exclude(access_granted=False).select_related('student').all()
+        )
+        assignments = list(room.assignments.all())
+        max_by_a = {a.id: (a.max_score or 100) for a in assignments}
+        total_tasks = len(assignments)
+        subs = Submission.objects.filter(assignment__in=assignments)
+        by_student = {}
+        for s in subs:
+            by_student.setdefault(s.student_id, []).append(s)
+
+        rows = []
+        for e in enrollments:
+            st = e.student
+            st_subs = by_student.get(st.id, [])
+            pcts = [
+                min(100.0, max(0.0, (s.score / max_by_a.get(s.assignment_id, 100)) * 100.0))
+                for s in st_subs if s.score is not None
+            ]
+            completed = len(st_subs)
+            avg_pct = round(sum(pcts) / len(pcts), 1) if pcts else 0.0
+            xp = int(round(avg_pct * completed))
+            full_name = f"{st.first_name or ''} {st.last_name or ''}".strip()
+            rows.append({
+                'student_id': st.id,
+                'username': st.username,
+                'display_name': full_name or st.username,
+                'avg_pct': avg_pct,
+                'completed': completed,
+                'total_tasks': total_tasks,
+                'xp': xp,
+            })
+
+        rows.sort(key=lambda r: (-r['xp'], -r['avg_pct'], -r['completed'], r['display_name']))
+        my_rank = None
+        for idx, row in enumerate(rows, start=1):
+            row['rank'] = idx
+            if row['student_id'] == request.user.id:
+                my_rank = idx
+        return Response({
+            'classroom_id': room.id,
+            'classroom_title': room.title,
+            'total_tasks': total_tasks,
+            'my_rank': my_rank,
+            'entries': rows,
+        })
+
+    @action(detail=False, methods=['get'])
+    def tournament(self, request):
+        """Турнирная таблица видимых пользователю классов (средний балл и активность)."""
+        rooms = list(_visible_classrooms(request.user).select_related('owner', 'subject')[:50])
+        if not rooms:
+            return Response({'standings': []})
+        room_ids = [r.id for r in rooms]
+        enroll_counts = {}
+        for e in Enrollment.objects.filter(classroom_id__in=room_ids).exclude(access_granted=False).values('classroom_id'):
+            enroll_counts[e['classroom_id']] = enroll_counts.get(e['classroom_id'], 0) + 1
+        subs = Submission.objects.filter(
+            assignment__classroom_id__in=room_ids, score__isnull=False
+        ).select_related('assignment')
+        room_pcts = {}
+        for s in subs:
+            cid = s.assignment.classroom_id
+            m = s.assignment.max_score or 100
+            pct = min(100.0, max(0.0, (s.score / m) * 100.0))
+            room_pcts.setdefault(cid, []).append(pct)
+
+        standings = []
+        for r in rooms:
+            pcts = room_pcts.get(r.id, [])
+            st_cnt = enroll_counts.get(r.id, 0)
+            avg_pct = round(sum(pcts) / len(pcts), 1) if pcts else 0.0
+            total_xp = int(round(sum(pcts)))
+            standings.append({
+                'classroom_id': r.id,
+                'title': r.title,
+                'color': r.color,
+                'students_count': st_cnt,
+                'submissions_count': len(pcts),
+                'avg_pct': avg_pct,
+                'points': total_xp,
+            })
+        standings.sort(key=lambda x: (-x['points'], -x['avg_pct'], -x['students_count'], x['title']))
+        for idx, item in enumerate(standings, start=1):
+            item['rank'] = idx
+        return Response({'standings': standings[:10]})
+
 
 class AssignmentViewSet(viewsets.ModelViewSet):
     serializer_class = AssignmentSerializer

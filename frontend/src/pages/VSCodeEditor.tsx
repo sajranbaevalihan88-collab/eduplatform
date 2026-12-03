@@ -16,6 +16,12 @@ import {
   type AutoTestItem,
 } from '../components/vscode/vscodeTemplates'
 import { VSCodeTemplatesModal, VSCodeTasksModal } from '../components/vscode/VSCodeModals'
+import {
+  detectBrowserPythonLibs,
+  buildPyodidePreviewDoc,
+  BROWSER_PY_MODULE_MAP,
+  EDUCATIONAL_PY_LIBS_SUMMARY,
+} from '../components/vscode/pyBrowserRuntime'
 
 configureMonacoLocale()
 
@@ -450,6 +456,11 @@ export default function VSCodeEditor(){
   const imageInputRef=useRef<HTMLInputElement>(null)
   const [mobPrev, setMobPrev] = useState(false)
   const [jsPreviewOpen, setJsPreviewOpen] = useState(false)
+  const [forceBrowserPy, setForceBrowserPy] = useState(false)
+  const [pyPreviewOpen, setPyPreviewOpen] = useState(false)
+  const [pyPreviewDoc, setPyPreviewDoc] = useState('')
+  const [pyIframeKey, setPyIframeKey] = useState(0)
+  const [pyRunning, setPyRunning] = useState(false)
   const [showPreviewConsole, setShowPreviewConsole] = useState(false)
   const [imgMeta, setImgMeta] = useState<{ w: number; h: number } | null>(null)
   const [imgZoom, setImgZoom] = useState<'fit' | '100' | '50'>('fit')
@@ -512,8 +523,11 @@ export default function VSCodeEditor(){
     setPreviewLogs([])
     setMobPrev(false)
     setFilesOpen(false)
+    setPyPreviewOpen(false)
+    setPyPreviewDoc('')
+    setPyRunning(false)
     if (entryObj.lang === 'html') setPreviewNonce((n) => n + 1)
-    toast(`Открыт шаблон «${tpl.title}»`, 'success')
+    toast(entryObj.lang === 'python' ? `Открыт шаблон «${tpl.title}» — нажмите Run` : `Открыт шаблон «${tpl.title}»`, 'success')
   }
 
   const selectPracticeTask = (task: PracticeCodeTask) => {
@@ -686,12 +700,10 @@ export default function VSCodeEditor(){
   const [previewLogs,setPreviewLogs]=useState<{kind:string,text:string}[]>([])
   const [previewNonce,setPreviewNonce]=useState(0)
   const [fullPreviewOpen,setFullPreviewOpen]=useState(false)
-  const fullPreviewIframeRef=useRef<HTMLIFrameElement>(null)
   useEffect(()=>{
     const onMsg=(e:MessageEvent)=>{
       const fromMain = iframeRef.current && e.source === iframeRef.current.contentWindow
-      const fromFull = fullPreviewIframeRef.current && e.source === fullPreviewIframeRef.current.contentWindow
-      if(!fromMain && !fromFull) return
+      if(!fromMain) return
       const d=e.data as any
       if(d && d.__edp_console===1){
         if (d.kind === 'clear') {
@@ -701,6 +713,17 @@ export default function VSCodeEditor(){
         const kind = d.kind === 'error' || d.kind === 'warn' ? d.kind : 'log'
         const text = String(d.text || '').slice(0, 2000)
         setPreviewLogs(ls=>[...ls.slice(-200), {kind, text}])
+      } else if(d && d.__edp_py===1){
+        if(d.kind === 'stdout' || d.kind === 'stderr'){
+          const chunk = String(d.text || '')
+          setOutput(prev => (prev + chunk).slice(-25000))
+          if(d.kind === 'stderr') setShowOutput(true)
+        } else if(d.kind === 'done'){
+          setPyRunning(false)
+          setRunning(false)
+          if(d.passed) toast(t('vsc_py_done'), 'success')
+          else toast(t('vsc_py_err'), 'error')
+        }
       }
     }
     window.addEventListener('message',onMsg)
@@ -714,13 +737,45 @@ export default function VSCodeEditor(){
     const doc=buildPreviewDoc(files, entryName)
     setPreviewSrcDoc(doc)
     if(iframeRef.current) iframeRef.current.srcdoc=doc
-    if(fullPreviewIframeRef.current) fullPreviewIframeRef.current.srcdoc=doc
     if(window.innerWidth < 1024) setMobPrev(true)
   }
+  const detectedPyLibs = useMemo(
+    () => (active.lang === 'python' ? detectBrowserPythonLibs(active.content, files) : []),
+    [active.lang, active.content, files]
+  )
+  const isPyPreview = active.lang === 'python' && pyPreviewOpen && Boolean(pyPreviewDoc)
   const hasHtmlFile = useMemo(()=> files.some(f=>getLang(f.name)==='html'), [files])
-  const canShowPreview = active.lang==='html' || active.lang==='css' || ((active.lang==='javascript' || active.lang==='image') && hasHtmlFile)
-  const showDesktopPreview = active.lang==='html' || active.lang==='css' || (jsPreviewOpen && canShowPreview)
+  const canShowPreview = active.lang==='html' || active.lang==='css' || isPyPreview || ((active.lang==='javascript' || active.lang==='image') && hasHtmlFile)
+  const showDesktopPreview = active.lang==='html' || active.lang==='css' || isPyPreview || (jsPreviewOpen && canShowPreview)
   const imageCount = useMemo(()=> files.filter(f=>f.lang==='image').length, [files])
+
+  const stopBrowserPython = () => {
+    setPyPreviewDoc('')
+    setPyPreviewOpen(false)
+    setFullPreviewOpen(false)
+    setPyRunning(false)
+    setRunning(false)
+    setMobPrev(false)
+  }
+
+  const runBrowserPython = (libsOverride?: string[]) => {
+    const libs = libsOverride ?? detectBrowserPythonLibs(active.content, files)
+    const hasGui = libs.some((l) => BROWSER_PY_MODULE_MAP[l]?.gui)
+    setUseLive(false)
+    live.close()
+    setExplanation(null)
+    const libNames = libs.map((l) => BROWSER_PY_MODULE_MAP[l]?.label || l)
+    setOutput(`▶ ${active.name} [Python в браузере${libNames.length ? ': ' + libNames.join(', ') : ''}]\n`)
+    if (!hasGui) setShowOutput(true)
+    if (hasGui) setSplitPct((p) => (p > 46 ? 42 : p))
+    const doc = buildPyodidePreviewDoc(files, active.name, active.content, libs, stdinInput)
+    setPyPreviewDoc(doc)
+    setPyPreviewOpen(true)
+    setPyIframeKey((k) => k + 1)
+    setPyRunning(true)
+    setRunning(true)
+    if (window.innerWidth < 1024) setMobPrev(true)
+  }
 
   const uploadImages = async (fileList: FileList | File[] | null) => {
     if (!fileList || !fileList.length) return
@@ -810,7 +865,10 @@ export default function VSCodeEditor(){
     window.addEventListener('storage',onAuth)
     window.addEventListener('auth-change',onAuth as any)
     const onKey=(e:KeyboardEvent)=>{
-      if(e.key==='Escape' && isFull){ setIsFull(false); return }
+      if(e.key==='Escape'){
+        if(fullPreviewOpen){ setFullPreviewOpen(false); return }
+        if(isFull){ setIsFull(false); return }
+      }
       if((e.ctrlKey||e.metaKey)&& e.key.toLowerCase()==='p' && !e.shiftKey){ e.preventDefault(); setShowCmd(v=>!v) }
       if((e.ctrlKey||e.metaKey)&& e.key.toLowerCase()==='k'){ e.preventDefault(); setShowCmd(true) }
       if((e.ctrlKey||e.metaKey)&& e.key.toLowerCase()==='s'){ e.preventDefault(); handleSave() }
@@ -818,7 +876,7 @@ export default function VSCodeEditor(){
     }
     window.addEventListener('keydown',onKey)
     return()=>{window.removeEventListener('storage',onAuth); window.removeEventListener('auth-change',onAuth as any); window.removeEventListener('keydown',onKey)}
-  },[active, isFull])
+  },[active, isFull, fullPreviewOpen])
 
   useEffect(()=>{
     try{ localStorage.setItem('vscode-files', JSON.stringify(files)) }
@@ -996,10 +1054,17 @@ export default function VSCodeEditor(){
       toast(t('vsc_preview_upd'),'success')
       return
     }
-    // Проект целиком — только если включён режим Проект или это Flask/django/pygame.
-    const needProject = projectMode || requirements.trim() ||
-      active.content.includes('Flask(') || active.content.includes('import django') || active.content.includes('import pygame') ||
-      files.some(f=> f.name==='manage.py');
+    // Расширенные учебные библиотеки Python (tkinter, turtle, pygame, numpy, matplotlib, pandas, sympy, scipy, PIL, sqlite3 и др.)
+    // запускаются прямо в изолированном браузерном Python (Pyodide) с живым GUI/графиками в панели Preview.
+    const isBackendFramework = active.content.includes('Flask(') || active.content.includes('import django') || files.some(f => f.name === 'manage.py')
+    if (active.lang === 'python' && !isBackendFramework) {
+      const libs = detectBrowserPythonLibs(active.content, files)
+      if (forceBrowserPy || libs.length > 0) {
+        return runBrowserPython(libs)
+      }
+    }
+    // Проект целиком — только если включён режим Проект или это Flask/django.
+    const needProject = projectMode || requirements.trim() || isBackendFramework;
     if(needProject){
       return runProject(projectMode ? undefined : active.name)
     }
@@ -1113,7 +1178,7 @@ export default function VSCodeEditor(){
         }
       }}
       className={isFull
-        ? 'fixed inset-0 z-50 flex flex-col bg-[#1e1e1e] border border-[#2d2d2d] overflow-hidden text-sm relative'
+        ? 'fixed inset-0 z-[90] flex flex-col bg-[#1e1e1e] overflow-hidden text-sm'
         : '-m-4 mb-[-7rem] lg:-m-8 flex flex-col h-[calc(100dvh-64px-env(safe-area-inset-top))] pb-[calc(57px+env(safe-area-inset-bottom))] lg:pb-0 bg-[#1e1e1e] border border-[#2d2d2d] overflow-hidden text-sm relative'
       }
     >
@@ -1281,14 +1346,15 @@ export default function VSCodeEditor(){
                       if(window.innerWidth < 1024){
                         setMobPrev(v=>!v)
                       } else {
-                        if(active.lang==='html' || active.lang==='css') setMobPrev(v=>!v)
+                        if(isPyPreview) setPyPreviewOpen(v=>!v)
+                        else if(active.lang==='html' || active.lang==='css') setMobPrev(v=>!v)
                         else setJsPreviewOpen(v=>!v)
                       }
                     }}
-                    className={`h-8 px-2.5 lg:h-6 lg:px-2 rounded text-xs flex items-center justify-center gap-1 font-semibold shrink-0 ${(mobPrev || (active.lang!=='html' && active.lang!=='css' && jsPreviewOpen)) ? 'bg-[#007acc] text-white' : 'bg-[#007acc]/90 hover:bg-[#007acc] text-white'}`}
+                    className={`h-8 px-2.5 lg:h-6 lg:px-2 rounded text-xs flex items-center justify-center gap-1 font-semibold shrink-0 ${(mobPrev || isPyPreview || (active.lang!=='html' && active.lang!=='css' && jsPreviewOpen)) ? 'bg-[#007acc] text-white' : 'bg-[#007acc]/90 hover:bg-[#007acc] text-white'}`}
                     title={t('vsc_prev_title')}
                   >
-                    {mobPrev ? `◂ ${t('vsc_code')}` : (active.lang!=='html' && active.lang!=='css' && jsPreviewOpen ? `Скрыть превью` : `${t('vsc_preview')} ▸`)}
+                    {mobPrev ? `◂ ${t('vsc_code')}` : (isPyPreview ? 'Скрыть окно Python' : (active.lang!=='html' && active.lang!=='css' && jsPreviewOpen ? `Скрыть превью` : `${t('vsc_preview')} ▸`))}
                   </button>
                 )}
                 <span className="w-px h-4 bg-[#3c3c3c] mx-0.5 hidden sm:block shrink-0"/>
@@ -1298,7 +1364,7 @@ export default function VSCodeEditor(){
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 <button onClick={handleSave} disabled={saving} className="h-8 sm:h-6 px-2.5 rounded bg-[#0e639c] hover:bg-[#1177bb] text-white text-xs flex items-center gap-1 shrink-0"><Save size={11}/><span className="hidden sm:inline">{saving?'..':'Save'}</span></button>
-                <button onClick={run} disabled={running} title={t('vsc_run_title')} className="h-8 sm:h-7 px-3 sm:px-3.5 rounded-lg bg-[#16825d] hover:bg-[#1a9c6e] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow shrink-0"><Play size={12}/>{running?'...':'Run'}</button>
+                <button onClick={run} disabled={running && !isPyPreview} title={t('vsc_run_title')} className="h-8 sm:h-7 px-3 sm:px-3.5 rounded-lg bg-[#16825d] hover:bg-[#1a9c6e] text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow shrink-0"><Play size={12}/>{(running && !isPyPreview)?'...':'Run'}</button>
               </div>
             </div>
           </div>
@@ -1311,13 +1377,43 @@ export default function VSCodeEditor(){
               }
             </span>
           </div>
-          {/* Проект-бар для мини-проектов (django/pygame) — компакт, на телефоне в 2 ряда */}
+          {/* Проект-бар + режим учебных библиотек Python (tkinter, turtle, pygame, numpy, matplotlib, pandas, sympy, scipy, PIL, sqlite3) */}
           <div className="min-h-[2rem] bg-[#252526] flex flex-wrap items-center gap-1.5 px-2 py-1 text-xs border-b border-[#2d2d2d] shrink-0">
             <label className="flex items-center gap-1 text-slate-400 cursor-pointer"><input type="checkbox" checked={projectMode} onChange={e=>setProjectMode(e.target.checked)} className="w-3 h-3"/> {t('vsc_project')}</label>
             <select value={entry} onChange={e=>setEntry(e.target.value)} className="bg-[#3c3c3c] border border-transparent focus:border-[#007acc] text-white text-xs rounded px-1 py-0.5 max-w-[140px]">
               {files.filter(f=>f.lang!=='image').map(f=> <option key={f.id} value={f.name}>{f.name}</option>)}
             </select>
-            <input value={requirements} onChange={e=>setRequirements(e.target.value)} placeholder="requirements: django pygame" className="flex-1 min-w-0 bg-[#3c3c3c] border border-transparent focus:border-[#007acc] text-white text-xs rounded px-2 py-0.5 hidden sm:block" title={t('vsc_req_hint')}/>
+            {active.lang === 'python' ? (
+              <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
+                <label
+                  className="flex items-center gap-1 text-sky-300 cursor-pointer select-none whitespace-nowrap"
+                  title={`Включает Python 3.12 в браузере (Pyodide) с поддержкой: ${EDUCATIONAL_PY_LIBS_SUMMARY.join(', ')}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={forceBrowserPy || detectedPyLibs.length > 0}
+                    onChange={e => setForceBrowserPy(e.target.checked)}
+                    className="w-3 h-3 accent-sky-400"
+                  />
+                  <span>Библиотеки Python</span>
+                </label>
+                {detectedPyLibs.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {detectedPyLibs.slice(0, 5).map(lib => (
+                      <span key={lib} className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/35 text-sky-200 font-mono text-[10.5px]">
+                        {BROWSER_PY_MODULE_MAP[lib]?.label || lib}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="hidden lg:inline text-[11px] text-slate-400 truncate">
+                    Поддерживаются: tkinter, turtle, pygame, numpy, matplotlib, pandas, sympy, scipy, sklearn, PIL, sqlite3
+                  </span>
+                )}
+              </div>
+            ) : (
+              <input value={requirements} onChange={e=>setRequirements(e.target.value)} placeholder="requirements: django pygame" className="flex-1 min-w-0 bg-[#3c3c3c] border border-transparent focus:border-[#007acc] text-white text-xs rounded px-2 py-0.5 hidden sm:block" title={t('vsc_req_hint')}/>
+            )}
           </div>
           {/* Панель активной практической задачи с автопроверкой */}
           {activeTask && (
@@ -1518,13 +1614,13 @@ export default function VSCodeEditor(){
                 />
               )}
             </div>
-            {showDesktopPreview && !mobPrev && (
+            {showDesktopPreview && !mobPrev && !fullPreviewOpen && (
               <div
                 onPointerDown={e=>{ if(e.button!==0) return; e.preventDefault(); try{ e.currentTarget.setPointerCapture(e.pointerId) }catch{}; splitDrag.current=true; document.body.style.cursor='col-resize'; document.body.style.userSelect='none' }}
                 onPointerMove={e=>{
                   if(!splitDrag.current || !splitBoxRef.current) return
                   const r=splitBoxRef.current.getBoundingClientRect()
-                  const pct=Math.min(80,Math.max(20,((e.clientX-r.left)/r.width)*100))
+                  const pct=Math.min(85,Math.max(15,((e.clientX-r.left)/r.width)*100))
                   setSplitPct(pct)
                 }}
                 onPointerUp={e=>{ try{ e.currentTarget.releasePointerCapture(e.pointerId) }catch{}; splitDrag.current=false; document.body.style.cursor=''; document.body.style.userSelect='' }}
@@ -1534,52 +1630,53 @@ export default function VSCodeEditor(){
                 title="Потяни, чтобы изменить размер"
               />
             )}
-            {canShowPreview && (mobPrev || showDesktopPreview) && (
-              <div style={{width: mobPrev?'100%':`${100-splitPct}%`}} className={`${mobPrev?'flex':'hidden lg:flex'} bg-white flex-col shrink-0 min-w-0`}>
-                <div className="px-2 py-1 bg-[#f3f3f3] border-b text-xs font-semibold text-slate-600 flex items-center justify-between gap-1 shrink-0">
-                  <span className="truncate">Preview — live</span>
+            {canShowPreview && (mobPrev || showDesktopPreview || fullPreviewOpen) && (
+              <div
+                style={fullPreviewOpen ? undefined : {width: mobPrev ? '100%' : `${100-splitPct}%`}}
+                className={
+                  fullPreviewOpen
+                    ? `fixed inset-0 z-[98] flex flex-col ${isPyPreview ? 'bg-[#0b1120]' : 'bg-slate-950/95 p-2 sm:p-3'}`
+                    : `${mobPrev?'flex':'hidden lg:flex'} ${isPyPreview ? 'bg-[#0b1120]' : 'bg-white'} flex-col shrink-0 min-w-0`
+                }
+              >
+                <div className={`px-2.5 py-1.5 border-b text-xs font-semibold flex items-center justify-between gap-1 shrink-0 ${isPyPreview || fullPreviewOpen ? 'bg-[#181818] border-[#2d2d2d] text-sky-200' : 'bg-[#f3f3f3] text-slate-600'}`}>
+                  <span className="truncate">{isPyPreview ? `Python GUI / Runtime — ${active.name}` : 'Preview — live'}</span>
                   <div className="flex items-center gap-1 shrink-0">
+                    {!isPyPreview && (
+                      <button
+                        onClick={()=>setShowPreviewConsole(v=>!v)}
+                        className={`px-2 py-0.5 rounded text-xs flex items-center gap-1 ${showPreviewConsole || previewLogs.some(l=>l.kind==='error') ? 'bg-slate-800 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'}`}
+                        title="Консоль браузера (console.log / ошибки)"
+                      >
+                        <Terminal size={11}/>
+                        <span>Console</span>
+                        {previewLogs.length > 0 && (
+                          <span className={`px-1 rounded-full text-[10px] ${previewLogs.some(l=>l.kind==='error') ? 'bg-red-500 text-white' : 'bg-slate-600 text-white'}`}>{previewLogs.length}</span>
+                        )}
+                      </button>
+                    )}
+                    {isPyPreview && (
+                      <button onClick={stopBrowserPython} className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white text-xs" title="Остановить и закрыть окно Python">Стоп</button>
+                    )}
+                    <button onClick={()=>{ if(isPyPreview) runBrowserPython(); else refreshPreview(active.lang==='html'?active.name:undefined) }} className="px-2 py-0.5 rounded bg-[#007acc] text-white text-xs">{t('vsc_refresh')}</button>
                     <button
-                      onClick={()=>setShowPreviewConsole(v=>!v)}
-                      className={`px-2 py-0.5 rounded text-xs flex items-center gap-1 ${showPreviewConsole || previewLogs.some(l=>l.kind==='error') ? 'bg-slate-800 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'}`}
-                      title="Консоль браузера (console.log / ошибки)"
+                      type="button"
+                      onClick={()=>setFullPreviewOpen(v=>!v)}
+                      className={`px-2.5 py-0.5 rounded text-white text-xs font-semibold flex items-center gap-1 ${fullPreviewOpen ? 'bg-amber-600 hover:bg-amber-500' : 'bg-[#3c3c3c] hover:bg-[#505050]'}`}
+                      title={fullPreviewOpen ? 'Вернуться в редактор (Esc)' : 'Развернуть окно на весь экран без перезапуска'}
                     >
-                      <Terminal size={11}/>
-                      <span>Console</span>
-                      {previewLogs.length > 0 && (
-                        <span className={`px-1 rounded-full text-[10px] ${previewLogs.some(l=>l.kind==='error') ? 'bg-red-500 text-white' : 'bg-slate-600 text-white'}`}>{previewLogs.length}</span>
-                      )}
+                      {fullPreviewOpen ? <><X size={12}/> Свернуть (Esc)</> : 'На весь экран'}
                     </button>
-                    <button onClick={()=>refreshPreview(active.lang==='html'?active.name:undefined)} className="px-2 py-0.5 rounded bg-[#007acc] text-white text-xs">{t('vsc_refresh')}</button>
-                    <button onClick={()=>setFullPreviewOpen(true)} className="px-2 py-0.5 rounded bg-[#3c3c3c] hover:bg-[#505050] text-white text-xs hidden sm:inline" title="Открыть превью на весь экран (в изолированной песочнице)">На весь экран</button>
                   </div>
                 </div>
                 <iframe
+                  key={isPyPreview ? `py_${pyIframeKey}` : 'web_preview'}
                   ref={iframeRef}
-                  srcDoc={previewSrcDoc}
-                  className="flex-1 w-full border-0 min-h-0"
+                  srcDoc={isPyPreview ? pyPreviewDoc : previewSrcDoc}
+                  className={`flex-1 w-full border-0 min-h-0 ${!isPyPreview && fullPreviewOpen ? 'bg-white rounded-b-lg' : ''}`}
                   sandbox="allow-scripts allow-modals allow-forms allow-pointer-lock allow-popups allow-downloads"
                   allow="fullscreen; autoplay; gamepad; clipboard-write"
                 />
-                {fullPreviewOpen && (
-                  <div className="fixed inset-0 z-[95] bg-slate-950/85 flex flex-col p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="Полноэкранный предпросмотр HTML">
-                    <div className="h-10 px-3 bg-[#252526] border border-[#3c3c3c] rounded-t-xl flex items-center justify-between text-xs text-slate-200 shrink-0">
-                      <span className="font-semibold">Предпросмотр — изолированная песочница (Esc — освободить курсор мыши)</span>
-                      <div className="flex items-center gap-2">
-                        <button type="button" onClick={()=>refreshPreview(active.lang==='html'?active.name:undefined)} className="px-2.5 py-1 rounded bg-[#007acc] text-white font-medium">{t('vsc_refresh')}</button>
-                        <button type="button" onClick={()=>setFullPreviewOpen(false)} className="p-1.5 rounded hover:bg-[#3c3c3c] text-slate-300" aria-label="Закрыть"><X size={15}/></button>
-                      </div>
-                    </div>
-                    <iframe
-                      ref={fullPreviewIframeRef}
-                      srcDoc={previewSrcDoc}
-                      title="HTML Preview Fullscreen"
-                      className="flex-1 w-full bg-white border-x border-b border-[#3c3c3c] rounded-b-xl"
-                      sandbox="allow-scripts allow-modals allow-forms allow-pointer-lock allow-popups allow-downloads"
-                      allow="fullscreen; autoplay; gamepad; clipboard-write"
-                    />
-                  </div>
-                )}
                 {showPreviewConsole && (
                   <div className="h-32 bg-[#181818] border-t border-[#2d2d2d] flex flex-col shrink-0 text-xs font-mono">
                     <div className="px-2 py-1 bg-[#252526] border-b border-[#2d2d2d] flex items-center justify-between text-[11px] text-slate-400 shrink-0">
@@ -1674,8 +1771,8 @@ export default function VSCodeEditor(){
                 {(active.lang==='python'||active.lang==='javascript') && output && (
                   <button onClick={explainCode} disabled={explaining} className="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs flex items-center gap-1 disabled:opacity-50">✨ {explaining?'...':t('vsc_explain')}</button>
                 )}
-                {(live.state==='running'||live.state==='waiting') && (
-                  <button onClick={()=>live.stop()} className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white text-xs font-bold" title={t('vsc_stop_title')}>{t('vsc_stop')}</button>
+                {(live.state==='running'||live.state==='waiting'||pyRunning) && (
+                  <button onClick={()=>{ if(pyRunning) stopBrowserPython(); else live.stop() }} className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white text-xs font-bold" title={t('vsc_stop_title')}>{t('vsc_stop')}</button>
                 )}
                 <button onClick={run} className="px-2 py-0.5 rounded bg-[#16825d] text-white text-xs flex items-center gap-1"><Play size={10}/> Run</button>
               </div>

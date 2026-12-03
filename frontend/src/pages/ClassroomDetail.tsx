@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import client, { mediaUrl } from '../api/client'
-import { GraduationCap, Megaphone, ClipboardList, Users, BarChart3, Copy, Check, Plus, Clock, ExternalLink, MessageSquare, Send, Sparkles, Share2, Video, PenLine, FlaskConical, BookOpen, X, Wallet, Lock, CalendarCheck, CalendarDays, TrendingUp, Trash2, Settings, Medal, Download } from 'lucide-react'
+import { GraduationCap, Megaphone, ClipboardList, Users, BarChart3, Copy, Check, Plus, Clock, ExternalLink, MessageSquare, Send, Sparkles, Share2, Video, PenLine, FlaskConical, BookOpen, X, Wallet, Lock, CalendarCheck, CalendarDays, TrendingUp, Trash2, Settings, Medal, Download, Trophy } from 'lucide-react'
 import { useLang } from '../context/LangContext'
 import { toast } from '../context/UIContext'
 import AttendancePanel from '../components/AttendancePanel'
 import SchedulePanel from '../components/SchedulePanel'
 import ProgressTab from '../components/ProgressTab'
+import ClassroomLeaderboard from '../components/ClassroomLeaderboard'
 import QuizBuilder from '../components/ClassroomQuizBuilder'
 import { TABLE_IMPORT_ACCEPT, parseImportedTableFile } from '../utils/tableImport'
 import { playUiSound } from '../utils/sound'
@@ -42,7 +43,7 @@ export default function ClassroomDetail() {
   const { id } = useParams()
   const nav = useNavigate()
   const [room, setRoom] = useState<any>(null)
-  const [tab, setTab] = useState<'stream' | 'tasks' | 'people' | 'grades' | 'attendance' | 'schedule' | 'progress'>('stream')
+  const [tab, setTab] = useState<'stream' | 'tasks' | 'people' | 'grades' | 'attendance' | 'schedule' | 'progress' | 'leaderboard'>('stream')
   const [members, setMembers] = useState<any[]>([])
   const [tasks, setTasks] = useState<any[]>([])
   const [myTasks, setMyTasks] = useState<any>({})
@@ -485,6 +486,7 @@ export default function ClassroomDetail() {
     { k: 'schedule', label: t('cls_tab_schedule') || 'Расписание', icon: CalendarDays },
   ]
   if (isOwner) tabs.push({ k: 'grades', label: t('cls_tab_grades'), icon: BarChart3 })
+  tabs.push({ k: 'leaderboard', label: 'Рейтинг', icon: Trophy })
   tabs.push({ k: 'progress', label: 'Прогресс', icon: TrendingUp })
 
   return (
@@ -1177,6 +1179,16 @@ export default function ClassroomDetail() {
 
           {tab === 'schedule' && (
             <SchedulePanel classId={id} isOwner={isOwner} />
+          )}
+
+          {tab === 'leaderboard' && !needsPay && (
+            <ClassroomLeaderboard classId={id} myId={meId} />
+          )}
+
+          {tab === 'leaderboard' && needsPay && (
+            <div className="text-center py-8 text-sm text-slate-500 dark:text-slate-400">
+              Рейтинг откроется сразу после подтверждения оплаты курса.
+            </div>
           )}
 
           {tab === 'progress' && isOwner && (

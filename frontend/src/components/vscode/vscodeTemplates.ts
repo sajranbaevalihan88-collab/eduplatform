@@ -662,6 +662,239 @@ print(f"\\nЛидер класса: {best_name} ({best_avg:.2f})")
       },
     ],
   },
+  {
+    id: 'python-tkinter-app',
+    title: 'Python Tkinter: Живое окно и калькулятор',
+    desc: 'Интерактивное GUI-приложение на tkinter прямо в браузере: кнопки, поля ввода, ползунок, Canvas и messagebox.',
+    tags: ['Python', 'tkinter', 'GUI'],
+    entryFile: 'main.py',
+    files: [
+      {
+        name: 'main.py',
+        lang: 'python',
+        content: `import tkinter as tk
+from tkinter import messagebox
+
+root = tk.Tk()
+root.title("Учебное приложение — EduPlatform")
+root.geometry("420x360")
+root.configure(bg="#0f172a")
+
+count = tk.IntVar(value=0)
+
+title = tk.Label(
+    root,
+    text="Tkinter работает прямо в браузере!",
+    font=("Segoe UI", 16, "bold"),
+    fg="#38bdf8",
+    bg="#0f172a",
+)
+title.pack(pady=(14, 6))
+
+lbl_count = tk.Label(
+    root,
+    text="Счётчик кликов: 0",
+    font=("Segoe UI", 14),
+    fg="#f8fafc",
+    bg="#0f172a",
+)
+lbl_count.pack(pady=6)
+
+def add_one():
+    count.set(count.get() + 1)
+    lbl_count.config(text=f"Счётчик кликов: {count.get()}")
+
+def reset_count():
+    count.set(0)
+    lbl_count.config(text="Счётчик кликов: 0")
+
+row = tk.Frame(root, bg="#0f172a")
+row.pack(pady=8)
+
+tk.Button(row, text="+1 Клик", command=add_one, bg="#2563eb", fg="white", padx=14, pady=6).pack(side=tk.LEFT, padx=6)
+tk.Button(row, text="Сбросить", command=reset_count, bg="#334155", fg="white", padx=12, pady=6).pack(side=tk.LEFT, padx=6)
+
+tk.Label(root, text="Введите ваше имя:", fg="#cbd5e1", bg="#0f172a").pack(pady=(12, 4))
+name_entry = tk.Entry(root, width=26)
+name_entry.insert(0, "Айдана")
+name_entry.pack(pady=4)
+
+def say_hello():
+    name = name_entry.get().strip() or "ученик"
+    messagebox.showinfo("Приветствие", f"Привет, {name}! Кликов: {count.get()}")
+
+tk.Button(root, text="Поздороваться", command=say_hello, bg="#16a34a", fg="white", padx=16, pady=6).pack(pady=12)
+
+root.mainloop()
+`,
+      },
+    ],
+  },
+  {
+    id: 'python-turtle-spiral',
+    title: 'Python Turtle: Радужная спираль',
+    desc: 'Классическая школьная черепашка (turtle) с плавной анимацией и цветами colorsys прямо на холсте.',
+    tags: ['Python', 'turtle', 'Графика'],
+    entryFile: 'main.py',
+    files: [
+      {
+        name: 'main.py',
+        lang: 'python',
+        content: `import turtle
+import colorsys
+
+screen = turtle.Screen()
+screen.title("Черепашка — Радужная спираль")
+screen.bgcolor("#090d1a")
+screen.setup(560, 440)
+
+t = turtle.Turtle()
+t.speed(10)
+t.pensize(2)
+
+steps = 90
+for i in range(steps):
+    r, g, b = colorsys.hsv_to_rgb(i / steps, 0.9, 1.0)
+    t.pencolor(r, g, b)
+    t.forward(i * 2.2)
+    t.left(59)
+
+t.hideturtle()
+turtle.done()
+`,
+      },
+    ],
+  },
+  {
+    id: 'python-matplotlib-numpy',
+    title: 'Python Matplotlib + NumPy: Графики',
+    desc: 'Построение графиков математических функций sin(x), cos(x) и параболы с сохранением в PNG.',
+    tags: ['Python', 'numpy', 'matplotlib'],
+    entryFile: 'main.py',
+    files: [
+      {
+        name: 'main.py',
+        lang: 'python',
+        content: `import numpy as np
+import matplotlib.pyplot as plt
+
+x = np.linspace(-2 * np.pi, 2 * np.pi, 400)
+y_sin = np.sin(x)
+y_cos = np.cos(x)
+
+plt.figure(figsize=(7, 4.2))
+plt.plot(x, y_sin, label="sin(x)", color="#2563eb", linewidth=2.4)
+plt.plot(x, y_cos, label="cos(x)", color="#f97316", linewidth=2.2, linestyle="--")
+plt.axhline(0, color="#94a3b8", linewidth=0.9)
+plt.axvline(0, color="#94a3b8", linewidth=0.9)
+plt.title("Графики тригонометрических функций")
+plt.xlabel("x (радианы)")
+plt.ylabel("y")
+plt.grid(True, alpha=0.3)
+plt.legend()
+plt.show()
+
+print("Среднее значение sin(x):", round(float(np.mean(y_sin)), 4))
+print("Максимум cos(x):", round(float(np.max(y_cos)), 4))
+`,
+      },
+    ],
+  },
+  {
+    id: 'python-sympy-pandas',
+    title: 'Python SymPy + Pandas: Алгебра и данные',
+    desc: 'Решение уравнений, производных и интегралов через SymPy + анализ учебной таблицы в Pandas.',
+    tags: ['Python', 'sympy', 'pandas'],
+    entryFile: 'main.py',
+    files: [
+      {
+        name: 'main.py',
+        lang: 'python',
+        content: `import sympy as sp
+import pandas as pd
+
+# 1. Символьная математика (SymPy)
+x = sp.Symbol('x')
+eq = x**2 - 5*x + 6
+print("=== Алгебра (SymPy) ===")
+print("Уравнение:", eq, "= 0")
+print("Корни:", sp.solve(eq, x))
+print("Производная:", sp.diff(eq, x))
+print("Интеграл:", sp.integrate(eq, x))
+
+# 2. Таблица данных (Pandas)
+print("\\n=== Анализ данных (Pandas) ===")
+df = pd.DataFrame({
+    "Ученик": ["Айдана", "Алихан", "Бектур", "Мария"],
+    "Алгебра": [5, 4, 5, 5],
+    "Информатика": [5, 5, 4, 5],
+    "Физика": [4, 5, 4, 5],
+})
+df["Средний"] = df[["Алгебра", "Информатика", "Физика"]].mean(axis=1).round(2)
+print(df.to_string(index=False))
+`,
+      },
+    ],
+  },
+  {
+    id: 'python-pygame-stars',
+    title: 'Python Pygame: Ловец звёзд (2D игра)',
+    desc: 'Интерактивная 2D-игра на pygame в 60 FPS прямо в браузере: управление стрелками или A/D.',
+    tags: ['Python', 'pygame', 'Игра'],
+    entryFile: 'main.py',
+    files: [
+      {
+        name: 'main.py',
+        lang: 'python',
+        content: `import pygame
+import random
+
+pygame.init()
+W, H = 520, 380
+screen = pygame.display.set_mode((W, H))
+pygame.display.set_caption("Pygame — Ловец звёзд (стрелки ← →)")
+clock = pygame.time.Clock()
+font = pygame.font.SysFont("Arial", 20, bold=True)
+
+player = pygame.Rect(W // 2 - 40, H - 36, 80, 16)
+stars = [[random.randint(20, W - 20), random.randint(-200, 0), random.uniform(2.5, 4.5)] for _ in range(5)]
+score = 0
+running = True
+
+while running:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+    keys = pygame.key.get_pressed()
+    if keys[pygame.K_LEFT] or keys[pygame.K_a]:
+        player.x = max(0, player.x - 7)
+    if keys[pygame.K_RIGHT] or keys[pygame.K_d]:
+        player.x = min(W - player.w, player.x + 7)
+
+    screen.fill((11, 18, 36))
+
+    for st in stars:
+        st[1] += st[2]
+        if player.collidepoint(st[0], st[1]):
+            score += 1
+            st[0] = random.randint(20, W - 20)
+            st[1] = random.randint(-120, -10)
+        elif st[1] > H:
+            st[0] = random.randint(20, W - 20)
+            st[1] = random.randint(-80, -10)
+        pygame.draw.circle(screen, (250, 204, 21), (int(st[0]), int(st[1])), 8)
+
+    pygame.draw.rect(screen, (56, 189, 248), player, border_radius=8)
+    label = font.render(f"Очки: {score}", True, (248, 250, 252))
+    screen.blit(label, (14, 12))
+
+    pygame.display.flip()
+    clock.tick(60)
+`,
+      },
+    ],
+  },
 ]
 
 export const BUILTIN_CODE_TASKS: PracticeCodeTask[] = [

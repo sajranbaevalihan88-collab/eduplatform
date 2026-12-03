@@ -5,6 +5,7 @@ import {
   Eye, EyeOff, Edit, Search, Filter, Gamepad2, Play, StickyNote, UserPlus, Users,
   Check, X as XIcon, KeyRound, Camera, Image as ImageIcon, Upload, Calendar,
   Loader2, SlidersHorizontal, Plus, ChevronDown, ChevronUp, FileText,
+  Copy, RefreshCw, ArrowRight, Clock, ShieldCheck,
 } from 'lucide-react'
 import { useNavigate, Link } from 'react-router-dom'
 import { toast } from '../context/UIContext'
@@ -86,6 +87,35 @@ export default function Profile() {
   const showAndScroll = (nextTab: 'lessons' | 'presentations' | 'tests') => {
     setTab(nextTab)
     requestAnimationFrame(() => { tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) })
+  }
+
+  // Код привязки родителя (для ученика)
+  const [parentCode, setParentCode] = useState<{ code: string; expires_in: number } | null>(null)
+  const [parentCodeBusy, setParentCodeBusy] = useState(false)
+  const [parentCodeCopied, setParentCodeCopied] = useState(false)
+  const generateParentCode = async () => {
+    if (parentCodeBusy) return
+    setParentCodeBusy(true)
+    setParentCodeCopied(false)
+    try {
+      const r = await client.post('/auth/parent-code/')
+      setParentCode({ code: r.data?.code || '', expires_in: r.data?.expires_in || 900 })
+      toast('Код привязки сгенерирован (действует 15 минут)', 'success')
+    } catch (e: any) {
+      toast(e?.response?.data?.error || e?.response?.data?.detail || t('error'), 'error')
+    }
+    setParentCodeBusy(false)
+  }
+  const copyParentCode = () => {
+    if (!parentCode?.code) return
+    try {
+      navigator.clipboard.writeText(parentCode.code)
+      setParentCodeCopied(true)
+      toast('Код скопирован в буфер обмена', 'success')
+      setTimeout(() => setParentCodeCopied(false), 2500)
+    } catch {
+      toast(`Код: ${parentCode.code}`, 'success')
+    }
   }
 
   // Помощники / Админ
@@ -924,6 +954,52 @@ export default function Profile() {
         </div>
       </div>
 
+      {/* ==================== КОД ПРИВЯЗКИ РОДИТЕЛЯ (ТОЛЬКО УЧЕНИК) ==================== */}
+      {me?.role === 'student' && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-indigo-200/80 dark:border-indigo-500/30 p-5 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1 max-w-xl">
+              <h2 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
+                <ShieldCheck size={18} className="text-indigo-500" />
+                Код для привязки родителя
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                Создайте безопасный одноразовый 6-значный код и передайте его родителю. Он сможет ввести этот код в разделе «Мои дети», чтобы видеть ваши оценки, домашние задания, расписание и общаться с учителями.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={generateParentCode}
+              disabled={parentCodeBusy}
+              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition disabled:opacity-50 shrink-0"
+            >
+              {parentCodeBusy ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
+              {parentCode ? 'Обновить код' : 'Сгенерировать код'}
+            </button>
+          </div>
+          {parentCode?.code && (
+            <div className="mt-4 p-4 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/70 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-2xl sm:text-3xl font-black tracking-[0.22em] text-indigo-700 dark:text-indigo-300 select-all">
+                  {parentCode.code.length === 6 ? `${parentCode.code.slice(0, 3)}-${parentCode.code.slice(3)}` : parentCode.code}
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white/80 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300 border border-indigo-200/70 dark:border-indigo-800">
+                  <Clock size={12} className="text-indigo-500" /> Действует {Math.round((parentCode.expires_in || 900) / 60)} мин
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={copyParentCode}
+                className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1.5 transition"
+              >
+                {parentCodeCopied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                {parentCodeCopied ? 'Скопировано' : 'Скопировать код'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ==================== 2. СТАТИСТИКА МАТЕРИАЛОВ (DARK-MODE NATIVE) ==================== */}
       {!hideTeacherTools && (
         <div className="grid sm:grid-cols-3 gap-4">
@@ -985,9 +1061,20 @@ export default function Profile() {
 
       {/* ==================== 3. АДМИН-ПАНЕЛЬ (ТОЛЬКО ДЛЯ АДМИНА) ==================== */}
       {isAdmin && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
-          <h2 className="font-bold flex items-center gap-2 text-slate-900 dark:text-white"><Shield size={18} className="text-indigo-500" />{t('adm_panel_t')}</h2>
-          <div className="flex gap-2 mt-3 flex-wrap" data-testid="adm-tabs">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h2 className="font-bold flex items-center gap-2 text-slate-900 dark:text-white"><Shield size={18} className="text-indigo-500" />{t('adm_panel_t')}</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Полное управление ролями, блокировками, модерацией контента, античитом ShotGuard и журналом действий</p>
+            </div>
+            <Link
+              to="/admin-panel"
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-sm transition shrink-0"
+            >
+              <ShieldCheck size={16} /> Открыть Центр управления <ArrowRight size={14} />
+            </Link>
+          </div>
+          <div className="flex gap-2 flex-wrap" data-testid="adm-tabs">
             <button onClick={() => setAdmTab('create')} className={`px-4 py-2.5 min-h-[40px] rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${admTab === 'create' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 dark:text-white border-slate-200 dark:border-slate-700'}`}><UserPlus size={14} />{t('adm_tab_accounts')}</button>
             <button onClick={() => { setAdmTab('users'); setUsersOpen(true) }} className={`px-4 py-2.5 min-h-[40px] rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${admTab === 'users' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 dark:text-white border-slate-200 dark:border-slate-700'}`}><Users size={14} />{t('adm_tab_users')}</button>
             <button onClick={() => { setAdmTab('parents'); setParentsOpen(true) }} className={`px-4 py-2.5 min-h-[40px] rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 ${admTab === 'parents' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 dark:text-white border-slate-200 dark:border-slate-700'}`}>👪 {t('adm_tab_parents')}</button>

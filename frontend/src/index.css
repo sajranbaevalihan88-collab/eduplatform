@@ -460,12 +460,30 @@ html.poor-vision[data-a11y-scheme="blue"] {
 .poor-vision[data-a11y-lh="large"] li,
 .poor-vision[data-a11y-lh="large"] main div { line-height: 1.95 !important; }
 
-/* Слоёная иерархия поверхностей (фон страницы → карточки → вложенные секции), как на основном сайте */
+/* Слоёная иерархия поверхностей (фон страницы → карточки → вложенные секции), включая тёмные страницы (VS Code, игры, админка) */
 .poor-vision header,
 .poor-vision aside,
 .poor-vision [role="dialog"] > div,
 .poor-vision [class~="bg-white"]:not([data-a11y-knob]):not([data-a11y-swatch]),
 .poor-vision [class*="bg-white/9"]:not([data-a11y-knob]):not([data-a11y-swatch]),
+.poor-vision [class~="bg-slate-900"]:not([data-a11y-swatch]):not(button),
+.poor-vision [class*="bg-slate-900/"]:not([data-a11y-swatch]):not(button),
+.poor-vision [class~="bg-slate-950"]:not([data-a11y-swatch]):not([role="dialog"]),
+.poor-vision [class*="bg-slate-950/"]:not([data-a11y-swatch]):not([role="dialog"]),
+.poor-vision [class~="bg-[#040712]"],
+.poor-vision [class~="bg-[#050814]"],
+.poor-vision [class~="bg-[#060b16]"],
+.poor-vision [class~="bg-[#061817]"],
+.poor-vision [class~="bg-[#071a19]"],
+.poor-vision [class~="bg-[#08201e]"],
+.poor-vision [class~="bg-[#0b1224]"],
+.poor-vision [class~="bg-[#0b172a]"],
+.poor-vision [data-mono-tile="1"],
+.poor-vision [class~="bg-[#1e1e1e]"],
+.poor-vision [class~="bg-[#252526]"],
+.poor-vision [class~="bg-[#181818]"],
+.poor-vision [class~="bg-zinc-900"],
+.poor-vision [class~="bg-neutral-900"],
 .dark.poor-vision [class~="dark:bg-slate-900"]:not([data-a11y-swatch]),
 .dark.poor-vision [class*="dark:bg-slate-900/"]:not([data-a11y-swatch]) {
   background-color: var(--pv-surface) !important;
@@ -487,6 +505,12 @@ html.poor-vision[data-a11y-scheme="blue"] {
 .poor-vision [class*="bg-slate-50/"]:not([data-a11y-swatch]):not(.min-h-screen),
 .poor-vision [class~="bg-slate-100"]:not([data-a11y-swatch]),
 .poor-vision [class~="bg-slate-200"]:not([data-a11y-swatch]),
+.poor-vision [class~="bg-slate-800"]:not([data-a11y-swatch]),
+.poor-vision [class*="bg-slate-800/"]:not([data-a11y-swatch]),
+.poor-vision [class~="bg-slate-700"]:not([data-a11y-swatch]),
+.poor-vision [class*="bg-slate-700/"]:not([data-a11y-swatch]),
+.poor-vision [class~="bg-[#2d2d2d]"],
+.poor-vision [class~="bg-[#333333]"],
 .dark.poor-vision [class~="dark:bg-slate-800"]:not([data-a11y-swatch]),
 .dark.poor-vision [class*="dark:bg-slate-800/"]:not([data-a11y-swatch]) {
   background-color: var(--pv-surface-alt) !important;
@@ -505,10 +529,17 @@ html.poor-vision[data-a11y-scheme="blue"] {
 .poor-vision [class~="bg-amber-50"],
 .poor-vision [class~="bg-emerald-50"],
 .poor-vision [class~="bg-rose-50"],
-.poor-vision [class~="bg-violet-50"] {
+.poor-vision [class~="bg-violet-50"],
+.poor-vision [class*="bg-cyan-500/"],
+.poor-vision [class*="bg-emerald-500/"],
+.poor-vision [class*="bg-amber-500/"],
+.poor-vision [class*="bg-rose-500/"],
+.poor-vision [class*="bg-indigo-500/"],
+.poor-vision [class*="bg-fuchsia-500/"],
+.poor-vision [class*="bg-rose-950/"] {
   background-color: var(--pv-accent-soft) !important;
   color: var(--pv-fg) !important;
-  border-color: var(--pv-border) !important;
+  border-color: var(--pv-border-strong) !important;
 }
 
 /* Спокойные деликатные границы вместо резкой сетки */
@@ -521,41 +552,66 @@ html.poor-vision[data-a11y-scheme="blue"] {
   --tw-ring-color: var(--pv-surface) !important;
 }
 
-/* Текстовая иерархия: основной и вторичный текст оба проходят WCAG AAA */
-.poor-vision [class~="text-slate-900"],
-.poor-vision [class~="text-slate-800"],
-.poor-vision [class~="text-slate-700"],
-.poor-vision [class~="text-slate-600"],
-.dark.poor-vision [class~="dark:text-white"],
-.dark.poor-vision [class~="dark:text-slate-100"],
-.dark.poor-vision [class~="dark:text-slate-200"],
-.dark.poor-vision [class~="dark:text-slate-300"],
-.poor-vision [class*="text-indigo-"],
-.poor-vision [class*="text-blue-"],
-.poor-vision [class*="text-emerald-"],
-.poor-vision [class*="text-amber-"],
-.poor-vision [class*="text-rose-"] {
+/* Текстовая иерархия: основной и вторичный текст оба проходят WCAG AAA (:where сохраняет низкую специфичность, чтобы акцентные кнопки ниже всегда побеждали!) */
+.poor-vision :where(
+  [class~="text-white"]:not([data-a11y-swatch] *),
+  [class~="text-slate-100"],
+  [class~="text-slate-200"],
+  [class~="text-slate-300"],
+  [class~="text-slate-900"],
+  [class~="text-slate-800"],
+  [class~="text-slate-700"],
+  [class~="text-slate-600"],
+  [class*="text-indigo-"],
+  [class*="text-blue-"],
+  [class*="text-cyan-"],
+  [class*="text-sky-"],
+  [class*="text-fuchsia-"],
+  [class*="text-purple-"],
+  [class*="text-violet-"],
+  [class*="text-teal-"],
+  [class*="text-orange-"],
+  [class*="text-emerald-"],
+  [class*="text-green-"],
+  [class*="text-amber-"],
+  [class*="text-yellow-"],
+  [class*="text-rose-"],
+  [class*="text-red-"]
+),
+.dark.poor-vision :where(
+  [class~="dark:text-white"],
+  [class~="dark:text-slate-100"],
+  [class~="dark:text-slate-200"],
+  [class~="dark:text-slate-300"]
+) {
   color: var(--pv-fg) !important;
 }
-.poor-vision [class~="text-slate-500"],
-.poor-vision [class~="text-slate-400"],
-.dark.poor-vision [class~="dark:text-slate-400"] {
+.poor-vision :where([class~="text-slate-500"], [class~="text-slate-400"]),
+.dark.poor-vision :where([class~="dark:text-slate-400"]) {
   color: var(--pv-muted) !important;
 }
 
 /* Гармоничные баннеры и hero-блоки */
 .poor-vision [data-a11y-banner="1"],
-.poor-vision [class*="bg-gradient-to-"] {
+.poor-vision [class*="bg-gradient-to-"]:not(button):not(a) {
   background: var(--pv-banner) !important;
   color: var(--pv-banner-fg) !important;
 }
 .poor-vision [data-a11y-banner="1"] *,
-.poor-vision [class*="bg-gradient-to-"] h1,
-.poor-vision [class*="bg-gradient-to-"] h2,
-.poor-vision [class*="bg-gradient-to-"] p,
-.poor-vision [class*="bg-gradient-to-"] span,
-.poor-vision [class*="bg-gradient-to-"] a:not([class~="bg-orange-500"]):not([class~="bg-indigo-600"]) {
+.poor-vision [class*="bg-gradient-to-"]:not(button):not(a) h1,
+.poor-vision [class*="bg-gradient-to-"]:not(button):not(a) h2,
+.poor-vision [class*="bg-gradient-to-"]:not(button):not(a) p,
+.poor-vision [class*="bg-gradient-to-"]:not(button):not(a) > div,
+.poor-vision [class*="bg-gradient-to-"]:not(button):not(a) span,
+.poor-vision [class*="bg-gradient-to-"]:not(button):not(a) a:not([class~="bg-orange-500"]):not([class~="bg-indigo-600"]):not([class~="bg-emerald-500"]),
+.poor-vision [class*="bg-gradient-to-"]:not(button):not(a) button:not([class~="bg-white"]):not([class~="bg-emerald-500"]):not([class~="bg-orange-500"]) {
   color: var(--pv-banner-fg) !important;
+}
+/* Активная белая вкладка внутри градиентного hero-баннера (напр. в Админ-панели) сохраняет высокий контраст */
+.poor-vision [class*="bg-gradient-to-"] button[class~="bg-white"],
+.poor-vision [class*="bg-gradient-to-"] button[class~="bg-white"] * {
+  background-color: var(--pv-surface) !important;
+  color: var(--pv-fg) !important;
 }
 .poor-vision [class*="bg-gradient-to-"] [class*="bg-white/"] {
   background-color: rgba(255, 255, 255, 0.14) !important;
@@ -571,12 +627,26 @@ html.poor-vision[data-a11y-scheme="blue"] {
 .poor-vision a[aria-current="page"],
 .poor-vision a[class~="bg-indigo-600"],
 .poor-vision button[class~="bg-indigo-600"],
+.poor-vision div[class~="bg-indigo-600"]:not([data-a11y-swatch]),
+.poor-vision button[class~="bg-indigo-500"],
 .poor-vision a[class~="bg-blue-600"],
 .poor-vision button[class~="bg-blue-600"],
+.poor-vision a[class~="bg-emerald-500"],
+.poor-vision a[class~="bg-emerald-600"],
+.poor-vision button[class~="bg-emerald-500"],
+.poor-vision button[class~="bg-emerald-600"],
+.poor-vision button[class~="bg-cyan-500"],
+.poor-vision button[class~="bg-fuchsia-500"],
+.poor-vision button[class~="bg-violet-600"],
+.poor-vision button[class~="bg-rose-500"],
+.poor-vision button[class~="bg-rose-600"],
 .poor-vision a[class~="bg-orange-500"],
 .poor-vision button[class~="bg-orange-500"],
 .poor-vision button[class~="bg-amber-400"],
-.poor-vision button[class~="bg-slate-900"] {
+.poor-vision button[class~="bg-slate-900"],
+.poor-vision a[class*="bg-gradient-to-"],
+.poor-vision button[class*="bg-gradient-to-"] {
+  background: var(--pv-accent) !important;
   background-color: var(--pv-accent) !important;
   color: var(--pv-accent-fg) !important;
   border-color: var(--pv-accent) !important;
@@ -585,12 +655,25 @@ html.poor-vision[data-a11y-scheme="blue"] {
 .poor-vision a[aria-current="page"] *,
 .poor-vision a[class~="bg-indigo-600"] *,
 .poor-vision button[class~="bg-indigo-600"] *,
+.poor-vision div[class~="bg-indigo-600"]:not([data-a11y-swatch]) *,
+.poor-vision button[class~="bg-indigo-500"] *,
 .poor-vision a[class~="bg-blue-600"] *,
 .poor-vision button[class~="bg-blue-600"] *,
+.poor-vision a[class~="bg-emerald-500"] *,
+.poor-vision a[class~="bg-emerald-600"] *,
+.poor-vision button[class~="bg-emerald-500"] *,
+.poor-vision button[class~="bg-emerald-600"] *,
+.poor-vision button[class~="bg-cyan-500"] *,
+.poor-vision button[class~="bg-fuchsia-500"] *,
+.poor-vision button[class~="bg-violet-600"] *,
+.poor-vision button[class~="bg-rose-500"] *,
+.poor-vision button[class~="bg-rose-600"] *,
 .poor-vision a[class~="bg-orange-500"] *,
 .poor-vision button[class~="bg-orange-500"] *,
 .poor-vision button[class~="bg-amber-400"] *,
-.poor-vision button[class~="bg-slate-900"] * {
+.poor-vision button[class~="bg-slate-900"] *,
+.poor-vision a[class*="bg-gradient-to-"] *,
+.poor-vision button[class*="bg-gradient-to-"] * {
   color: var(--pv-accent-fg) !important;
 }
 .poor-vision a[aria-current="page"] span {

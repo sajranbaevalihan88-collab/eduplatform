@@ -1,6 +1,11 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from apps.accounts.views import RegisterView, login_view, me_view, list_users, logout_view, create_assistant_view, change_password_view, delete_user_view, bootstrap_admin_view, set_user_password_view, list_children_view, parents_list_view, parents_create_view, parents_link_view, ThrottledTokenObtainPairView, PasswordStampTokenRefreshView
+from apps.accounts.admin_api import (
+    student_parent_code_view, parent_link_by_code_view, parent_unlink_child_view, child_overview_view,
+    admin_overview_view, admin_users_list_view, admin_user_create_view, admin_user_update_view,
+    admin_moderation_list_view, admin_moderation_action_view, admin_audit_list_view,
+)
 from rest_framework_simplejwt.views import TokenVerifyView
 from apps.catalog.views import SubjectViewSet, CourseViewSet
 from apps.content.views import UploadedFileViewSet, PresentationViewSet, SlideViewSet
@@ -50,9 +55,20 @@ urlpatterns = [
     path('auth/delete-user/', delete_user_view, name='delete-user'),
     path('auth/set-user-password/', set_user_password_view, name='set-user-password'),
     path('auth/children/', list_children_view, name='children'),
+    path('auth/children/link-by-code/', parent_link_by_code_view, name='children-link-by-code'),
+    path('auth/children/unlink/', parent_unlink_child_view, name='children-unlink'),
+    path('auth/children/<str:username>/overview/', child_overview_view, name='child-overview'),
+    path('auth/parent-code/', student_parent_code_view, name='student-parent-code'),
     path('auth/parents/', parents_list_view, name='parents'),
     path('auth/parents/create/', parents_create_view, name='parents-create'),
     path('auth/parents/link/', parents_link_view, name='parents-link'),
+    path('admin/overview/', admin_overview_view, name='admin-overview'),
+    path('admin/users/', admin_users_list_view, name='admin-users'),
+    path('admin/users/create/', admin_user_create_view, name='admin-user-create'),
+    path('admin/users/<int:user_id>/', admin_user_update_view, name='admin-user-update'),
+    path('admin/moderation/', admin_moderation_list_view, name='admin-moderation'),
+    path('admin/moderation/action/', admin_moderation_action_view, name='admin-moderation-action'),
+    path('admin/audit/', admin_audit_list_view, name='admin-audit'),
     path('portfolio/', PortfolioView.as_view(), name='portfolio'),
     path('portfolio/students/', PortfolioStudentsView.as_view(), name='portfolio-students'),
     path('portfolio/achievements/', AchievementCreateView.as_view(), name='achievement-create'),

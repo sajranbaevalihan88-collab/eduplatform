@@ -1,12 +1,15 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { BookOpen, LayoutDashboard, PenTool, Presentation, FlaskConical, LogOut, Menu, X, User, ChevronLeft, PanelLeftClose, PanelLeft, Sun, Moon, Languages, Sparkles, Code2, FileText, Gamepad2, Accessibility, GraduationCap, Info, Database, Volume2, VolumeX, Music, FolderLock, BookOpenCheck, UsersRound, ListTree, TrendingUp, MessageSquare, Medal, Download, RefreshCw } from 'lucide-react'
+import { BookOpen, LayoutDashboard, PenTool, Presentation, FlaskConical, LogOut, Menu, X, User, ChevronLeft, PanelLeftClose, PanelLeft, Sun, Moon, Languages, Sparkles, Code2, FileText, Gamepad2, Accessibility, GraduationCap, Info, Database, Volume2, VolumeX, Music, FolderLock, BookOpenCheck, UsersRound, ListTree, TrendingUp, MessageSquare, Medal, Download, RefreshCw, ShieldCheck } from 'lucide-react'
 import A11yPanel from './A11yPanel'
 import { useState, useEffect, useRef } from 'react'
 import client, { mediaSrc } from '../api/client'
-import { useTheme, useAccessibility } from '../context/UIContext'
+import { useTheme, useAccessibility, toast } from '../context/UIContext'
 import { useLang } from '../context/LangContext'
+import { setDomTranslateLang } from '../context/autoTranslate'
 import { isSfxMuted, setSfxMuted, sfx, startBgMusic, stopBgMusic, getBgMusicStyle, type BgMusicStyle } from '../utils/sfx'
 import { usePWA, clearPwaApiCache } from '../hooks/usePWA'
+import { prefetchByPath } from '../utils/prefetch'
+import { clearOfflineStore, flushOfflineQueue, getPendingOfflineSubmits } from '../utils/offlineStore'
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const loc = useLocation()
@@ -19,18 +22,38 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const [sfxOff,setSfxOff]=useState(()=>isSfxMuted())
   const [musicStyle,setMusicStyle]=useState<BgMusicStyle | null>(()=>getBgMusicStyle())
   const [isOffline,setIsOffline]=useState(()=>typeof navigator !== 'undefined' && !navigator.onLine)
+  const [pendingOffline,setPendingOffline]=useState(()=>getPendingOfflineSubmits().length)
   const pwa = usePWA()
+  const syncOfflineNow = async () => {
+    const token = localStorage.getItem('token') || localStorage.getItem('access')
+    if (!token) return
+    const res = await flushOfflineQueue(client)
+    setPendingOffline(res.remaining)
+    if (res.synced.length > 0) {
+      toast(`Отправлено офлайн-тестов в журнал: ${res.synced.length}`, 'success')
+    }
+  }
   useEffect(()=>{
     const syncAudio=()=>{ setSfxOff(isSfxMuted()); setMusicStyle(getBgMusicStyle()) }
     window.addEventListener('audio-state-change', syncAudio)
     return ()=>window.removeEventListener('audio-state-change', syncAudio)
   },[])
   useEffect(()=>{
-    const onOnline=()=>setIsOffline(false)
+    const onOnline=()=>{ setIsOffline(false); syncOfflineNow() }
     const onOffline=()=>setIsOffline(true)
+    const onQueue=()=>setPendingOffline(getPendingOfflineSubmits().length)
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
-    return ()=>{ window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline) }
+    window.addEventListener('offline-queue-change', onQueue)
+    if (typeof navigator !== 'undefined' && navigator.onLine && getPendingOfflineSubmits().length > 0) {
+      syncOfflineNow()
+    }
+    return ()=>{
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      window.removeEventListener('offline-queue-change', onQueue)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   },[])
   const drawerRef=useRef<HTMLDivElement>(null)
   const langMenuRef=useRef<HTMLDivElement>(null)
@@ -53,7 +76,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     : loc.pathname.startsWith('/games/farmer') ? 'farm'
     : loc.pathname.startsWith('/games/sprint') ? 'sprint'
     : loc.pathname.startsWith('/games/colormatch') ? 'arcade'
-    : loc.pathname.startsWith('/games/memory') || loc.pathname.startsWith('/games/word-search') || loc.pathname.startsWith('/games/hangman') ? 'puzzle'
+    : loc.pathname.startsWith('/games/memory') || loc.pathname.startsWith('/games/word-search') || loc.pathname.startsWith('/games/hangman') || loc.pathname.startsWith('/games/bug-feature') ? 'puzzle'
     : loc.pathname.startsWith('/games/connect-four') || loc.pathname.startsWith('/games/blocade') ? 'strategy'
     : null
   // При уходе со страницы игры музыка автоматически останавливается; при переходе в другую игру — плавно меняется трек
@@ -75,12 +98,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   // Учителю-контенту (уроки, доска, word...) у родителя нет доступа — как у ученика.
   const isParent = me?.role === 'parent'
   // Админ-аккаунт: админские фичи + предметы/уроки/тесты/книжки + классы + игры.
+  const isAdminUser = !!me && (me.role === 'admin' || me.is_staff || me.is_superuser)
   const adminLimited = me?.role === 'admin'
-  const ADMIN_ALLOWED = new Set(['/', '/dashboard', '/subjects', '/tests', '/classes', '/my-lessons', '/games', '/about', '/programs', '/messages', '/portfolio', '/ai-assistant'])
+  const ADMIN_ALLOWED = new Set(['/', '/dashboard', '/admin-panel', '/subjects', '/tests', '/classes', '/my-lessons', '/games', '/about', '/programs', '/messages', '/portfolio', '/ai-assistant'])
   const PARENT_ALLOWED = new Set(['/', '/children', '/games', '/about', '/messages', '/portfolio'])
   const items = [
     ...(!me ? [{ to: '/', label: t('home'), icon: Sparkles }] : []),
     { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
+    ...(isAdminUser ? [{ to: '/admin-panel', label: 'Админ-панель', icon: ShieldCheck }] : []),
     { to: '/subjects', label: t('subjects'), icon: BookOpen },
     // Мои уроки — приватные уроки учителя (у ученика раздела нет)
     ...(!student && !isParent ? [{ to: '/my-lessons', label: t('my_lessons'), icon: FolderLock }] : []),
@@ -107,12 +132,27 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     { to: '/sql', label: t('sql_lab'), icon: Database },
     { to: '/about', label: t('ab_menu'), icon: Info },
   ].filter(it => adminLimited? ADMIN_ALLOWED.has(it.to) : isParent? PARENT_ALLOWED.has(it.to) : true)
-  // Нижняя навигация телефона: 4–5 самых нужных разделов крупным тапом
+  // Нижняя навигация телефона: 4–5 самых нужных разделов крупным тапом (ученику — быстрый доступ к дневнику и классам)
   const bottomItems = isParent
     ? [
         { to: '/children', label: t('children_nav'), icon: UsersRound },
         { to: '/messages', label: t('msg_t'), icon: MessageSquare },
         { to: '/portfolio', label: t('pf_title'), icon: Medal },
+        { to: '/games', label: t('games'), icon: Gamepad2 },
+      ]
+    : student
+    ? [
+        { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
+        { to: '/classes', label: t('classes'), icon: GraduationCap },
+        { to: '/diary', label: t('diary'), icon: BookOpenCheck },
+        { to: '/tests', label: t('tests'), icon: FlaskConical },
+        { to: '/games', label: t('games'), icon: Gamepad2 },
+      ]
+    : isAdminUser
+    ? [
+        { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
+        { to: '/admin-panel', label: 'Админ', icon: ShieldCheck },
+        { to: '/classes', label: t('classes'), icon: GraduationCap },
         { to: '/games', label: t('games'), icon: Gamepad2 },
       ]
     : [
@@ -150,6 +190,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     window.addEventListener('toggle-sidebar', onToggleSidebar as any)
     return ()=> { window.removeEventListener('storage', onStorage); window.removeEventListener('auth-change', onStorage as any); window.removeEventListener('toggle-sidebar', onToggleSidebar as any) }
   },[])
+  useEffect(()=>{
+    // При переходе на новый lazy-роут повторно прогоняем автоперевод DOM, чтобы ленивые страницы тоже переводились мгновенно
+    if (lang !== 'ru') {
+      setDomTranslateLang(lang)
+      const t1 = window.setTimeout(() => setDomTranslateLang(lang), 350)
+      return () => window.clearTimeout(t1)
+    }
+  },[loc.pathname, lang])
   useEffect(()=>{
     // авто-скрывать на доске если ранее скрыли
     if(loc.pathname.startsWith('/board') && localStorage.getItem('board-hide-sidebar')==='1'){
@@ -192,6 +240,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       Object.keys(localStorage).forEach(k => { if (k.startsWith('offline_cache:')) localStorage.removeItem(k) })
     } catch {}
     clearPwaApiCache()
+    clearOfflineStore()
     setMe(null); window.dispatchEvent(new Event('auth-change')); nav('/login')
   }
   const toggleSidebar = () => {
@@ -282,7 +331,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </div>
         <nav id="main-navigation" aria-label={t('main_navigation')} className="flex-1 p-3 space-y-1.5 overflow-auto scrollbar-thin">
           {items.map(it => (
-            <Link key={it.to} to={it.to} aria-current={isActive(it.to) ? 'page' : undefined} aria-label={it.label} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive(it.to) ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200/70 dark:hover:border-slate-700'}`}>
+            <Link key={it.to} to={it.to} onMouseEnter={()=>prefetchByPath(it.to)} onFocus={()=>prefetchByPath(it.to)} aria-current={isActive(it.to) ? 'page' : undefined} aria-label={it.label} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive(it.to) ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200/70 dark:hover:border-slate-700'}`}>
               <span className={`p-1.5 rounded-lg ${isActive(it.to) ? 'bg-white/15 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}><it.icon size={16} /></span> {it.label}
             </Link>
           ))}
@@ -409,9 +458,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         )}
-        {isOffline && (
-          <div className="bg-amber-500 text-slate-900 text-xs font-semibold px-4 py-1.5 text-center flex items-center justify-center gap-2">
-            <span>📶 {t('offline_banner')}</span>
+        {(isOffline || pendingOffline > 0) && (
+          <div className={`${isOffline ? 'bg-amber-500 text-slate-900' : 'bg-sky-600 text-white'} text-xs font-semibold px-4 py-1.5 text-center flex flex-wrap items-center justify-center gap-2`}>
+            <span>{isOffline ? `📶 ${t('offline_banner')}` : `☁️ Ожидают отправки в журнал: ${pendingOffline}`}</span>
+            {isOffline && pendingOffline > 0 && <span className="px-2 py-0.5 rounded-full bg-slate-900/15">В очереди: {pendingOffline}</span>}
+            {!isOffline && pendingOffline > 0 && (
+              <button type="button" onClick={syncOfflineNow} className="px-2.5 py-0.5 rounded-lg bg-white text-sky-700 font-bold hover:bg-sky-50">
+                Отправить сейчас
+              </button>
+            )}
           </div>
         )}
         {pwa.updateReady && (
@@ -428,11 +483,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         )}
         <main id="main-content" tabIndex={-1} key={loc.pathname} className={loc.pathname.startsWith('/board') ? 'flex-1 min-h-0 w-full page-enter' : isGameFull ? 'w-full min-h-screen pb-24 lg:pb-0 page-enter relative' : 'p-4 pb-28 lg:p-8 max-w-[1400px] mx-auto page-enter overflow-x-clip'}>{children}</main>
         {!loc.pathname.startsWith('/board') && !isGameFull && (
-          <nav id="bottom-navigation" aria-label={t('mobile_navigation')} className="lg:hidden fixed bottom-0 inset-x-0 z-30 flex items-stretch justify-around bg-white/95 dark:bg-slate-900/95 border-t border-slate-200/80 dark:border-slate-800 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
+          <nav id="bottom-navigation" aria-label={t('mobile_navigation')} className="lg:hidden fixed bottom-0 inset-x-0 z-30 flex items-stretch justify-around gap-1 px-1.5 pt-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 pb-[calc(4px+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
             {bottomItems.map(it => (
               <Link key={it.to} to={it.to} aria-current={isActive(it.to) ? 'page' : undefined}
-                className={`flex-1 min-w-0 min-h-[56px] px-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${isActive(it.to) ? 'text-indigo-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400 active:bg-slate-100 dark:active:bg-slate-800'}`}>
-                <it.icon size={21} className="shrink-0" />
+                className={`flex-1 min-w-0 min-h-[54px] px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-all ${isActive(it.to) ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400 active:bg-slate-100 dark:active:bg-slate-800'}`}>
+                <it.icon size={20} className="shrink-0" />
                 <span className="truncate max-w-full leading-tight">{it.label}</span>
               </Link>
             ))}
