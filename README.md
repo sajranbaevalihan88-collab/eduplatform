@@ -4,7 +4,7 @@
 
 # EduPlatform
 
-**Интерактивная образовательная платформа нового поколения — уроки, классы с QR-оплатой, 2D/3D доска, VS Code, PostgreSQL 18 и живые игры в одном окне браузера.**
+**Интерактивная образовательная платформа нового поколения — уроки, классы с QR-оплатой, 2D/3D доска, VS Code с Python в браузере, PostgreSQL 18, центр управления школой и живые игры в одном окне браузера.**
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-edu--frontend--l5kq.onrender.com-2563EB?style=for-the-badge&logo=render&logoColor=white)](https://edu-frontend-l5kq.onrender.com)
 [![Backend API](https://img.shields.io/badge/API-Render_ASGI-0F172A?style=for-the-badge&logo=django&logoColor=white)](https://edu-backend-8f07.onrender.com/api/health/)
@@ -15,6 +15,7 @@
 [![Django 5](https://img.shields.io/badge/Django_5-DRF_%2B_Channels-092E20?style=flat-square&logo=django&logoColor=white)](https://www.djangoproject.com/)
 [![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL_18-WASM_Worker-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://pglite.dev/)
 [![Three.js](https://img.shields.io/badge/Three.js-WebGL_3D-000000?style=flat-square&logo=threedotjs&logoColor=white)](https://threejs.org/)
+[![Pyodide](https://img.shields.io/badge/Pyodide-Python_WASM-3776AB?style=flat-square&logo=python&logoColor=white)](https://pyodide.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-Responsive-38BDF8?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 
 [Онлайн-демо](https://edu-frontend-l5kq.onrender.com) · [Обзор модулей](#-возможности-платформы) · [Скриншоты](#-внутри-платформы) · [Быстрый старт](#-быстрый-старт) · [Архитектура](#-структура-проекта) · [Промо-документ](STUDEXPO.md)
@@ -25,6 +26,15 @@
 
 > **Онлайн-демо:** [edu-frontend-l5kq.onrender.com](https://edu-frontend-l5kq.onrender.com) · **Бэкенд:** [edu-backend-8f07.onrender.com](https://edu-backend-8f07.onrender.com)  
 > **Демо-доступ:** логин `demo` · пароль `demo1234` · Гости сразу видят полноэкранный интерактивный лендинг, авторизованные пользователи — свой рабочий дашборд.
+
+---
+
+## 🆕 Что нового
+
+- 🧩 **«БАГ = ФИЧА» — генератор v4.** 60 авторских архетипов, «Хардкор» по умолчанию, цикл из **22 уровней без повторов**, память на 12 раскладок и 6 архетипов — переживает F5. Плюс редактор собственных уровней.
+- 🏔️ **«Кыргыз Монополия» 3D.** 7 областей + Бишкек VIP, 3D-кубики, аэропорты, Токтогульская ГЭС, юрты и курорты, аукционы и джекпот на джайлоо; игра с ботами или 2–4 игрока на одном экране.
+- 🛡️ **Центр управления школой.** Роли и пользователи, привязка «родитель–ученик» по 6-значному коду, модерация классов/уроков/тестов, журнал аудита и управление активными сессиями.
+- 🐍 **Python в браузере + офлайн-режим.** Pyodide с шимами `tkinter` / `turtle` / `pygame`, `numpy`, `pandas`, `matplotlib`; PWA-кэш оболочки, уроков, тестов и API.
 
 ---
 
@@ -57,8 +67,28 @@
       <br /><sub><b>VS Code IDE</b> — Python, JS, HTML/CSS, живой терминал и предпросмотр</sub>
     </td>
     <td width="50%" align="center">
-      <img src="frontend/public/about/games_live.webp" alt="Живые школьные игры: Мафия Live, Аркан тартыш, Квиз" />
-      <br /><sub><b>Игры Live</b> — Школьная Мафия по PIN/QR, Аркан тартыш, Блокада, Квиз</sub>
+      <img src="frontend/public/about/games_live.webp" alt="Живые школьные игры: Кыргыз Монополия, БАГ = ФИЧА, Мафия Live, Аркан тартыш" />
+      <br /><sub><b>Игры Live · 15 режимов</b> — Кыргыз Монополия, БАГ = ФИЧА, Мафия, Аркан, Блокада, Квиз</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="frontend/public/about/bugfeature_live.webp" alt="БАГ = ФИЧА — процедурный генератор уровней v4" />
+      <br /><sub><b>«БАГ = ФИЧА» · генератор v4</b> — 60 архетипов, хардкор по умолчанию, 22 уровня без повторов</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="frontend/public/about/monopoly_live.webp" alt="Кыргыз Монополия 3D — настройка партии" />
+      <br /><sub><b>«Кыргыз Монополия» 3D</b> — 7 областей + Бишкек VIP, 3D-кубики, юрты, аукционы</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="frontend/public/about/parent_live.webp" alt="Кабинет родителя: оценки, посещаемость, чат с учителями" />
+      <br /><sub><b>Кабинет родителя</b> — привязка по коду, оценки, посещаемость, чат и отчёты</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="frontend/public/about/school_admin_live.webp" alt="Центр управления школой: роли, модерация, аудит" />
+      <br /><sub><b>Центр управления школой</b> — роли, модерация контента, аудит и сессии</sub>
     </td>
   </tr>
 </table>
@@ -75,15 +105,19 @@
 ### 🏫 Управление классами и проверка знаний
 - **Классы как Google Classroom + платные курсы** — вступление по 6-значному коду, задания с дедлайнами, журнал-матрица `ученик × задание`, посещаемость, расписание, лента объявлений с комментариями, автоотчёт и **платные курсы с прямым QR-кодом банка** (Мбанк / О!Деньги / Элсом) и подтверждением чеков учителем.
 - **Тесты с античитом и защитой от скриншотов** — 4 типа вопросов, таймер на вопрос, автогенерация по теме и **усиленный прокторинг (`shotGuard`)**: персональный водяной знак, контроль смены вкладки/окна, блокировка копирования, печати и `PrintScreen`.
+- **Центр управления школой** — роли `ученик / учитель / родитель / админ`, создание и блокировка пользователей, сброс паролей, привязка родителей по 6-значному коду, модерация классов, уроков и тестов, журнал аудита и управление активными сессиями.
 
 ### 💻 Практика: код, SQL и доска
 - **Интерактивная доска 2D / 3D** — движок `tldraw` с настраиваемым карандашом и маркером (`1–40 px`, произвольный HEX-цвет), фоны (клетка, линейка, точки, меловая доска), **живой построитель математических графиков и осей**, лазерная указка и **3D-режим «Стереометрия»** на `Three.js` с кнопкой *«Снимок → 2D»*.
 - **PostgreSQL 18 SQL-лаборатория** — полноценная СУБД на `PGlite` (WASM) в отдельном **Web Worker** (без подвисаний интерфейса, отклик ~9 ms), визуальная ER-схема, `EXPLAIN ANALYZE`, готовые датасеты и практические задачи с автопроверкой и записью оценок в журнал.
-- **VS Code IDE (Python, JS, HTML, CSS)** — редактор `Monaco`, до 99 файлов, загрузка изображений в проект, живой интерактивный WebSocket-терминал (`input()`), изолированная песочница, live HTML-превью и автопроверка заданий.
+- **VS Code IDE (Python, JS, HTML, CSS)** — редактор `Monaco`, до 99 файлов, загрузка изображений в проект, живой интерактивный WebSocket-терминал (`input()`), изолированная песочница, live HTML-превью и автопроверка заданий. **Python работает и прямо в браузере** через `Pyodide`: `numpy`, `pandas`, `matplotlib`, `tkinter` / `turtle` / `pygame`-шимы — без бэкенда и без установки.
+- **PWA и офлайн-режим** — Service Worker кэширует оболочку, шрифты, иконки, уроки, тесты, классы и медиа; HTML отдаётся network-first, чтобы новый деплой подхватывался сразу, а API-кэш очищается при выходе.
 
-### 🎮 Живые командные игры (13 режимов)
+### 🎮 Живые командные игры (15 режимов)
+- **«Кыргыз Монополия» 3D** — экономическая бродилка по всем 7 областям Кыргызстана и Бишкеку VIP: 3D-кубики, аэропорты, Токтогульская ГЭС, юрты и курорты, аукционы, залог и джекпот на джайлоо. Партия с ботами или 2–4 игрока на одном экране.
+- **«БАГ = ФИЧА» — генератор v4** — логическая головоломка без викторин: правила мира лежат на полу как pushable-блоки (`WALL = STOP`, `NOT`, `AND`, `FLOAT`). 60 авторских архетипов, «Хардкор» по умолчанию, цикл из 22 уровней без повторов, память раскладок после F5 и редактор своих уровней.
 - **Школьная Мафия Live (PIN + QR)** — реальная WebSocket-игра на весь класс как Kahoot: ученики заходят со смартфонов, получают секретные роли (*Мафия, Дон, Доктор, Шериф, Мирные*), делают ночные ходы и голосуют днём; у учителя есть **режим проектора**, скрывающий роли на доске.
-- **Командные и учебные игры** — **Аркан тартыш** (2 команды + перетягивание каната), **Билим-Квиз Live**, **Блокада (Quoridor)**, **Храбрый фермер 3D** (`Three.js`), **Спринт печати**, **Математическая битва**, **Виселица**, **Найди слово**, **Быстрые пары**, **Тренировка памяти** и др. Свой WebAudio-синтезатор и звуковая палитра.
+- **Командные и учебные игры** — **Аркан тартыш** (2 команды + перетягивание каната), **Билим-Квиз Live**, **Блокада (Quoridor)**, **Храбрый фермер 3D** (`Three.js`), **Спринт печати**, **Математическая битва**, **Виселица**, **Найди слово**, **Быстрые пары**, **Тренировка памяти**, **Соедини четыре** и **Музыкальная память**. Свой WebAudio-синтезатор и звуковая палитра.
 
 ### 🌍 Языки, адаптивность и доступность
 - **Полный адаптив** — выверенная работа на смартфонах (`375px`), планшетах (`768px`), ноутбуках и интерактивных досках.
@@ -101,7 +135,9 @@
 | Тесты с защитой от скриншотов и автогенерацией | ✅ | ❌ | ➖ | ➖ |
 | Интерактивная 2D/3D доска + построитель графиков | ✅ | ❌ | ❌ | ❌ |
 | VS Code IDE (Python/JS/HTML) + PostgreSQL 18 в браузере | ✅ | ❌ | ❌ | ❌ |
-| Живые игры класса по PIN/QR (Мафия Live, Квиз, Аркан) | ✅ | ❌ | ➖ | ❌ |
+| Живые игры класса: Мафия Live, Квиз, Монополия, БАГ = ФИЧА | ✅ | ❌ | ➖ | ❌ |
+| Процедурная генерация уровней без повторов | ✅ | ❌ | ❌ | ❌ |
+| Центр управления школой: роли, модерация, аудит | ✅ | ➖ | ❌ | ➖ |
 | Кыргызский, русский и английский + режим ГОСТ Р 52872 | ✅ | ➖ | ❌ | ➖ |
 | 0 сом школам, без установки и платных лицензий | ✅ | ➖ | ❌ | ✅ |
 
@@ -111,8 +147,8 @@
 
 | Слой | Технологии |
 |---|---|
-| **Frontend** | React 18, TypeScript 5.5, Vite 5, Tailwind CSS, Lucide Icons |
-| **Интерактивные движки** | Monaco Editor, tldraw (custom PenStroke + GraphBuilder), Three.js (WebGL 3D), PGlite (PostgreSQL 18 WASM Worker), PDF.js, Mammoth, SheetJS |
+| **Frontend** | React 18, TypeScript 5.5, Vite 5, Tailwind CSS, Lucide Icons, PWA / Service Worker |
+| **Интерактивные движки** | Monaco Editor, tldraw (custom PenStroke + GraphBuilder), Three.js (WebGL 3D), Pyodide (Python WASM + tkinter/turtle/pygame shims), PGlite (PostgreSQL 18 WASM Worker), PDF.js, Mammoth, SheetJS |
 | **Backend** | Django 5.1, Django REST Framework 3.15, SimpleJWT, Django Channels 4 + Daphne (HTTP + WebSocket) |
 | **БД и инфраструктура** | PostgreSQL 16 (+ pgvector) / SQLite (локальный быстрый старт), Redis 7, PgBouncer, Docker, WhiteNoise |
 | **Документы и код** | PyMuPDF, python-docx, python-pptx, openpyxl, Pillow, LibreOffice (PDF-двойник), Piston / изолированный раннер |
@@ -124,7 +160,7 @@
 ```text
 edu-platform/
 ├── apps/                        # 10 Django-приложений
-│   ├── accounts/                # пользователи, роли, JWT-аутентификация
+│   ├── accounts/                # пользователи, роли, JWT, админ-API, аудит, привязка родителей
 │   ├── assessments/             # тесты, античит, автогенерация, Школьная Мафия Live (WS)
 │   ├── board/                   # сохранение и рендер 2D/3D досок
 │   ├── catalog/                 # предметы, учебные программы, публичный каталог
@@ -136,13 +172,16 @@ edu-platform/
 │   └── word/                    # мини-Word: документы, импорт/экспорт .docx
 ├── backend/                     # settings.py, asgi.py (HTTP + WS роутинг), urls.py
 ├── frontend/                    # React + TypeScript + Vite + Tailwind
-│   ├── public/                  # logo.svg, локальные шрифты, about/*.webp
+│   ├── public/                  # logo.svg, локальные шрифты, about/*.webp, sw.js (PWA offline)
 │   └── src/
 │       ├── board/               # PenStrokeShapeUtil, GraphBuilderModal
 │       ├── components/          # Layout, AboutVisuals, PdfViewer, InlineFileReader, sql/
+│       ├── components/games/    # БАГ = ФИЧА (генератор/движок), Кыргыз Монополия, 3D-кубики
+│       ├── components/vscode/   # Pyodide-рантайм и шимы tkinter / turtle / pygame
 │       ├── context/             # LangContext + autoTranslate (RU/KG/EN), UIContext
 │       ├── pages/               # About, Dashboard, LessonBuilder, ClassroomDetail, Board,
-│       │                        # SqlLab, VSCodeEditor, MafiaHost, MafiaPlay, Tests, Games...
+│       │                        # SqlLab, VSCodeEditor, BugIsFeature, KyrgyzMonopoly,
+│       │                        # AdminPanel, MafiaHost, MafiaPlay, Tests, Games...
 │       └── utils/               # shotGuard (анти-скриншот), sanitize, sfx
 ├── docker-compose.yml           # PostgreSQL + Redis + PgBouncer + Piston + backend
 ├── Dockerfile                   # production-образ бэкенда (migrate + daphne)
@@ -220,6 +259,8 @@ npm run preview
 <summary><b>🔌 Основные API и WebSocket эндпоинты</b></summary>
 
 - **Аутентификация:** `POST /api/auth/jwt/create/`, `GET /api/auth/me/`
+- **Родители и дети:** `GET /api/auth/parent-code/`, `/api/auth/children/`, `POST /api/auth/children/link-by-code/`, `GET /api/auth/children/{username}/overview/`
+- **Админ-панель:** `/api/admin/overview/`, `/api/admin/users/` (+ `create/`, `{id}/`), `/api/admin/moderation/`, `/api/admin/moderation/action/`, `/api/admin/audit/`
 - **Уроки и файлы:** `/api/lessons/`, `/api/files/`, `/api/files/{id}/preview/` (PDF/DOCX/Excel), `/api/presentations/`, `/api/word-docs/`
 - **Классы и оплата:** `/api/classrooms/` (`join`, `members`, `gradebook`, `payment_qr_upload`, `payment_receipt`, `approve_payment`, `ai_report`), `/api/assignments/`, `/api/announcements/`
 - **Тесты и прокторинг:** `/api/tests/`, `/api/tests/generate/`, `/api/tests/{id}/answer/`
