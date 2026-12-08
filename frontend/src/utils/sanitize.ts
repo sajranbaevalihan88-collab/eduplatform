@@ -29,6 +29,7 @@ const ALLOWED_CSS_PROPS = new Set([
   'border', 'border-top', 'border-bottom', 'border-left', 'border-right',
   'border-color', 'border-width', 'border-style', 'border-radius', 'border-collapse',
   'width', 'max-width', 'min-width', 'height', 'display', 'float', 'clear',
+  'position', 'left', 'top', 'z-index', 'table-layout',
   'list-style', 'list-style-type', 'page-break-after', 'break-after',
 ])
 
@@ -45,6 +46,9 @@ function sanitizeStyleAttr(raw: string): string {
     if (!ALLOWED_CSS_PROPS.has(prop) || !val) continue
     // Запрещаем CSS-экранирование, url(), expression(), behavior, @import, javascript
     if (/[\\<>]|expression|javascript|behavior|@import|url\s*\(/i.test(val)) continue
+    if (prop === 'position' && !/^(relative|absolute|static)$/i.test(val)) continue
+    if (prop === 'z-index' && !/^\d{1,2}$/.test(val)) continue
+    if (prop === 'table-layout' && !/^(fixed|auto)$/i.test(val)) continue
     out.push(`${prop}:${val}`)
   }
   return out.join(';')

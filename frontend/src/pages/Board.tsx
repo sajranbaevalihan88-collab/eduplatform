@@ -249,38 +249,44 @@ export default function Board() {
     }
   }
 
+  const titleRef = useRef(title)
+  titleRef.current = title
+
   useEffect(() => {
     client.get('/boards/').then((r: any) => setBoards(Array.isArray(r.data) ? r.data : r.data.results || [])).catch(() => { })
     const iv = setInterval(flushDraft, 30000)
+    const onVis = () => {
+      if (document.visibilityState === 'hidden' && dirtyRef.current) {
+        try {
+          const snap = editorRef.current?.getSnapshot()
+          if (snap) localStorage.setItem(DRAFT_KEY, JSON.stringify({ fmt: 2, snap, title: titleRef.current || t('board_new'), savedAt: Date.now() }))
+        } catch { }
+      }
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      clearInterval(iv)
+      document.removeEventListener('visibilitychange', onVis)
+      if (dirtyRef.current) {
+        try {
+          const snap = editorRef.current?.getSnapshot()
+          if (snap) localStorage.setItem(DRAFT_KEY, JSON.stringify({ fmt: 2, snap, title: titleRef.current || t('board_new'), savedAt: Date.now() }))
+        } catch { }
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (graphOpen) { setGraphOpen(false); return }
         if (isFullscreen) { setShowActions(false); setIsFullscreen(false) }
       }
     }
-    const onVis = () => {
-      if (document.visibilityState === 'hidden' && dirtyRef.current) {
-        try {
-          const snap = editorRef.current?.getSnapshot()
-          if (snap) localStorage.setItem(DRAFT_KEY, JSON.stringify({ fmt: 2, snap, title: title || t('board_new'), savedAt: Date.now() }))
-        } catch { }
-      }
-    }
     window.addEventListener('keydown', onKey)
-    document.addEventListener('visibilitychange', onVis)
-    return () => {
-      clearInterval(iv)
-      window.removeEventListener('keydown', onKey)
-      document.removeEventListener('visibilitychange', onVis)
-      if (dirtyRef.current) {
-        try {
-          const snap = editorRef.current?.getSnapshot()
-          if (snap) localStorage.setItem(DRAFT_KEY, JSON.stringify({ fmt: 2, snap, title: title || t('board_new'), savedAt: Date.now() }))
-        } catch { }
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isFullscreen, title, graphOpen])
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isFullscreen, graphOpen])
 
   // ——— Плавное рисование нашим регулируемым карандашом / маркером поверх tldraw ———
   const onCanvasPointerDown = (e: React.PointerEvent) => {
@@ -470,11 +476,13 @@ export default function Board() {
         opts: { background: true, scale: 1, padding: 32 } as any,
       })
       const a = document.createElement('a')
-      a.href = URL.createObjectURL(blob)
+      const blobUrl = URL.createObjectURL(blob)
+      a.href = blobUrl
       a.download = `board-${Date.now()}.png`
       document.body.appendChild(a)
       a.click()
       a.remove()
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1500)
     } catch {
       showToast(t('board_save_err'))
     }
@@ -508,6 +516,10 @@ export default function Board() {
   const onInsertImageFile = (file: File | null) => {
     const editor = editorRef.current
     if (!editor || !file) return
+    if (file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg')) {
+      showToast('SVG-файлы не поддерживаются — выберите PNG, JPG или WEBP')
+      return
+    }
     const reader = new FileReader()
     reader.onload = () => {
       const dataUrl = String(reader.result || '')

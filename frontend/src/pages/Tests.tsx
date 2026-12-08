@@ -72,7 +72,7 @@ export default function Tests(){
               </button>
             )}
           </div>
-          {!isStudent() && (
+          {canTeach() && (
             <Link to="/tests/new" className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm flex items-center gap-1.5 shadow-sm btn-hover shrink-0">
               <Plus size={18}/>{t('tests_create')}
             </Link>
@@ -171,7 +171,7 @@ export default function Tests(){
             <button type="button" onClick={()=>{ setQ(''); setSubjFilter('all') }} className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition">
               {t('lessons_reset_short')}
             </button>
-          ) : !isStudent() && (
+          ) : canTeach() && (
             <Link to="/tests/new" data-testid="tests-cta" className="inline-flex px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold btn-hover shadow-md">
               <Plus size={18} className="inline mr-1"/>{t('dash_new_test')}
             </Link>

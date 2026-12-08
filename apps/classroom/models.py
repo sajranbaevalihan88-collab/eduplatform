@@ -30,6 +30,10 @@ class Classroom(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['-created_at'], name='cls_created_idx'),
+            models.Index(fields=['owner', '-created_at'], name='cls_owner_created_idx'),
+        ]
 
     def save(self, *args, **kwargs):
         if not self.invite_code:
@@ -92,7 +96,7 @@ class Enrollment(models.Model):
     # null/False у платного класса = «ждёт оплаты». Для бесплатных не используется.
     access_granted = models.BooleanField(null=True, blank=True)
     # Скрин чека/перевода от студента — владелец смотрит и подтверждает
-    receipt = models.ImageField(upload_to='payment_receipts/', null=True, blank=True,
+    receipt = models.ImageField(upload_to='payment_receipts/', null=True, blank=True, db_index=True,
                                 help_text='Скрин чека об оплате от студента')
     receipt_at = models.DateTimeField(null=True, blank=True)
     # время, когда ученик нажал «Я оплатил» (для очереди подтверждений у учителя)
@@ -103,6 +107,10 @@ class Enrollment(models.Model):
         ordering = ['created_at']
         constraints = [
             models.UniqueConstraint(fields=['classroom', 'student'], name='uniq_enrollment'),
+        ]
+        indexes = [
+            models.Index(fields=['classroom', 'access_granted', 'paid_requested_at'], name='enr_cls_acc_paid_idx'),
+            models.Index(fields=['student', 'access_granted'], name='enr_stu_acc_idx'),
         ]
 
     def __str__(self):
@@ -133,6 +141,11 @@ class Assignment(models.Model):
 
     class Meta:
         ordering = ['deadline', '-created_at']
+        indexes = [
+            models.Index(fields=['classroom', 'kind', 'deadline', 'created_at'], name='asgn_cls_kind_dl_idx'),
+            models.Index(fields=['test', 'kind'], name='asgn_test_kind_idx'),
+            models.Index(fields=['assigned_to', 'deadline'], name='asgn_stu_dl_idx'),
+        ]
 
     @property
     def title(self):
@@ -167,6 +180,10 @@ class Submission(models.Model):
         constraints = [
             models.UniqueConstraint(fields=['assignment', 'student'], name='uniq_submission'),
         ]
+        indexes = [
+            models.Index(fields=['student', 'status', '-updated_at'], name='sub_stu_st_upd_idx'),
+            models.Index(fields=['assignment', 'status', 'score'], name='sub_asgn_st_sc_idx'),
+        ]
 
     def __str__(self):
         return f"{self.student} — {self.assignment}: {self.score}"
@@ -180,6 +197,9 @@ class Announcement(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['classroom', '-created_at'], name='ann_cls_created_idx'),
+        ]
 
     def __str__(self):
         return f"{self.classroom}: {self.text[:50]}"
@@ -194,6 +214,9 @@ class AnnouncementComment(models.Model):
 
     class Meta:
         ordering = ['created_at']
+        indexes = [
+            models.Index(fields=['announcement', 'created_at'], name='annc_ann_created_idx'),
+        ]
 
     def __str__(self):
         return f"{self.author}: {self.text[:40]}"

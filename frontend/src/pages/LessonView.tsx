@@ -7,6 +7,7 @@ import { useAccessibility } from '../context/UIContext'
 import { useLang } from '../context/LangContext'
 import InlineFileReader from '../components/InlineFileReader'
 import { getOfflineLesson, isLessonSavedOffline, removeOfflineLesson, saveLessonOffline } from '../utils/offlineStore'
+import { canTeach } from '../utils/role'
 
 export default function LessonView(){
   const {id}=useParams()
@@ -122,7 +123,9 @@ export default function LessonView(){
         const c=related.codes.find((x:any)=>String(x.id)===String(block.data.code_id))
         return c ? <Link to="/code" className="block p-4 rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition"><div className="flex items-center gap-2"><Code2 size={20}/>{c.title} — {c.language}</div><div className="text-sm opacity-70">{c.description?.slice(0,80)}</div></Link> : <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm">{t('lv_code_missing_a')}{String(block.data.code_id??'—')}{t('lv_code_missing_b')}</div>
       }
-      case 'board': return <Link to="/board" className="block p-4 rounded-xl bg-emerald-50 dark:bg-emerald-900/25 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-semibold flex items-center gap-2"><PenTool/> {t('lv_board_open')}</Link>
+      case 'board': return canTeach()
+        ? <Link to="/board" className="block p-4 rounded-xl bg-emerald-50 dark:bg-emerald-900/25 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-semibold flex items-center gap-2"><PenTool/> {t('lv_board_open')}</Link>
+        : <div className="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-sm flex items-center gap-2"><PenTool size={18}/> Интерактивная доска учителя (доступна преподавателю на уроке)</div>
       case 'video': {
         const raw = (block.data.url || '').trim()
         const toEmbed = (u:string)=>{

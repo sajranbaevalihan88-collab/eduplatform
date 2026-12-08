@@ -194,10 +194,12 @@ def child_overview_view(request, username: str):
     room_ids = [r.id for r in visible_rooms]
     room_map = {r.id: r for r in visible_rooms}
 
-    # Все задания в классах ребёнка + его сдачи
+    # Все задания в классах ребёнка (только общие и личные для него, без ручных колонок журнала) + его сдачи
     all_assignments = list(
         Assignment.objects.filter(classroom_id__in=room_ids)
-        .select_related('classroom', 'classroom__owner')
+        .filter(Q(assigned_to__isnull=True) | Q(assigned_to=student))
+        .exclude(kind='manual')
+        .select_related('classroom', 'classroom__owner', 'lesson', 'test')
         .order_by('deadline', '-created_at')
     )
     subs_by_asg = {}
@@ -585,6 +587,12 @@ def admin_user_update_view(request, user_id: int):
 
     if changes:
         target.save()
+        # Если роль поменяли — подчищаем осиротевшие связи ParentLink
+        if any(c.startswith('роль:') for c in changes):
+            if target.role != 'parent':
+                ParentLink.objects.filter(parent=target).delete()
+            if target.role != 'student':
+                ParentLink.objects.filter(student=target).delete()
         # Если пользователя забанили или понизили роль — сразу разрываем все активные JWT-сессии!
         if not target.is_active or any(c.startswith('роль:') for c in changes):
             _revoke_user_sessions(target)

@@ -401,7 +401,12 @@ def create_assistant_view(request):
     except _VE as e:
         return Response({'error': ' '.join(getattr(e, 'messages', [str(e)]))}, status=status.HTTP_400_BAD_REQUEST)
     role = 'admin' if kind == 'assistant' else 'teacher'
-    u = User.objects.create_user(username=username, password=password, role=role, first_name=first_name)
+    u = User.objects.create_user(
+        username=username, password=password, role=role, first_name=first_name,
+        is_staff=(role == 'admin'),
+    )
+    from .admin_api import record_admin_audit
+    record_admin_audit(request.user, 'create_user', u.username, f'Роль: {role}')
     return Response({'status': 'ok', 'user': UserSerializer(u).data}, status=status.HTTP_201_CREATED)
 
 @api_view(['POST'])
@@ -523,6 +528,9 @@ def list_children_view(request):
     from apps.classroom.models import Submission, Enrollment
     out = []
     for ch in children:
+        enr_access = dict(
+            Enrollment.objects.filter(student=ch).values_list('classroom_id', 'access_granted')
+        )
         subs = Submission.objects.filter(
             student=ch, status__in=['submitted', 'late'],
             assignment__kind__isnull=False,
@@ -533,8 +541,7 @@ def list_children_view(request):
         for s in subs:
             room = s.assignment.classroom
             if room.is_paid and room.owner_id != ch.id:
-                e = Enrollment.objects.filter(classroom=room, student=ch).only('access_granted').first()
-                if not e or not e.access_granted:
+                if not enr_access.get(room.id):
                     continue  # платный класс без доступа — прячем (согласовано с my_diary)
             total += 1
             c = classes_meta.setdefault(room.id, {'title': room.title, 'color': room.color, 'scores': [], 'total': 0})
@@ -604,18 +611,20 @@ def parents_link_view(request):
     parent_un = (request.data.get('parent_username') or '').strip()
     student_un = (request.data.get('student_username') or '').strip()
     parent = User.objects.filter(username__iexact=parent_un).first()
-    if not parent or parent.role != 'parent':
-        return Response({'error': 'Родитель с таким ником не найден'}, status=status.HTTP_404_NOT_FOUND)
     student = User.objects.filter(username__iexact=student_un).first()
-    if not student or student.role != 'student':
-        return Response({'error': 'Ученик с таким ником не найден (привязать можно только аккаунт ученика)'}, status=status.HTTP_404_NOT_FOUND)
     if action == 'unlink':
+        if not parent or not student:
+            return Response({'error': 'Пользователь не найден'}, status=status.HTTP_404_NOT_FOUND)
         deleted, _ = ParentLink.objects.filter(parent=parent, student=student).delete()
         if not deleted:
             return Response({'error': 'Эта связка и так не существует'}, status=status.HTTP_400_BAD_REQUEST)
         from .admin_api import record_admin_audit
         record_admin_audit(request.user, 'parent_unlink', f'{parent.username} -/- {student.username}', 'Отвязка ребёнка')
         return Response({'status': 'ok', 'action': 'unlinked'})
+    if not parent or parent.role != 'parent':
+        return Response({'error': 'Родитель с таким ником не найден'}, status=status.HTTP_404_NOT_FOUND)
+    if not student or student.role != 'student':
+        return Response({'error': 'Ученик с таким ником не найден (привязать можно только аккаунт ученика)'}, status=status.HTTP_404_NOT_FOUND)
     link, created = ParentLink.objects.get_or_create(parent=parent, student=student)
     if created:
         from .admin_api import record_admin_audit

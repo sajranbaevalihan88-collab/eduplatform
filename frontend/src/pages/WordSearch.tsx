@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import client from '../api/client'
 import { useLang } from '../context/LangContext'
 import { sfx } from '../utils/sfx'
@@ -199,6 +200,11 @@ export default function WordSearch() {
   const [cellColors, setCellColors] = useState<Record<string, string>>({})
   const [wordColors, setWordColors] = useState<Record<string, string>>({})
   const [selPath, setSelPath] = useState<[number, number][]>([])
+  const selPathRef = useRef<[number, number][]>([])
+  const updateSelPath = (next: [number, number][]) => {
+    selPathRef.current = next
+    setSelPath(next)
+  }
   const [clickAnchor, setClickAnchor] = useState<[number, number] | null>(null)
   const [dragging, setDragging] = useState(false)
   const [wrongFlash, setWrongFlash] = useState(false)
@@ -234,7 +240,7 @@ export default function WordSearch() {
     setFoundCells([])
     setCellColors({})
     setWordColors({})
-    setSelPath([])
+    updateSelPath([])
     setClickAnchor(null)
     setSecs(0)
     setMistakes(0)
@@ -262,10 +268,16 @@ export default function WordSearch() {
       if (json) {
         try {
           const d = JSON.parse(json)
-          if (d && Array.isArray(d.words) && d.words.length >= 3) {
-            const langs = ['ru', 'kg', 'en'].includes(d.lang) ? d.lang : detectLang(d.words)
-            applyCustom({ id: 'shared', name: String(d.name || '✨'), words: d.words.map(String), lang: langs })
-            return
+          if (d && Array.isArray(d.words)) {
+            const validWords = [...new Set(
+              d.words.map((w: any) => String(w || '').trim().toUpperCase())
+                .filter((w: string) => w.length >= 2 && w.length <= SIZE)
+            )].slice(0, 14) as string[]
+            if (validWords.length >= 3) {
+              const langs = ['ru', 'kg', 'en'].includes(d.lang) ? d.lang : detectLang(validWords)
+              applyCustom({ id: 'shared', name: String(d.name || '✨'), words: validWords, lang: langs })
+              return
+            }
           }
         } catch {}
       }
@@ -308,10 +320,10 @@ export default function WordSearch() {
   })
 
   useEffect(() => {
-    if (allDone) return
+    if (allDone || entry !== null || panel !== null) return
     const iv = setInterval(() => setSecs(s => s + 1), 1000)
     return () => clearInterval(iv)
-  }, [allDone])
+  }, [allDone, entry, panel])
 
   const cellFromPoint = (cx: number, cy: number): [number, number] | null => {
     const el = document.elementFromPoint(cx, cy)?.closest('[data-c]') as HTMLElement | null
@@ -360,7 +372,7 @@ export default function WordSearch() {
       setTimeout(() => setWrongFlash(false), 450)
       setClickAnchor(null)
     }
-    setSelPath([])
+    updateSelPath([])
   }
 
   const gestureRef = useRef<{ active: boolean; src: 'pointer' | 'touch' | '' }>({ active: false, src: '' })
@@ -375,31 +387,31 @@ export default function WordSearch() {
     if (clickAnchor && (clickAnchor[0] !== c[0] || clickAnchor[1] !== c[1])) {
       const line = computeLinePath(clickAnchor, c)
       if (line && line.length >= 2) {
-        setSelPath(line)
+        updateSelPath(line)
         return
       }
     }
-    setSelPath([c])
+    updateSelPath([c])
   }
 
   const extendSel = (c: [number, number] | null) => {
     if (!c || !gestureRef.current.active) return
-    setSelPath(p => {
-      if (!p.length) return p
-      const line = computeLinePath(p[0], c)
-      if (!line) return p
-      if (line.length === p.length && line.every((c2, i) => p[i][0] === c2[0] && p[i][1] === c2[1])) return p
-      return line
-    })
+    const p = selPathRef.current
+    if (!p.length) return
+    const line = computeLinePath(p[0], c)
+    if (!line) return
+    if (line.length === p.length && line.every((c2, i) => p[i][0] === c2[0] && p[i][1] === c2[1])) return
+    updateSelPath(line)
   }
 
-  const finishSel = () => {
+  const finishSel = (src?: 'pointer' | 'touch') => {
     const g = gestureRef.current
     if (!g.active) return
+    if (src && g.src !== src) return
     g.active = false
     g.src = ''
     setDragging(false)
-    const path = selPath
+    const path = selPathRef.current
     if (path.length === 1) {
       // Режим 2 кликов: первый клик запоминает стартовую букву
       setClickAnchor(path[0])
@@ -429,7 +441,7 @@ export default function WordSearch() {
       extendSel(pt)
     } else if (clickAnchor && pt) {
       const line = computeLinePath(clickAnchor, pt)
-      setSelPath(line || [clickAnchor])
+      updateSelPath(line || [clickAnchor])
     }
   }
 
@@ -445,8 +457,6 @@ export default function WordSearch() {
     if (!tt) return
     extendSel(cellFromPoint(tt.clientX, tt.clientY))
   }
-
-  const finish = () => finishSel()
 
   const advancedRef = useRef(false)
   useEffect(() => { if (!allDone) advancedRef.current = false }, [allDone])
@@ -584,7 +594,7 @@ export default function WordSearch() {
           if (b.data?.content) parts.push(b.data.content)
         }
       }
-      const raw = wordsFromText(parts.join('\n'), 400)
+      const raw = wordsFromText(parts.join('\n'), 400, 3)
       const words = [...new Set(raw.map(w => w.trim().toUpperCase()).filter(w => w.length >= 3 && w.length <= 10))]
         .slice(0, 10)
       if (words.length < 3) { setCErr(t('ws_err_few')); return }
@@ -603,9 +613,9 @@ export default function WordSearch() {
     <div className="min-h-[calc(100vh-64px)] w-full bg-slate-100 dark:bg-slate-950 px-3 py-5 lg:px-8" data-page="wordsearch">
       <div className="max-w-5xl mx-auto space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <a href="/games" className="inline-flex items-center gap-1 text-sm font-bold text-indigo-600 dark:text-indigo-400">
+          <Link to="/games" className="inline-flex items-center gap-1 text-sm font-bold text-indigo-600 dark:text-indigo-400">
             {t('hm_to_games')}
-          </a>
+          </Link>
           {/* Быстрые тематические наборы прямо над полем */}
           <div className="flex flex-wrap gap-1.5">
             {(PRESETS[lang] || PRESETS.ru).slice(0, 4).map(pr => (
@@ -672,8 +682,8 @@ export default function WordSearch() {
         <div className={wrongFlash ? 'animate-pulse' : ''}>
           <div ref={boardRef} className="grid gap-1 mx-auto select-none touch-none bg-white dark:bg-slate-900 rounded-3xl p-2.5 sm:p-3.5 shadow-xl border border-slate-200 dark:border-slate-700"
             style={{ gridTemplateColumns: `repeat(${SIZE}, minmax(0, 1fr))`, maxWidth: 540 }}
-            onPointerDown={onCellDown} onPointerMove={onCellMove} onPointerUp={finish} onPointerCancel={finish}
-            onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={finish} onTouchCancel={finish}>
+            onPointerDown={onCellDown} onPointerMove={onCellMove} onPointerUp={() => finishSel('pointer')} onPointerCancel={() => finishSel('pointer')}
+            onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={() => finishSel('touch')} onTouchCancel={() => finishSel('touch')}>
             {board.grid.map((row, y) => row.map((ch, x) => {
               const f = inFound(x, y), s = inSel(x, y)
               const isHint = !!hintCell && hintCell[0] === x && hintCell[1] === y

@@ -150,11 +150,11 @@ export default function ClassroomDetail() {
   const load = () => {
     client.get(`/classrooms/${id}/`).then(r => setRoom(r.data)).catch(() => nav(isParent ? '/children' : '/classes'))
     client.get(`/classrooms/${id}/members/`).then(r => setMembers(r.data.results || r.data || [])).catch(() => { })
-    client.get(`/assignments/?classroom=${id}`).then(r => setTasks(r.data.results || r.data || [])).catch(() => { })
+    client.get(`/assignments/?classroom=${id}&page_size=200`).then(r => setTasks(r.data.results || r.data || [])).catch(() => { })
     client.get(`/classrooms/${id}/my_tasks/`).then(r => {
       const m: any = {}; (r.data.results || r.data || []).forEach((x: any) => m[x.id] = x); setMyTasks(m)
     }).catch(() => { })
-    client.get(`/announcements/?classroom=${id}`).then(r => setNotes(r.data.results || r.data || [])).catch(() => { })
+    client.get(`/announcements/?classroom=${id}&page_size=200`).then(r => setNotes(r.data.results || r.data || [])).catch(() => { })
     client.get(`/classrooms/${id}/gradebook/`).then(r => setGb(r.data)).catch(() => setGb(null))
     client.get(`/classrooms/${id}/pay_info/`).then(r => setPayInfo(r.data)).catch(() => setPayInfo(null))
     // очередь «Я оплатил»: сервер отдаёт только владельцу, остальным 403 — не страшно
@@ -177,8 +177,9 @@ export default function ClassroomDetail() {
       .catch(() => setTopics([]))
   }, [room?.subject])
   useEffect(() => {
-    if (akind === 'lesson') client.get('/lessons/?owner=me').then(r => setObjs(r.data.results || r.data || [])).catch(() => { })
-    else client.get('/tests/?owner=me').then(r => setObjs(r.data.results || r.data || [])).catch(() => { })
+    setAobj('')
+    if (akind === 'lesson') client.get('/lessons/?owner=me&page_size=200').then(r => setObjs(r.data.results || r.data || [])).catch(() => { })
+    else if (akind === 'test') client.get('/tests/?owner=me&page_size=200').then(r => setObjs(r.data.results || r.data || [])).catch(() => { })
     setAmax(akind === 'test' ? '100' : '5')
   }, [akind])
   useEffect(() => {
@@ -503,17 +504,24 @@ export default function ClassroomDetail() {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to={`/kundoluk?classroom=${id}`}
+            className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-white/15 border border-white/30 text-white hover:bg-white/25 text-xs sm:text-sm font-bold transition"
+            title={t('kundoluk_nav')}
+          >
+            <BookOpen size={15} />
+            <span>{t('kundoluk_nav')}</span>
+          </Link>
           {isOwner && (
             <>
               <button
                 type="button"
                 onClick={openPaidSettings}
                 data-testid="paid-header-btn"
-                className={`flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl border text-xs sm:text-sm font-bold transition ${
-                  room.is_paid || paidOpen
-                    ? 'bg-amber-400 border-amber-300 text-slate-950 hover:bg-amber-300 shadow-sm'
-                    : 'bg-white/15 border-white/30 text-white hover:bg-white/25'
-                }`}
+                className={`flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl border text-xs sm:text-sm font-bold transition ${room.is_paid || paidOpen
+                  ? 'bg-amber-400 border-amber-300 text-slate-950 hover:bg-amber-300 shadow-sm'
+                  : 'bg-white/15 border-white/30 text-white hover:bg-white/25'
+                  }`}
                 title="Платный курс и оплата по QR"
               >
                 <Wallet size={15} />

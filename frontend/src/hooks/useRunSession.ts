@@ -30,7 +30,8 @@ export function useRunSession(){
     if(!aliveRef.current) return false
     try{
       wsRef.current?.send(JSON.stringify({type:'input', text}))
-      setOutput(o=>o+`› ${text}\n`)
+      outRef.current += `› ${text}\n`
+      setOutput(outRef.current.slice(-20000))
       setState('running')
       return true
     }catch{ return false }

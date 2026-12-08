@@ -3,8 +3,9 @@ import client from '../api/client'
 import Editor from '@monaco-editor/react'
 import { configureMonacoLocale } from '../monacoLocale'
 import { Play, Plus, Save, Sparkles } from 'lucide-react'
-import { isStudent } from '../utils/role'
+import { canTeach } from '../utils/role'
 import { useLang } from '../context/LangContext'
+import { toast } from '../context/UIContext'
 
 configureMonacoLocale()
 
@@ -21,12 +22,13 @@ export default function CodeLab(){
   const [showNew,setShowNew]=useState(false)
   const [newTask,setNewTask]=useState({title:'',language:'python',description:'',starter_code:'print("Hello")'})
 
-  const load=()=>client.get('/code-tasks/').then(r=>{
-    const arr=Array.isArray(r.data)?r.data:r.data.results||[]
+  const load=()=>client.get('/code-tasks/?page_size=200').then(r=>{
+    const raw=Array.isArray(r.data)?r.data:r.data.results||[]
+    const arr=raw.filter((x:any)=>x.language!=='sql')
     setTasks(arr)
     // чтобы Run работал сразу — выбираем первую задачу, если ничего не выбрано
     setActive((prev:any)=>prev || arr[0] || null)
-  })
+  }).catch(()=>{ setTasks([]) })
   const runRef=useRef<()=>void>(()=>{})
   useEffect(()=>{load()},[])
   useEffect(()=>{if(active) setCode(active.starter_code||'')},[active])
@@ -74,15 +76,21 @@ export default function CodeLab(){
     setExplaining(false)
   }
   const create=async()=>{
-    await client.post('/code-tasks/',newTask)
-    setShowNew(false); load()
+    if(!newTask.title.trim()){ toast('Введите название задачи','error'); return }
+    try{
+      await client.post('/code-tasks/',newTask)
+      setShowNew(false); setNewTask({title:'',language:'python',description:'',starter_code:'print("Hello")'}); load()
+      toast('Задача создана','success')
+    }catch(e:any){
+      toast(e?.response?.data?.detail || e?.response?.data?.error || 'Не удалось создать задачу','error')
+    }
   }
 
   return (
     <div className="grid lg:grid-cols-[320px_1fr] gap-4">
       <h1 className="sr-only">{t('codelab_sr')}</h1>
       <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 p-4 space-y-3 h-fit">
-        <div className="flex items-center justify-between"><h2 className="font-bold text-slate-900 dark:text-white">{t('codelab_tasks')}</h2>{!isStudent() && <button onClick={()=>setShowNew(!showNew)} className="p-1.5 rounded-lg bg-indigo-600 text-white"><Plus size={16}/></button>}</div>
+        <div className="flex items-center justify-between"><h2 className="font-bold text-slate-900 dark:text-white">{t('codelab_tasks')}</h2>{canTeach() && <button onClick={()=>setShowNew(!showNew)} className="p-1.5 rounded-lg bg-indigo-600 text-white"><Plus size={16}/></button>}</div>
         {showNew && (
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 space-y-2">
             <input placeholder={t('codelab_name_ph')} value={newTask.title} onChange={e=>setNewTask({...newTask,title:e.target.value})} className="w-full px-3 py-2 rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white text-sm"/>
@@ -117,7 +125,7 @@ export default function CodeLab(){
                 <span className="text-sm font-semibold text-slate-900 dark:text-white">{t('codelab_editor')} <span className="text-xs font-normal text-slate-400">{t('codelab_ctrl')}</span></span>
                 <button onClick={run} disabled={running} className="px-4 py-1.5 min-h-[40px] rounded-xl bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1 disabled:opacity-50"><Play size={14}/>{running?'...':t('run')}</button>
               </div>
-              <Editor height="380px" language={active.language==='python'?'python':active.language==='html'?'html':'javascript'} value={code} onChange={v=>setCode(v||'')} options={{minimap:{enabled:false},fontSize:14}}/>
+              <Editor height="380px" language={active.language==='python'?'python':active.language==='html'?'html':active.language==='css'?'css':'javascript'} value={code} onChange={v=>setCode(v||'')} options={{minimap:{enabled:false},fontSize:14}}/>
               <div className="px-4 py-2 text-xs text-slate-500 bg-slate-50 border-t dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400">⌨ На телефоне код удобнее набирать на ноутбуке/ПК — клавиатура устройства открывается по тапу на строку.</div>
             </div>
             {active.language==='python' && code.includes('input(') && (

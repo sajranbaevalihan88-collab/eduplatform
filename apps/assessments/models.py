@@ -18,6 +18,13 @@ class Test(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    class Meta:
+        indexes = [
+            models.Index(fields=['is_public', '-created_at'], name='test_pub_created_idx'),
+            models.Index(fields=['is_diagnostic', 'diagnostic_grade'], name='test_diag_grade_idx'),
+            models.Index(fields=['is_lesson_private', 'lesson'], name='test_lesson_priv_idx'),
+        ]
+
     def __str__(self):
         return self.title
 
@@ -38,6 +45,9 @@ class Question(models.Model):
 
     class Meta:
         ordering = ['order']
+        indexes = [
+            models.Index(fields=['test', 'order'], name='question_test_ord_idx'),
+        ]
 
     def __str__(self):
         return f"{self.test.title} - Q{self.order}"
@@ -50,6 +60,9 @@ class AnswerOption(models.Model):
 
     class Meta:
         ordering = ['order']
+        indexes = [
+            models.Index(fields=['question', 'order'], name='ansopt_q_ord_idx'),
+        ]
 
     def __str__(self):
         return self.text
@@ -66,6 +79,20 @@ class TestAttempt(models.Model):
     # Разбивка по темам: {topic_id: {'earned': x, 'total': y}} — для карты знаний ученика
     topic_scores = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['test', 'user', '-created_at'], name='attempt_test_usr_dt_idx'),
+            models.Index(fields=['user', '-created_at'], name='attempt_usr_dt_idx'),
+            models.Index(fields=['test', '-created_at'], name='attempt_test_dt_idx'),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['test', 'user'],
+                condition=models.Q(user__isnull=False),
+                name='uniq_test_attempt_user',
+            ),
+        ]
 
     def __str__(self):
         return f"Attempt {self.id} - {self.test.title} - {self.score}%"

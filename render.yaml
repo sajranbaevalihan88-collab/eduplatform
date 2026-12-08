@@ -8,12 +8,19 @@
 #   - edu-frontend -> VITE_API_URL (в этом файле), потом передеплой frontend
 
 services:
+  - type: keyvalue
+    name: edu-redis
+    plan: starter
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []
+
   - type: web
     name: edu-backend
     runtime: docker
     dockerfilePath: ./Dockerfile
     dockerContext: .
     plan: starter
+    healthCheckPath: /api/health/
     envVars:
       - key: DJANGO_SECRET_KEY
         generateValue: true
@@ -27,23 +34,39 @@ services:
         fromDatabase:
           name: edu-db
           property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: edu-redis
+          property: connectionString
+      - key: PG_CONN_MAX_AGE
+        value: "60"
+      - key: NUM_PROXIES
+        value: "1"
+      - key: CODE_MAX_CONCURRENT_RUNS
+        value: "6"
+      - key: LIBREOFFICE_MAX_CONCURRENT
+        value: "2"
       - key: PYTHON_VERSION
         value: "3.11.0"
       - key: CODE_USE_PISTON_ONLY
         value: "False"
-      # Gemini для ИИ-генерации вопросов. Значение НЕ храним в репо:
-      # Render попросит ввести его в дашборде (sync: false = секрет).
+      # Gemini для ИИ-генерации вопросов (sync: false = задать в дашборде Render).
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
         value: "gemini-2.5-flash"
-      # REDIS_URL намеренно не задан: для одного preview-инстанса backend
-      # сам переключается на LocMemCache и InMemoryChannelLayer (см. settings.py).
-      # Это ок для демо/превью, но НЕ переживёт рестарт контейнера или
-      # несколько gunicorn-воркеров/инстансов — realtime-доска (apps/board)
-      # будет терять состояние между воркерами. Если понадобится
-      # масштабирование или устойчивый realtime — добавь Redis-сервис на
-      # Render и пропиши сюда REDIS_URL.
+      # Опционально: Cloudflare R2 / S3 для хранения загружаемых файлов вне БД
+      - key: AWS_STORAGE_BUCKET_NAME
+        sync: false
+      - key: AWS_S3_ENDPOINT_URL
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_S3_REGION_NAME
+        value: "auto"
     buildCommand: ""
     startCommand: ""
 

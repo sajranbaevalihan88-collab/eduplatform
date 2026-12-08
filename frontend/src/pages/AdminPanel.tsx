@@ -432,18 +432,16 @@ export default function AdminPanel() {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap transition border ${
-                tab === t.id
+              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap transition border ${tab === t.id
                   ? 'bg-white text-slate-900 border-white shadow-sm'
                   : 'bg-white/5 text-slate-200 border-white/10 hover:bg-white/10'
-              }`}
+                }`}
             >
               <t.icon size={15} />
               {t.label}
               {t.badge !== undefined && t.badge > 0 && (
-                <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
-                  tab === t.id ? 'bg-indigo-100 text-indigo-700' : 'bg-white/15 text-white'
-                }`}>
+                <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${tab === t.id ? 'bg-indigo-100 text-indigo-700' : 'bg-white/15 text-white'
+                  }`}>
                   {t.badge}
                 </span>
               )}
@@ -575,7 +573,7 @@ export default function AdminPanel() {
                             <span className="font-mono text-slate-600 dark:text-slate-300">{ev.target}</span>
                             {ev.detail && <div className="text-slate-500 dark:text-slate-400 truncate mt-0.5">{ev.detail}</div>}
                           </div>
-                          <span className="text-[10px] text-slate-400 shrink-0">{fmtDate(ev.ts)}</span>
+                          <span className="text-[10px] text-slate-400 shrink-0">{fmtDate(ev.at || ev.ts)}</span>
                         </div>
                       ))}
                     </div>
@@ -684,11 +682,10 @@ export default function AdminPanel() {
                   key={f.v}
                   type="button"
                   onClick={() => setUserRole(f.v)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                    userRole === f.v
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${userRole === f.v
                       ? 'bg-indigo-600 text-white border-indigo-600'
                       : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                  }`}
+                    }`}
                 >
                   {f.l}
                 </button>
@@ -795,11 +792,10 @@ export default function AdminPanel() {
                                 { is_active: !u.is_active },
                                 u.is_active ? `Аккаунт @${u.username} заблокирован, сессии разорваны` : `Аккаунт @${u.username} разблокирован`
                               )}
-                              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition ${
-                                u.is_active
+                              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition ${u.is_active
                                   ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100'
                                   : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
-                              }`}
+                                }`}
                               title={u.is_active ? 'Забанить пользователя' : 'Разбанить пользователя'}
                             >
                               {u.is_active ? <><Ban size={13} /> Бан</> : <><CheckCircle2 size={13} /> Разбан</>}
@@ -1033,11 +1029,10 @@ export default function AdminPanel() {
                   key={m.id}
                   type="button"
                   onClick={() => setModKind(m.id)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${
-                    modKind === m.id
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition ${modKind === m.id
                       ? 'bg-indigo-600 text-white border-indigo-600'
                       : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                  }`}
+                    }`}
                 >
                   <m.icon size={14} /> {m.label}
                 </button>
@@ -1231,7 +1226,7 @@ export default function AdminPanel() {
                     <span className="font-mono text-slate-700 dark:text-slate-300">{ev.target}</span>
                     {ev.detail && <span className="text-slate-500 dark:text-slate-400">— {ev.detail}</span>}
                   </div>
-                  <span className="text-[11px] text-slate-400 shrink-0">{fmtDate(ev.ts)}</span>
+                  <span className="text-[11px] text-slate-400 shrink-0">{fmtDate(ev.at || ev.ts)}</span>
                 </div>
               ))}
               {!secLoading && auditLog.length === 0 && (

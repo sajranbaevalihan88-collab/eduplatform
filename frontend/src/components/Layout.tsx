@@ -100,8 +100,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   // Админ-аккаунт: админские фичи + предметы/уроки/тесты/книжки + классы + игры.
   const isAdminUser = !!me && (me.role === 'admin' || me.is_staff || me.is_superuser)
   const adminLimited = me?.role === 'admin'
-  const ADMIN_ALLOWED = new Set(['/', '/dashboard', '/admin-panel', '/subjects', '/tests', '/classes', '/my-lessons', '/games', '/about', '/programs', '/messages', '/portfolio', '/ai-assistant'])
-  const PARENT_ALLOWED = new Set(['/', '/children', '/games', '/about', '/messages', '/portfolio'])
+  const ADMIN_ALLOWED = new Set(['/', '/dashboard', '/admin-panel', '/subjects', '/tests', '/classes', '/kundoluk', '/my-lessons', '/games', '/about', '/programs', '/messages', '/portfolio', '/ai-assistant'])
+  const PARENT_ALLOWED = new Set(['/', '/children', '/kundoluk', '/games', '/about', '/messages', '/portfolio'])
   const items = [
     ...(!me ? [{ to: '/', label: t('home'), icon: Sparkles }] : []),
     { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
@@ -112,10 +112,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     { to: '/presentations', label: t('presentations'), icon: Presentation },
     { to: '/tests', label: t('tests'), icon: FlaskConical },
     { to: '/classes', label: t('classes'), icon: GraduationCap },
+    { to: '/kundoluk', label: t('kundoluk_nav'), icon: BookOpenCheck },
     ...(!student && !isParent ? [{ to: '/programs', label: t('prog_t'), icon: ListTree }] : []),
     ...(!student && !isParent ? [{ to: '/ai-assistant', label: t('ai_nav'), icon: Sparkles }] : []),
-    // Дневник ученика: все оценки по классам в одном месте
-    ...(student ? [{ to: '/diary', label: t('diary'), icon: BookOpenCheck }] : []),
     // Путь обучения: диагностика, карта знаний, персональные задания
     ...(student ? [{ to: '/progress', label: t('progress_t'), icon: TrendingUp }] : []),
     // Страница родителя: дети + успеваемость
@@ -136,31 +135,31 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const bottomItems = isParent
     ? [
         { to: '/children', label: t('children_nav'), icon: UsersRound },
+        { to: '/kundoluk', label: t('kundoluk_nav'), icon: BookOpenCheck },
         { to: '/messages', label: t('msg_t'), icon: MessageSquare },
         { to: '/portfolio', label: t('pf_title'), icon: Medal },
-        { to: '/games', label: t('games'), icon: Gamepad2 },
       ]
     : student
     ? [
         { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
         { to: '/classes', label: t('classes'), icon: GraduationCap },
-        { to: '/diary', label: t('diary'), icon: BookOpenCheck },
+        { to: '/kundoluk', label: t('kundoluk_nav'), icon: BookOpenCheck },
         { to: '/tests', label: t('tests'), icon: FlaskConical },
-        { to: '/games', label: t('games'), icon: Gamepad2 },
+        { to: '/games', label: lang === 'kg' ? 'Оюндар' : lang === 'en' ? 'Games' : 'Игры', icon: Gamepad2 },
       ]
     : isAdminUser
     ? [
         { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
         { to: '/admin-panel', label: 'Админ', icon: ShieldCheck },
+        { to: '/kundoluk', label: t('kundoluk_nav'), icon: BookOpenCheck },
         { to: '/classes', label: t('classes'), icon: GraduationCap },
-        { to: '/games', label: t('games'), icon: Gamepad2 },
       ]
     : [
         { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
-        { to: '/subjects', label: t('subjects'), icon: BookOpen },
         { to: '/classes', label: t('classes'), icon: GraduationCap },
-        { to: '/games', label: t('games'), icon: Gamepad2 },
-      ].filter(it => adminLimited ? ADMIN_ALLOWED.has(it.to) : true)
+        { to: '/kundoluk', label: t('kundoluk_nav'), icon: BookOpenCheck },
+        { to: '/games', label: lang === 'kg' ? 'Оюндар' : lang === 'en' ? 'Games' : 'Игры', icon: Gamepad2 },
+      ]
   useEffect(()=>{
     const fetchMe = () => {
       const token=localStorage.getItem('token')
@@ -221,8 +220,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     const timer = setTimeout(()=>{
       try{
         const h = document.querySelector('#main-content h1')
-        const title = (h?.textContent || document.title || loc.pathname).replace(/\s+/g,' ').trim().slice(0,120)
-        document.title = title ? `${title} — ${t('platform_title')}` : t('platform_title')
+        const rawTitle = (h?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120)
+        const title = rawTitle || loc.pathname
+        document.title = rawTitle ? `${rawTitle} — ${t('platform_title')}` : t('platform_title')
         setAnnounce(title ? `${t('page_opened_prefix')}${title}` : t('page_opened'))
       }catch{}
     }, 120)
@@ -323,7 +323,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <div aria-live="assertive" aria-atomic="true" role="status" className="sr-only">{announce}</div>
       {/* Sidebar desktop */}
       {(!isGameFull && !hideSidebar) ? (
-      <aside aria-label={t('main_navigation')} className="hidden lg:flex w-[280px] bg-white/95 dark:bg-slate-900/95 border-r border-slate-200/80 dark:border-slate-800 flex-col sticky top-0 h-screen shadow-sm">
+      <aside aria-label={t('main_navigation')} className="hidden lg:flex print:hidden w-[280px] bg-white/95 dark:bg-slate-900/95 border-r border-slate-200/80 dark:border-slate-800 flex-col sticky top-0 h-screen shadow-sm">
         <div className="h-[64px] flex items-center gap-3 px-6 border-b border-slate-100 dark:border-slate-700">
           <img src="/logo.svg" alt="EduPlatform" className="w-10 h-10 shrink-0 drop-shadow-md" />
           <div className="flex-1 min-w-0"><div className="font-display font-bold leading-tight dark:text-white text-[15px]">EduPlatform</div><div className="text-xs text-slate-500 dark:text-slate-400">{t('tagline')}</div></div>
@@ -414,7 +414,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
       <div className={`flex-1 min-w-0 ${loc.pathname.startsWith('/board') ? 'flex flex-col h-screen' : ''}`}>
         {!loc.pathname.startsWith('/board') && !isGameFull && (
-        <header className="min-h-[calc(64px+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-1.5 sm:gap-2 px-2 sm:px-4 lg:px-8 sticky top-0 z-40 shadow-sm">
+        <header className="print:hidden min-h-[calc(64px+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-1.5 sm:gap-2 px-2 sm:px-4 lg:px-8 sticky top-0 z-40 shadow-sm">
           <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
             <button className="lg:hidden shrink-0 w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-white hover:bg-white dark:hover:bg-slate-700 hover:shadow-md transition-all flex items-center justify-center" onClick={()=>setOpen(true)} aria-label={t('open_menu')} aria-expanded={open} aria-controls="mobile-drawer"><Menu size={18}/></button>
             {/* Логотип в мобильной шапке: скрываем текст на узких экранах (< sm), оставляя узнаваемую иконку */}
@@ -481,9 +481,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         )}
-        <main id="main-content" tabIndex={-1} key={loc.pathname} className={loc.pathname.startsWith('/board') ? 'flex-1 min-h-0 w-full page-enter' : isGameFull ? 'w-full min-h-screen pb-24 lg:pb-0 page-enter relative' : 'p-4 pb-28 lg:p-8 max-w-[1400px] mx-auto page-enter overflow-x-clip'}>{children}</main>
+        <main id="main-content" tabIndex={-1} key={loc.pathname} className={loc.pathname.startsWith('/board') ? 'flex-1 min-h-0 w-full page-enter' : isGameFull ? 'w-full min-h-screen pb-24 lg:pb-0 page-enter relative' : 'p-4 pb-28 lg:p-8 max-w-[1400px] mx-auto page-enter overflow-x-clip print:p-0 print:pb-0 print:max-w-none print:overflow-visible'}>{children}</main>
         {!loc.pathname.startsWith('/board') && !isGameFull && (
-          <nav id="bottom-navigation" aria-label={t('mobile_navigation')} className="lg:hidden fixed bottom-0 inset-x-0 z-30 flex items-stretch justify-around gap-1 px-1.5 pt-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 pb-[calc(4px+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
+          <nav id="bottom-navigation" aria-label={t('mobile_navigation')} className="lg:hidden print:hidden fixed bottom-0 inset-x-0 z-30 flex items-stretch justify-around gap-1 px-1.5 pt-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 pb-[calc(4px+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
             {bottomItems.map(it => (
               <Link key={it.to} to={it.to} aria-current={isActive(it.to) ? 'page' : undefined}
                 className={`flex-1 min-w-0 min-h-[54px] px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-all ${isActive(it.to) ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400 active:bg-slate-100 dark:active:bg-slate-800'}`}>

@@ -27,6 +27,8 @@ export interface PendingTestSubmit {
   testId: string
   testTitle: string
   answers: Record<string, any>
+  violations?: { kind: string; at: string }[]
+  violationCount?: number
   savedAt: number
 }
 
@@ -153,7 +155,11 @@ export async function flushOfflineQueue(
   try {
     for (const item of queue) {
       try {
-        await client.post(`/tests/${item.testId}/submit/`, { answers: item.answers })
+        await client.post(`/tests/${item.testId}/submit/`, {
+          answers: item.answers,
+          violations: item.violations || [],
+          violation_count: item.violationCount ?? (item.violations?.length || 0),
+        })
         localStorage.setItem(`test_done_${item.testId}`, '1')
         synced.push(item)
       } catch (e: any) {

@@ -54,17 +54,19 @@ export default function MafiaHost() {
   const [localDiscussRem, setLocalDiscussRem] = useState(0)
 
   const wsRef = useRef<WebSocket | null>(null)
+  const pingRef = useRef<number | null>(null)
   const prevPhaseRef = useRef<string>('')
 
   useEffect(() => () => {
+    if (pingRef.current) window.clearInterval(pingRef.current)
     try { wsRef.current?.close() } catch {}
   }, [])
 
-  // Плавный локальный тик таймера обсуждения
+  // Плавный локальный тик таймера обсуждения (реагирует на каждое обновление state, включая «+30 сек»)
   useEffect(() => {
     if (!state || state.phase !== 'day_discuss') return
     setLocalDiscussRem(state.discuss_rem || 0)
-  }, [state?.phase, state?.discuss_rem, state?.discuss_paused])
+  }, [state])
 
   useEffect(() => {
     if (!state || state.phase !== 'day_discuss' || state.discuss_paused || localDiscussRem <= 0) return
@@ -97,14 +99,22 @@ export default function MafiaHost() {
       setJoinUrl(d.join_url)
       setQrUrl(d.qr_data_url || '')
 
+      if (pingRef.current) { window.clearInterval(pingRef.current); pingRef.current = null }
+      try { wsRef.current?.close() } catch {}
       const ws = new WebSocket(`${WS_BASE}/ws/mafia/${d.pin}/`)
       wsRef.current = ws
       ws.onopen = () => {
         ws.send(JSON.stringify({ type: 'host_join', secret: d.host_secret }))
+        pingRef.current = window.setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            try { ws.send(JSON.stringify({ type: 'ping' })) } catch {}
+          }
+        }, 25000)
       }
       ws.onmessage = (ev) => {
         let m: any = null
         try { m = JSON.parse(ev.data) } catch { return }
+        if (m.type === 'pong') return
         if (m.type === 'state') {
           if (m.phase !== prevPhaseRef.current) {
             if (m.phase === 'role_reveal' || m.phase === 'night') sfx('ui.click')
@@ -121,6 +131,9 @@ export default function MafiaHost() {
         }
       }
       ws.onerror = () => toast('Не удалось подключиться к серверу игры', 'error')
+      ws.onclose = () => {
+        if (pingRef.current) { window.clearInterval(pingRef.current); pingRef.current = null }
+      }
       sfx('ui.click')
     } catch (e: any) {
       toast(e?.response?.data?.detail || 'Не удалось создать комнату Мафии', 'error')
@@ -618,7 +631,7 @@ export default function MafiaHost() {
                       {state.night_actions.sheriff?.map((a: any, i: number) => (
                         <div key={`sh${i}`}>⭐ <b>{a.by}</b> проверил <b>{a.target}</b> → {a.is_mafia ? '🔴 МАФИЯ' : '🟢 МИРНЫЙ'}</div>
                       ))}
-                      {!state.night_actions.mafia?.length && !state.night_actions.doctor?.length && !state.night_actions.sheriff?.length && (
+                      {!state.night_actions.mafia?.length && !state.night_actions.don?.length && !state.night_actions.doctor?.length && !state.night_actions.sheriff?.length && (
                         <div className="text-slate-400">Ожидаем ночные выборы игроков…</div>
                       )}
                     </div>

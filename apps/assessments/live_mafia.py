@@ -121,6 +121,7 @@ class MafiaRoom:
     sheriff_count: int = 1
     discuss_seconds: int = 90
     reveal_role_on_death: bool = True
+    owner_id: int | None = None
     created_at: float = field(default_factory=time.time)
     # lobby | role_reveal | night | morning | day_discuss | day_vote | finished
     phase: str = 'lobby'
@@ -300,9 +301,18 @@ class MafiaCreateView(APIView):
                 {'detail': 'Запускать игру «Мафия» может только учитель или администратор'},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        if len(MAFIA_ROOMS) >= MAX_MAFIA_ROOMS:
+        from django.conf import settings as _dj_settings
+        max_global = getattr(_dj_settings, 'MAX_LIVE_ROOMS_GLOBAL', MAX_MAFIA_ROOMS)
+        max_per_host = getattr(_dj_settings, 'MAX_LIVE_ROOMS_PER_HOST', 3)
+        if len(MAFIA_ROOMS) >= max_global:
             return Response(
                 {'detail': 'Слишком много активных комнат Мафии, попробуйте позже'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        host_rooms = sum(1 for rm in MAFIA_ROOMS.values() if rm.owner_id == u.id)
+        if host_rooms >= max_per_host and not (u.is_staff or getattr(u, 'role', '') == 'admin'):
+            return Response(
+                {'detail': f'У вас уже открыто {host_rooms} комнат Мафии (максимум {max_per_host})'},
                 status=status.HTTP_429_TOO_MANY_REQUESTS,
             )
 
@@ -326,11 +336,11 @@ class MafiaCreateView(APIView):
             sheriff_count=sheriff_count,
             discuss_seconds=discuss_seconds,
             reveal_role_on_death=reveal_role_on_death,
+            owner_id=u.id,
         )
         MAFIA_ROOMS[pin] = room
 
-        from django.conf import settings as _dj_settings
-        raw_origin = str(request.data.get('origin') or '').strip().rstrip('/')
+        raw_origin = str(request.data.get('origin') or request.META.get('HTTP_ORIGIN') or '').strip().rstrip('/')
         allowed_origins = set(getattr(_dj_settings, 'CORS_ALLOWED_ORIGINS', []) or [])
         safe_origin = ''
         if raw_origin and (
@@ -825,6 +835,9 @@ class MafiaConsumer(AsyncWebsocketConsumer):
         except Exception:
             return
         mtype = msg.get('type')
+        if mtype == 'ping':
+            await self.send_json({'type': 'pong'})
+            return
 
         # --- ВХОД ВЕДУЩЕГО ---
         if mtype == 'host_join':
@@ -925,6 +938,22 @@ class MafiaConsumer(AsyncWebsocketConsumer):
                 tid = str(msg.get('player_id') or '')
                 if tid in room.players:
                     room.players.pop(tid, None)
+                    room.mafia_picks.pop(tid, None)
+                    room.don_checks.pop(tid, None)
+                    room.doctor_picks.pop(tid, None)
+                    room.sheriff_checks.pop(tid, None)
+                    room.decoy_done.discard(tid)
+                    room.day_votes.pop(tid, None)
+                    for m_map in (room.mafia_picks, room.don_checks, room.doctor_picks, room.sheriff_checks, room.day_votes):
+                        for k in [k for k, v in m_map.items() if v == tid]:
+                            m_map.pop(k, None)
+                    if room.phase not in ('lobby', 'finished'):
+                        w_team, w_reason = room.check_winner()
+                        if w_team:
+                            room.cancel_tasks()
+                            room.phase = 'finished'
+                            room.winner = w_team
+                            room.winner_reason = w_reason
                     await self.channel_layer.group_send(self.group_name, {'type': 'mafia.kick', 'player_id': tid})
                     await self._broadcast_state(room)
                 return

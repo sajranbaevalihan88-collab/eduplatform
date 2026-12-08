@@ -23,7 +23,22 @@ import {
 let sharedWorker: Worker | null = null
 let workerFailed = false
 let rpcSeq = 1
-const pendingRpc = new Map<number, { resolve: (v: any) => void; reject: (e: any) => void }>()
+const pendingRpc = new Map<number, { resolve: (v: any) => void; reject: (e: any) => void; timer: ReturnType<typeof setTimeout> }>()
+
+function terminateSharedWorker(markFailed: boolean, reason: string) {
+  const w = sharedWorker
+  sharedWorker = null
+  if (markFailed) workerFailed = true
+  const err = new Error(reason)
+  for (const [, entry] of pendingRpc) {
+    clearTimeout(entry.timer)
+    entry.reject(err)
+  }
+  pendingRpc.clear()
+  if (w) {
+    try { w.terminate() } catch {}
+  }
+}
 
 function getPgWorker(): Worker | null {
   if (workerFailed || typeof Worker === 'undefined') return null
@@ -34,17 +49,16 @@ function getPgWorker(): Worker | null {
       const { id, ok, result, error } = ev.data || {}
       const entry = pendingRpc.get(id)
       if (!entry) return
+      clearTimeout(entry.timer)
       pendingRpc.delete(id)
       if (ok) entry.resolve(result)
       else entry.reject(new Error(error || 'PostgreSQL worker error'))
     }
+    w.onmessageerror = () => {
+      terminateSharedWorker(false, 'PostgreSQL worker message decode error')
+    }
     w.onerror = (err) => {
-      workerFailed = true
-      sharedWorker = null
-      const msg = new Error(err?.message || 'PostgreSQL worker failed')
-      for (const [, entry] of pendingRpc) entry.reject(msg)
-      pendingRpc.clear()
-      try { w.terminate() } catch {}
+      terminateSharedWorker(true, err?.message || 'PostgreSQL worker failed')
     }
     sharedWorker = w
     return w
@@ -58,8 +72,14 @@ function callPgWorker<T = any>(op: 'init' | 'reset' | 'exec' | 'inspect' | 'clos
   const w = getPgWorker()
   if (!w) return Promise.reject(new Error('Web Worker unavailable'))
   const id = rpcSeq++
+  const timeoutMs = op === 'init' ? 30000 : 15000
   return new Promise<T>((resolve, reject) => {
-    pendingRpc.set(id, { resolve, reject })
+    const timer = setTimeout(() => {
+      pendingRpc.delete(id)
+      terminateSharedWorker(false, 'Запрос выполнялся слишком долго (таймаут 15с) — движок PostgreSQL перезапущен')
+      reject(new Error('Запрос выполнялся слишком долго (таймаут 15с) — проверьте циклы/рекурсию и попробуйте снова'))
+    }, timeoutMs)
+    pendingRpc.set(id, { resolve, reject, timer })
     w.postMessage({ id, op, sql })
   })
 }
@@ -101,7 +121,7 @@ export class SqlLabSession {
           return this.versionLabel
         } catch {
           this.useWorker = false
-          workerFailed = true
+          terminateSharedWorker(true, 'PostgreSQL worker init failed')
         }
       } else {
         this.useWorker = false
@@ -148,7 +168,7 @@ export class SqlLabSession {
           return
         } catch {
           this.useWorker = false
-          workerFailed = true
+          terminateSharedWorker(true, 'PostgreSQL worker init failed')
         }
       }
       await this.ensureFallbackPg()
@@ -186,7 +206,7 @@ export class SqlLabSession {
           return await callPgWorker<SqlExecOutcome>('exec', trimmed)
         } catch {
           this.useWorker = false
-          workerFailed = true
+          terminateSharedWorker(true, 'PostgreSQL worker init failed')
         }
       }
       const t0 = performance.now()
@@ -269,7 +289,7 @@ export class SqlLabSession {
           return await callPgWorker<TableSchemaInfo[]>('inspect')
         } catch {
           this.useWorker = false
-          workerFailed = true
+          terminateSharedWorker(true, 'PostgreSQL worker init failed')
         }
       }
       if (!fallbackPg) return []

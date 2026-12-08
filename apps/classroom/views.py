@@ -34,7 +34,7 @@ def _visible_classrooms(user):
     return qs.filter(Q(owner=user) | Q(enrollments__student=user)).distinct()
 
 
-def _pay_qr_data_uri(room):
+def _pay_qr_data_uri(room, include_code=False):
     """QR-код с реквизитами оплаты курса (PNG data-URI). Сканируется любым банковским приложением."""
     try:
         import base64, io
@@ -43,16 +43,36 @@ def _pay_qr_data_uri(room):
         return ''
     try:
         price = str(room.price) if room.price is not None else '0'
-        text = (f"Оплата курса «{room.title}» — {price} сом\n"
-                f"Реквизиты: {room.payment_details or 'уточните у учителя'}\n"
-                f"Код класса: {room.code_fmt}\n"
-                f"EduPlatform")
+        lines = [
+            f"Оплата курса «{room.title}» — {price} сом",
+            f"Реквизиты: {room.payment_details or 'уточните у учителя'}",
+        ]
+        if include_code:
+            lines.append(f"Код класса: {room.code_fmt}")
+        lines.append("EduPlatform")
+        text = '\n'.join(lines)
         img = qrcode.make(text, box_size=8, border=2)
         buf = io.BytesIO()
         img.save(buf, format='PNG')
         return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
     except Exception:
         return ''
+
+
+def _active_enrollments(room):
+    """Активные ученики класса (для платного — только с подтверждённой оплатой access_granted=True)."""
+    if room.is_paid:
+        return room.enrollments.filter(access_granted=True)
+    return room.enrollments.all()
+
+
+def _parse_int_param(val, field_name='id'):
+    if val is None or val == '':
+        return None
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        raise ValidationError({field_name: 'Ожидается целое число'})
 
 
 class ClassroomPagination(DefaultPagination):
@@ -67,7 +87,9 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
     pagination_class = ClassroomPagination
 
     def get_queryset(self):
-        qs = _visible_classrooms(self.request.user).prefetch_related('enrollments__student')
+        qs = _visible_classrooms(self.request.user).prefetch_related('enrollments__student').annotate(
+            assignments_count_ann=Count('assignments', distinct=True)
+        )
         mine = self.request.query_params.get('mine')
         if mine == 'teach':
             qs = qs.filter(owner=self.request.user)
@@ -102,11 +124,14 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
         return obj
 
     def perform_update(self, serializer):
-        self._get_owned()
-        # Никаких транзишнов при включении/выключении платности не нужно:
-        # доступ определяется флагом access_granted у каждой записи, состояние
-        # согласовано само — включил платность, и все без access_granted сразу «ждут оплаты».
-        serializer.save()
+        obj = self._get_owned()
+        was_paid = bool(obj.is_paid)
+        updated = serializer.save()
+        # Если класс перевели из платного в бесплатный — снимаем блокировку доступа у учеников
+        if was_paid and not updated.is_paid:
+            updated.enrollments.exclude(access_granted=True).update(
+                access_granted=True, paid_requested_at=None, status='active'
+            )
 
     def perform_destroy(self, instance):
         self._get_owned()
@@ -166,7 +191,7 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
         is_owner_or_admin = _is_admin(u) or room.owner_id == u.id
         if not is_owner_or_admin and not room.has_access(u):
             raise PermissionDenied('Нет доступа к списку участников класса')
-        qs = room.enrollments.select_related('student').all()
+        qs = room.enrollments.select_related('student', 'classroom').all()
         data = EnrollmentSerializer(qs, many=True).data
         if not is_owner_or_admin:
             # Скрываем чужие чеки оплаты и статусы оплаты от одноклассников
@@ -223,7 +248,7 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
             'code_fmt': room.code_fmt if is_owner_or_admin else '', 'my_status': my, 'my_receipt': my_receipt,
             # СВОЙ QR учителя приоритетнее: ученики сканируют его в приложении банка
             'payment_qr': (room.payment_qr.url if room.payment_qr else ''),
-            'qr': _pay_qr_data_uri(room) if room.is_paid else '',
+            'qr': _pay_qr_data_uri(room, include_code=is_owner_or_admin) if room.is_paid else '',
         })
 
     @action(detail=True, methods=['post'])
@@ -242,12 +267,24 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
             raise ValidationError({'file': 'Приложи скрин чека'})
         from apps.common.safety import validate_image_file
         validate_image_file(f, max_mb=5)
-        if e.receipt:
-            e.receipt.delete(save=False)
+        old_name = e.receipt.name if e.receipt else ''
+        raw_bytes = f.read()
+        f.seek(0)
         e.receipt = f
         e.receipt_at = timezone.now()
         e.paid_requested_at = e.paid_requested_at or e.receipt_at
         e.save(update_fields=['receipt', 'receipt_at', 'paid_requested_at'])
+        try:
+            from apps.content.views import store_media_blob
+            if raw_bytes and e.receipt and e.receipt.name:
+                store_media_blob(e.receipt.name.replace('\\', '/').strip('/'), raw_bytes)
+        except Exception:
+            pass
+        if old_name and old_name != (e.receipt.name if e.receipt else ''):
+            try:
+                e.receipt.storage.delete(old_name)
+            except Exception:
+                pass
         return Response({'ok': True, 'receipt': e.receipt.url, 'receipt_at': e.receipt_at})
 
     @action(detail=True, methods=['post', 'delete'])
@@ -264,10 +301,22 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
             raise ValidationError({'file': 'Приложи изображение QR'})
         from apps.common.safety import validate_image_file
         validate_image_file(f, max_mb=5)
-        if room.payment_qr:
-            room.payment_qr.delete(save=False)
+        old_name = room.payment_qr.name if room.payment_qr else ''
+        raw_bytes = f.read()
+        f.seek(0)
         room.payment_qr = f
         room.save(update_fields=['payment_qr'])
+        try:
+            from apps.content.views import store_media_blob
+            if raw_bytes and room.payment_qr and room.payment_qr.name:
+                store_media_blob(room.payment_qr.name.replace('\\', '/').strip('/'), raw_bytes)
+        except Exception:
+            pass
+        if old_name and old_name != (room.payment_qr.name if room.payment_qr else ''):
+            try:
+                room.payment_qr.storage.delete(old_name)
+            except Exception:
+                pass
         return Response({'ok': True, 'payment_qr': room.payment_qr.url})
 
     @action(detail=True, methods=['post'])
@@ -287,7 +336,8 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
     def pending_payments(self, request, pk=None):
         """Очередь «Я оплатил» для владельца: чек + время, доступ ещё не открыт."""
         room = self._get_owned()
-        qs = (room.enrollments.filter(paid_requested_at__isnull=False, access_granted=False)
+        qs = (room.enrollments.filter(paid_requested_at__isnull=False)
+              .filter(Q(access_granted=False) | Q(access_granted__isnull=True))
               .select_related('student').order_by('paid_requested_at'))
         return Response([{'id': e.id, 'student': e.student_id, 'student_name': e.student.username,
                           'paid_requested_at': e.paid_requested_at,
@@ -298,18 +348,25 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
     def approve_payment(self, request, pk=None):
         """Подтвердить оплату ученика → доступ к курсу."""
         room = self._get_owned()
-        e = room.enrollments.filter(student_id=request.data.get('student')).first()
+        sid = _parse_int_param(request.data.get('student'), 'student')
+        if sid is None:
+            raise ValidationError({'student': 'Укажите id ученика'})
+        e = room.enrollments.filter(student_id=sid).first()
         if not e:
             raise NotFound('Ученик не найден')
         e.access_granted = True
-        e.save(update_fields=['access_granted'])
+        e.status = 'active'
+        e.save(update_fields=['access_granted', 'status'])
         return Response({'ok': True, 'student': e.student_id, 'status': 'active'})
 
     @action(detail=True, methods=['post'])
     def decline_payment(self, request, pk=None):
         """Отклонить (деньги не пришли) — закрываем доступ снова."""
         room = self._get_owned()
-        e = room.enrollments.filter(student_id=request.data.get('student')).first()
+        sid = _parse_int_param(request.data.get('student'), 'student')
+        if sid is None:
+            raise ValidationError({'student': 'Укажите id ученика'})
+        e = room.enrollments.filter(student_id=sid).first()
         if not e:
             raise NotFound('Ученик не найден')
         e.access_granted = False
@@ -333,8 +390,8 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
     def gradebook(self, request, pk=None):
         room = self._get_owned()
         # в журнал идут только те, кому открыт доступ (для платного — оплатившие)
-        students = list(room.enrollments.exclude(access_granted=False).select_related('student').all())
-        assignments = list(room.assignments.order_by('deadline', '-created_at', 'id'))
+        students = list(_active_enrollments(room).select_related('student').all())
+        assignments = list(room.assignments.select_related('lesson', 'test').order_by('deadline', '-created_at', 'id'))
         # колонки журнала: сначала автозадания с дедлайнами, ручные — после, по порядку создания
         assignments.sort(key=lambda a: (
             1 if a.kind == 'manual' else 0,
@@ -343,28 +400,32 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
         subs = Submission.objects.filter(assignment__in=assignments).select_related('student')
         sub_map = {(s.assignment_id, s.student_id): s for s in subs}
         now = timezone.now()
-        cells = [
-            {'assignment': a.id, 'student': e.student.id,
-             'status': (sub_map[(a.id, e.student.id)].status if (a.id, e.student.id) in sub_map
-                        else ('overdue' if (a.deadline and a.deadline < now) else 'pending')),
-             'score': (sub_map[(a.id, e.student.id)].score if (a.id, e.student.id) in sub_map else None),
-             'mark': (sub_map[(a.id, e.student.id)].mark if (a.id, e.student.id) in sub_map else ''),
-             'answer': ((sub_map[(a.id, e.student.id)].answer or '')[:4000] if (a.id, e.student.id) in sub_map else '')}
-            for a in assignments for e in students
-        ]
         max_by_a = {a.id: (a.max_score or 100) for a in assignments}
-        avgs_s = {}
-        avgs_s_pct = {}
-        for e in students:
-            vals = [c['score'] for c in cells if c['student'] == e.student.id and c['score'] is not None]
-            pcts = [round((c['score'] / max_by_a.get(c['assignment'], 100)) * 100, 1)
-                    for c in cells if c['student'] == e.student.id and c['score'] is not None]
-            avgs_s[str(e.student.id)] = round(sum(vals) / len(vals), 1) if vals else None
-            avgs_s_pct[str(e.student.id)] = round(sum(pcts) / len(pcts), 1) if pcts else None
-        avgs_a = {}
+        cells = []
+        vals_by_s = {e.student.id: [] for e in students}
+        pcts_by_s = {e.student.id: [] for e in students}
+        vals_by_a = {a.id: [] for a in assignments}
         for a in assignments:
-            vals = [c['score'] for c in cells if c['assignment'] == a.id and c['score'] is not None]
-            avgs_a[str(a.id)] = round(sum(vals) / len(vals), 1) if vals else None
+            a_max = max_by_a[a.id]
+            for e in students:
+                sid = e.student.id
+                sub = sub_map.get((a.id, sid))
+                sc = sub.score if sub else None
+                cells.append({
+                    'assignment': a.id,
+                    'student': sid,
+                    'status': (sub.status if sub else ('overdue' if (a.deadline and a.deadline < now) else 'pending')),
+                    'score': sc,
+                    'mark': (sub.mark if sub else ''),
+                    'answer': ((sub.answer or '')[:4000] if sub else ''),
+                })
+                if sc is not None:
+                    vals_by_s[sid].append(sc)
+                    pcts_by_s[sid].append(round((sc / a_max) * 100, 1))
+                    vals_by_a[a.id].append(sc)
+        avgs_s = {str(sid): (round(sum(v) / len(v), 1) if v else None) for sid, v in vals_by_s.items()}
+        avgs_s_pct = {str(sid): (round(sum(v) / len(v), 1) if v else None) for sid, v in pcts_by_s.items()}
+        avgs_a = {str(aid): (round(sum(v) / len(v), 1) if v else None) for aid, v in vals_by_a.items()}
         return Response({
             'students': [{'id': e.student.id, 'username': e.student.username, 'first_name': e.student.first_name or ''} for e in students],
             'assignments': [{'id': a.id, 'title': a.title, 'kind': a.kind,
@@ -378,6 +439,7 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def gradebook_score(self, request, pk=None):
         """Ручная оценка в журнале: {assignment, student, score|null} (owner-only)."""
+        import math
         room = self._get_owned()
         a_id = request.data.get('assignment')
         s_id = request.data.get('student')
@@ -390,22 +452,31 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
         except (Enrollment.DoesNotExist, TypeError, ValueError):
             raise NotFound('Ученик не найден')
         raw = request.data.get('score')
-        # Текстовая пометка («нб», «зч», «осв»…) — вместо цифры. score обнуляем, попытку не трогаем.
+        # Текстовая пометка («нб», «зч», «осв»…) — вместо цифры. score обнуляем, попытку и ответ не трогаем.
         raw_mark = str(request.data.get('mark') or '').strip()
         if raw_mark:
             if len(raw_mark) > 8:
                 raise ValidationError({'mark': 'Не длиннее 8 символов'})
             sub, _ = Submission.objects.update_or_create(
                 assignment=a, student=e.student,
-                defaults={'status': 'submitted', 'score': None, 'mark': raw_mark, 'attempt': None})
+                defaults={'status': 'submitted', 'score': None, 'mark': raw_mark})
             return Response(SubmissionSerializer(sub).data)
         if raw is None or raw == '':
-            Submission.objects.filter(assignment=a, student=e.student).delete()
+            existing = Submission.objects.filter(assignment=a, student=e.student).first()
+            if existing:
+                if (existing.answer or '').strip() or existing.attempt_id:
+                    existing.score = None
+                    existing.mark = ''
+                    existing.save(update_fields=['score', 'mark', 'updated_at'])
+                else:
+                    existing.delete()
             return Response({'ok': True, 'assignment': a.id, 'student': e.student.id, 'score': None})
         try:
             score = float(str(raw).replace(',', '.'))
         except (TypeError, ValueError):
             raise ValidationError({'score': 'Число'})
+        if not math.isfinite(score):
+            raise ValidationError({'score': 'Введите корректное число'})
         if score < 0:
             raise ValidationError({'score': 'Не меньше 0'})
         if score > (a.max_score or 0):
@@ -478,14 +549,16 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
                 .filter(student=student, status__in=['submitted', 'late'])
                 .select_related('assignment__classroom', 'assignment__classroom__subject', 'assignment__lesson', 'assignment__test')
                 .order_by('-updated_at'))
+        enr_access = dict(
+            Enrollment.objects.filter(student=student).values_list('classroom_id', 'access_granted')
+        )
         rows = []
         per_class = {}
         for s in subs:
             a = s.assignment
             room = a.classroom
             if room.is_paid and room.owner_id != student.id:
-                e = Enrollment.objects.filter(classroom=room, student=student).only('access_granted').first()
-                if not e or not e.access_granted:
+                if not enr_access.get(room.id):
                     continue  # платный класс без доступа — из дневника прячем
             rows.append({
                 'classroom_id': room.id, 'classroom_title': room.title, 'classroom_color': room.color,
@@ -517,12 +590,14 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
         """Отчёт учителю по классу (автогенерация), честный офлайн-фолбэк.
         POST /api/classrooms/{id}/ai_report/ -> {report, source, stats}"""
         room = self._get_owned()
-        students = list(room.enrollments.select_related('student').all())
+        students = list(_active_enrollments(room).select_related('student').all())
         assignments = list(room.assignments.select_related('lesson', 'test').all())
         subs = list(Submission.objects.filter(assignment__in=assignments).select_related('student', 'assignment'))
         test_ids = [a.test_id for a in assignments if a.kind == 'test' and a.test_id]
         per_student = {e.student_id: {'username': e.student.username, 'scores': [], 'done': 0, 'late': 0, 'missed': 0, 'attempts': []} for e in students}
+        done_pairs = set()
         for s in subs:
+            done_pairs.add((s.assignment_id, s.student_id))
             ps = per_student.get(s.student_id)
             if not ps:
                 continue
@@ -535,17 +610,15 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
         now = timezone.now()
         for a in assignments:
             for e in students:
-                done = any(s.student_id == e.student_id for s in subs if s.assignment_id == a.id)
-                if not done:
+                if (a.id, e.student_id) not in done_pairs:
                     overdue = bool(a.deadline and a.deadline < now)
-                    per_student.get(e.student_id, {}).get('attempts', [])
                     key = 'missed' if overdue else 'pending'
                     ps = per_student.get(e.student_id)
                     if ps:
                         ps[key] = ps.get(key, 0) + 1
-        if test_ids:
+        if test_ids and per_student:
             from apps.assessments.models import TestAttempt
-            for att in TestAttempt.objects.filter(test_id__in=test_ids).order_by('-created_at'):
+            for att in TestAttempt.objects.filter(test_id__in=test_ids, user_id__in=list(per_student.keys())).order_by('-created_at'):
                 ps = per_student.get(att.user_id)
                 if ps and att.score is not None and len(ps['attempts']) < 6:
                     ps['attempts'].append(round(att.score, 1))
@@ -621,7 +694,7 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
         if not room.has_access(request.user):
             raise PermissionDenied('Нет доступа к рейтингу этого класса')
         enrollments = list(
-            room.enrollments.exclude(access_granted=False).select_related('student').all()
+            _active_enrollments(room).select_related('student').all()
         )
         assignments = list(room.assignments.all())
         max_by_a = {a.id: (a.max_score or 100) for a in assignments}
@@ -675,7 +748,7 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
             return Response({'standings': []})
         room_ids = [r.id for r in rooms]
         enroll_counts = {}
-        for e in Enrollment.objects.filter(classroom_id__in=room_ids).exclude(access_granted=False).values('classroom_id'):
+        for e in Enrollment.objects.filter(classroom_id__in=room_ids).filter(Q(classroom__is_paid=False) | Q(access_granted=True)).values('classroom_id'):
             enroll_counts[e['classroom_id']] = enroll_counts.get(e['classroom_id'], 0) + 1
         subs = Submission.objects.filter(
             assignment__classroom_id__in=room_ids, score__isnull=False
@@ -713,7 +786,7 @@ class AssignmentViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        qs = Assignment.objects.select_related('classroom', 'lesson', 'test', 'topic') \
+        qs = Assignment.objects.select_related('classroom', 'lesson', 'test', 'topic', 'assigned_to') \
             .filter(classroom__in=_visible_classrooms(self.request.user))
         u = self.request.user
         # платный класс: пока оплата не подтверждена, материалы (задания) не отдаём —
@@ -760,10 +833,10 @@ class AssignmentViewSet(viewsets.ModelViewSet):
         kind = self.request.query_params.get('kind')
         if kind:
             qs = qs.filter(kind=kind)
-        else:
+        elif getattr(self, 'action', None) == 'list':
             qs = qs.exclude(kind='manual')
-        room = self.request.query_params.get('classroom')
-        if room:
+        room = _parse_int_param(self.request.query_params.get('classroom'), 'classroom')
+        if room is not None:
             qs = qs.filter(classroom_id=room)
         return qs.order_by('deadline', '-created_at', 'id')
 
@@ -830,8 +903,9 @@ class AssignmentViewSet(viewsets.ModelViewSet):
         if a.kind == 'test' and a.test_id:
             from apps.assessments.models import TestAttempt
             attempt = TestAttempt.objects.filter(test_id=a.test_id, user=u).order_by('-created_at').first()
-            if attempt is not None:
-                score = round((attempt.score / 100.0) * (a.max_score or 100), 1)
+            if attempt is None:
+                raise ValidationError({'detail': 'Сначала пройди тест, чтобы сдать это задание'})
+            score = round((attempt.score / 100.0) * (a.max_score or 100), 1)
         now = timezone.now()
         late = bool(a.deadline and now > a.deadline)
         existing = Submission.objects.filter(assignment=a, student=u).first()
@@ -855,14 +929,18 @@ class SubmissionViewSet(viewsets.ReadOnlyModelViewSet):
         if _is_admin(u):
             pass
         elif _is_teacher(u):
-            qs = qs.filter(Q(assignment__classroom__owner=u))
+            qs = qs.filter(Q(assignment__classroom__owner=u) | Q(student=u))
         else:
-            qs = qs.filter(student=u)
-        a = self.request.query_params.get('assignment')
-        if a:
+            # Скрываем сдачи из платных классов без подтверждённой оплаты
+            allowed_room_ids = Enrollment.objects.filter(student=u).filter(
+                Q(classroom__is_paid=False) | Q(access_granted=True)
+            ).values('classroom_id')
+            qs = qs.filter(student=u, assignment__classroom_id__in=allowed_room_ids)
+        a = _parse_int_param(self.request.query_params.get('assignment'), 'assignment')
+        if a is not None:
             qs = qs.filter(assignment_id=a)
-        room = self.request.query_params.get('classroom')
-        if room:
+        room = _parse_int_param(self.request.query_params.get('classroom'), 'classroom')
+        if room is not None:
             qs = qs.filter(assignment__classroom_id=room)
         return qs.order_by('-updated_at')
 
@@ -884,9 +962,11 @@ class AnnouncementViewSet(viewsets.ModelViewSet):
                 rooms = rooms.filter(
                     Q(owner=u) | Q(is_paid=False) | Q(enrollments__student=u, enrollments__access_granted=True)
                 ).distinct()
-        qs = Announcement.objects.select_related('author', 'classroom').filter(classroom__in=rooms)
-        room = self.request.query_params.get('classroom')
-        if room:
+        qs = Announcement.objects.select_related('author', 'classroom').annotate(
+            comments_count_ann=Count('comments')
+        ).filter(classroom__in=rooms)
+        room = _parse_int_param(self.request.query_params.get('classroom'), 'classroom')
+        if room is not None:
             qs = qs.filter(classroom_id=room)
         return qs.order_by('-created_at')
 
@@ -924,8 +1004,8 @@ class AnnouncementCommentViewSet(viewsets.ModelViewSet):
                 ).distinct()
         qs = AnnouncementComment.objects.select_related('author', 'announcement', 'announcement__classroom').filter(
             announcement__classroom__in=rooms)
-        ann = self.request.query_params.get('announcement')
-        if ann:
+        ann = _parse_int_param(self.request.query_params.get('announcement'), 'announcement')
+        if ann is not None:
             qs = qs.filter(announcement_id=ann)
         return qs.order_by('created_at')
 

@@ -484,7 +484,12 @@ export default function LiveQuizHost() {
         if (!found) { toast('Сначала создай свою игру во вкладке «Создать свой Кахут»', 'error'); setCreating(false); return }
         payload.title = found.title
         payload.questions = found.questions
-      } else if (sourceKind === 'db' && selTestId) {
+      } else if (sourceKind === 'db') {
+        if (!selTestId) {
+          toast('Выберите тест из списка или создайте новый тест', 'error')
+          setCreating(false)
+          return
+        }
         payload.test_id = Number(selTestId)
       } else {
         const pack = BUILTIN_PACKS.find(p => p.id === builtinId) || BUILTIN_PACKS[0]
@@ -494,15 +499,22 @@ export default function LiveQuizHost() {
       const r = await client.post('/live-quiz/create/', payload)
       setRoomInfo(r.data)
 
-      const token = localStorage.getItem('access') || localStorage.getItem('token') || ''
-      const ws = new WebSocket(`${WS_BASE}/ws/quiz/${r.data.pin}/?token=${encodeURIComponent(token)}`)
+      try { wsRef.current?.close() } catch {}
+      const ws = new WebSocket(`${WS_BASE}/ws/quiz/${r.data.pin}/`)
       wsRef.current = ws
+      let pingIv: number | null = null
       ws.onopen = () => {
         ws.send(JSON.stringify({ type: 'host_join', secret: r.data.host_secret }))
+        pingIv = window.setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            try { ws.send(JSON.stringify({ type: 'ping' })) } catch {}
+          }
+        }, 25000)
       }
       ws.onmessage = (ev) => {
         let m: any = null
         try { m = JSON.parse(ev.data) } catch { return }
+        if (m.type === 'pong') return
         if (m.type === 'host_ready') {
           setPlayers(m.players || [])
           if (m.boss) setBoss(m.boss)
@@ -575,6 +587,7 @@ export default function LiveQuizHost() {
         }
       }
       ws.onerror = () => toast('Не удалось подключиться к WebSocket Live-квиза', 'error')
+      ws.onclose = () => { if (pingIv) { window.clearInterval(pingIv); pingIv = null } }
     } catch (e: any) {
       toast(e?.response?.data?.detail || 'Ошибка создания Live-комнаты', 'error')
     }
@@ -583,11 +596,19 @@ export default function LiveQuizHost() {
 
   const copyPin = () => {
     if (!roomInfo?.pin) return
-    navigator.clipboard?.writeText(roomInfo.pin)
-    setCopied(true)
-    sfx('ui.notify')
-    toast(`PIN ${roomInfo.pin_fmt} скопирован!`, 'success')
-    setTimeout(() => setCopied(false), 1500)
+    const p = navigator.clipboard?.writeText(roomInfo.pin)
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        setCopied(true)
+        sfx('ui.notify')
+        toast(`PIN ${roomInfo.pin_fmt} скопирован!`, 'success')
+        setTimeout(() => setCopied(false), 1500)
+      }).catch(() => {
+        toast(`PIN комнаты: ${roomInfo.pin_fmt}`, 'info')
+      })
+    } else {
+      toast(`PIN комнаты: ${roomInfo.pin_fmt}`, 'info')
+    }
   }
 
   const resetToSetup = () => {

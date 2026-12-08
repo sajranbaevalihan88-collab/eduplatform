@@ -98,45 +98,45 @@ const WORD_TEMPLATES: Array<{
   html: string
   layout?: { orientation?: 'portrait' | 'landscape'; pageBorder?: PageBorderKind; pageBorderColor?: string; paperTint?: 'white' | 'cream' | 'sepia' }
 }> = [
-  {
-    id: 'referat',
-    label: '📄 Реферат',
-    title: 'Реферат по предмету',
-    layout: { orientation: 'portrait', pageBorder: 'double', pageBorderColor: '#1e293b', paperTint: 'white' },
-    html: `<p style="text-align:center"><b>МИНИСТЕРСТВО ОБРАЗОВАНИЯ И НАУКИ КЫРГЫЗСКОЙ РЕСПУБЛИКИ</b></p><p style="text-align:center">Школа / Учебное заведение</p><p><br></p><h1 style="text-align:center">РЕФЕРАТ</h1><p style="text-align:center">на тему: <b>«Название темы»</b></p><p><br></p><p style="text-align:right">Выполнил(а): ученик(ца) ___ класса<br>ФИО: ______________________<br>Проверил(а): ______________________</p><p><br></p><h2>1. Введение</h2><p>Актуальность выбранной темы, цели и задачи работы...</p><h2>2. Основная часть</h2><p>Главные теоретические положения, примеры и анализ...</p><h2>3. Заключение</h2><p>Основные выводы по итогам исследования...</p><h2>4. Список литературы</h2><ol><li>Учебник, автор, год издания.</li></ol>`,
-  },
-  {
-    id: 'diploma',
-    label: '🏆 Грамота',
-    title: 'Почётная грамота',
-    layout: { orientation: 'landscape', pageBorder: 'gold', pageBorderColor: '#b45309', paperTint: 'cream' },
-    html: `<p style="text-align:center;color:#92400e"><b>МИНИСТЕРСТВО ОБРАЗОВАНИЯ И НАУКИ · ШКОЛА № ___</b></p><h1 style="text-align:center;color:#b45309;font-size:36pt">ПОЧЁТНАЯ ГРАМОТА</h1><p style="text-align:center;font-size:14pt">награждается</p><h2 style="text-align:center;color:#1e3a8a;font-size:22pt">Фамилия Имя Отчество</h2><p style="text-align:center;font-size:13pt">ученик(ца) ___ класса за отличные успехи в учёбе,<br>активное участие в жизни школы и победу в олимпиаде!</p><p><br></p><p style="text-align:center"><b>Директор:</b> ___________________ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <b>Дата:</b> ${new Date().toLocaleDateString()}</p>`,
-  },
-  {
-    id: 'lesson_plan',
-    label: '📚 Конспект',
-    title: 'План-конспект урока',
-    html: `<h1>План-конспект урока</h1><p><b>Предмет:</b> _____________ &nbsp;|&nbsp; <b>Класс:</b> _____ &nbsp;|&nbsp; <b>Дата:</b> ${new Date().toLocaleDateString()}</p><p><b>Тема урока:</b> ___________________________</p><h2>Цели урока</h2><ul><li><b>Образовательная:</b> изучить ключевые понятия темы...</li><li><b>Развивающая:</b> развить логическое и алгоритмическое мышление...</li><li><b>Воспитательная:</b> сформировать интерес к предмету...</li></ul><h2>Ход урока</h2><table data-fixed="1" style="border-collapse:collapse;table-layout:fixed;width:100%"><tr><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Этап урока</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Время</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Деятельность учителя и учеников</th></tr><tr><td style="border:1px solid #93c5fd;padding:6px">1. Организационный момент</td><td style="border:1px solid #93c5fd;padding:6px">3 мин</td><td style="border:1px solid #93c5fd;padding:6px">Приветствие, проверка готовности</td></tr><tr><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">2. Объяснение нового материала</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">20 мин</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">Теория + разбор примеров на доске</td></tr><tr><td style="border:1px solid #93c5fd;padding:6px">3. Закрепление и практика</td><td style="border:1px solid #93c5fd;padding:6px">17 мин</td><td style="border:1px solid #93c5fd;padding:6px">Практическое задание / мини-квиз</td></tr><tr><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">4. Домашнее задание и итоги</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">5 мин</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">Рефлексия, выставление оценок</td></tr></table>`,
-  },
-  {
-    id: 'schedule',
-    label: '📋 Расписание',
-    title: 'Расписание уроков',
-    html: `<h1 style="text-align:center">Расписание уроков — ____ класс</h1><table data-fixed="1" style="border-collapse:collapse;table-layout:fixed;width:100%"><tr><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">№</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Понедельник</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Вторник</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Среда</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Четверг</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Пятница</th></tr><tr><td style="border:1px solid #93c5fd;padding:6px;text-align:center"><b>1</b></td><td style="border:1px solid #93c5fd;padding:6px">Математика</td><td style="border:1px solid #93c5fd;padding:6px">Кыргыз тили</td><td style="border:1px solid #93c5fd;padding:6px">Информатика</td><td style="border:1px solid #93c5fd;padding:6px">Физика</td><td style="border:1px solid #93c5fd;padding:6px">Алгебра</td></tr><tr><td style="border:1px solid #93c5fd;padding:6px;text-align:center;background-color:#eff6ff"><b>2</b></td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">Русский язык</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">История</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">Английский</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">Геометрия</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">Биология</td></tr><tr><td style="border:1px solid #93c5fd;padding:6px;text-align:center"><b>3</b></td><td style="border:1px solid #93c5fd;padding:6px">Химия</td><td style="border:1px solid #93c5fd;padding:6px">География</td><td style="border:1px solid #93c5fd;padding:6px">Литература</td><td style="border:1px solid #93c5fd;padding:6px">Информатика</td><td style="border:1px solid #93c5fd;padding:6px">Физкультура</td></tr></table>`,
-  },
-  {
-    id: 'lab',
-    label: '🧪 Лаб. работа',
-    title: 'Лабораторная работа №1',
-    html: `<h1 style="text-align:center">ЛАБОРАТОРНАЯ РАБОТА № ___</h1><p><b>Тема:</b> ___________________________</p><p><b>ФИО ученика:</b> ___________________ &nbsp; <b>Класс/Группа:</b> _______</p><h2>Цель работы</h2><p>Освоить практические навыки и проверить закономерность на опыте.</p><h2>Оборудование и материалы</h2><ul><li>Прибор / компьютер / тетрадь</li></ul><h2>Ход работы и таблица измерений</h2><table data-fixed="1" style="border-collapse:collapse;table-layout:fixed;width:100%"><tr><th style="border:1px solid #94a3b8;padding:6px;background-color:#f1f5f9">№ опыта</th><th style="border:1px solid #94a3b8;padding:6px;background-color:#f1f5f9">Параметр A</th><th style="border:1px solid #94a3b8;padding:6px;background-color:#f1f5f9">Параметр B</th><th style="border:1px solid #94a3b8;padding:6px;background-color:#f1f5f9">Результат</th></tr><tr><td style="border:1px solid #94a3b8;padding:6px">1</td><td style="border:1px solid #94a3b8;padding:6px"></td><td style="border:1px solid #94a3b8;padding:6px"></td><td style="border:1px solid #94a3b8;padding:6px"></td></tr><tr><td style="border:1px solid #94a3b8;padding:6px">2</td><td style="border:1px solid #94a3b8;padding:6px"></td><td style="border:1px solid #94a3b8;padding:6px"></td><td style="border:1px solid #94a3b8;padding:6px"></td></tr></table><h2>Вывод</h2><p>В ходе лабораторной работы мы установили, что...</p>`,
-  },
-  {
-    id: 'statement',
-    label: '✍️ Заявление',
-    title: 'Заявление',
-    html: `<p style="text-align:right">Директору школы ___________________<br>от _________________________________<br>телефон: ___________________________</p><p><br></p><h2 style="text-align:center">ЗАЯВЛЕНИЕ</h2><p>Прошу Вас ________________________________________________________________________________.</p><p><br></p><p>Дата: ${new Date().toLocaleDateString()} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Подпись: ______________</p>`,
-  },
-]
+    {
+      id: 'referat',
+      label: '📄 Реферат',
+      title: 'Реферат по предмету',
+      layout: { orientation: 'portrait', pageBorder: 'double', pageBorderColor: '#1e293b', paperTint: 'white' },
+      html: `<p style="text-align:center"><b>МИНИСТЕРСТВО ОБРАЗОВАНИЯ И НАУКИ КЫРГЫЗСКОЙ РЕСПУБЛИКИ</b></p><p style="text-align:center">Школа / Учебное заведение</p><p><br></p><h1 style="text-align:center">РЕФЕРАТ</h1><p style="text-align:center">на тему: <b>«Название темы»</b></p><p><br></p><p style="text-align:right">Выполнил(а): ученик(ца) ___ класса<br>ФИО: ______________________<br>Проверил(а): ______________________</p><p><br></p><h2>1. Введение</h2><p>Актуальность выбранной темы, цели и задачи работы...</p><h2>2. Основная часть</h2><p>Главные теоретические положения, примеры и анализ...</p><h2>3. Заключение</h2><p>Основные выводы по итогам исследования...</p><h2>4. Список литературы</h2><ol><li>Учебник, автор, год издания.</li></ol>`,
+    },
+    {
+      id: 'diploma',
+      label: '🏆 Грамота',
+      title: 'Почётная грамота',
+      layout: { orientation: 'landscape', pageBorder: 'gold', pageBorderColor: '#b45309', paperTint: 'cream' },
+      html: `<p style="text-align:center;color:#92400e"><b>МИНИСТЕРСТВО ОБРАЗОВАНИЯ И НАУКИ · ШКОЛА № ___</b></p><h1 style="text-align:center;color:#b45309;font-size:36pt">ПОЧЁТНАЯ ГРАМОТА</h1><p style="text-align:center;font-size:14pt">награждается</p><h2 style="text-align:center;color:#1e3a8a;font-size:22pt">Фамилия Имя Отчество</h2><p style="text-align:center;font-size:13pt">ученик(ца) ___ класса за отличные успехи в учёбе,<br>активное участие в жизни школы и победу в олимпиаде!</p><p><br></p><p style="text-align:center"><b>Директор:</b> ___________________ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <b>Дата:</b> ${new Date().toLocaleDateString()}</p>`,
+    },
+    {
+      id: 'lesson_plan',
+      label: '📚 Конспект',
+      title: 'План-конспект урока',
+      html: `<h1>План-конспект урока</h1><p><b>Предмет:</b> _____________ &nbsp;|&nbsp; <b>Класс:</b> _____ &nbsp;|&nbsp; <b>Дата:</b> ${new Date().toLocaleDateString()}</p><p><b>Тема урока:</b> ___________________________</p><h2>Цели урока</h2><ul><li><b>Образовательная:</b> изучить ключевые понятия темы...</li><li><b>Развивающая:</b> развить логическое и алгоритмическое мышление...</li><li><b>Воспитательная:</b> сформировать интерес к предмету...</li></ul><h2>Ход урока</h2><table data-fixed="1" style="border-collapse:collapse;table-layout:fixed;width:100%"><tr><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Этап урока</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Время</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Деятельность учителя и учеников</th></tr><tr><td style="border:1px solid #93c5fd;padding:6px">1. Организационный момент</td><td style="border:1px solid #93c5fd;padding:6px">3 мин</td><td style="border:1px solid #93c5fd;padding:6px">Приветствие, проверка готовности</td></tr><tr><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">2. Объяснение нового материала</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">20 мин</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">Теория + разбор примеров на доске</td></tr><tr><td style="border:1px solid #93c5fd;padding:6px">3. Закрепление и практика</td><td style="border:1px solid #93c5fd;padding:6px">17 мин</td><td style="border:1px solid #93c5fd;padding:6px">Практическое задание / мини-квиз</td></tr><tr><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">4. Домашнее задание и итоги</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">5 мин</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">Рефлексия, выставление оценок</td></tr></table>`,
+    },
+    {
+      id: 'schedule',
+      label: '📋 Расписание',
+      title: 'Расписание уроков',
+      html: `<h1 style="text-align:center">Расписание уроков — ____ класс</h1><table data-fixed="1" style="border-collapse:collapse;table-layout:fixed;width:100%"><tr><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">№</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Понедельник</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Вторник</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Среда</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Четверг</th><th style="border:1px solid #93c5fd;padding:7px;background-color:#2b579a;color:#ffffff">Пятница</th></tr><tr><td style="border:1px solid #93c5fd;padding:6px;text-align:center"><b>1</b></td><td style="border:1px solid #93c5fd;padding:6px">Математика</td><td style="border:1px solid #93c5fd;padding:6px">Кыргыз тили</td><td style="border:1px solid #93c5fd;padding:6px">Информатика</td><td style="border:1px solid #93c5fd;padding:6px">Физика</td><td style="border:1px solid #93c5fd;padding:6px">Алгебра</td></tr><tr><td style="border:1px solid #93c5fd;padding:6px;text-align:center;background-color:#eff6ff"><b>2</b></td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">Русский язык</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">История</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">Английский</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">Геометрия</td><td style="border:1px solid #93c5fd;padding:6px;background-color:#eff6ff">Биология</td></tr><tr><td style="border:1px solid #93c5fd;padding:6px;text-align:center"><b>3</b></td><td style="border:1px solid #93c5fd;padding:6px">Химия</td><td style="border:1px solid #93c5fd;padding:6px">География</td><td style="border:1px solid #93c5fd;padding:6px">Литература</td><td style="border:1px solid #93c5fd;padding:6px">Информатика</td><td style="border:1px solid #93c5fd;padding:6px">Физкультура</td></tr></table>`,
+    },
+    {
+      id: 'lab',
+      label: '🧪 Лаб. работа',
+      title: 'Лабораторная работа №1',
+      html: `<h1 style="text-align:center">ЛАБОРАТОРНАЯ РАБОТА № ___</h1><p><b>Тема:</b> ___________________________</p><p><b>ФИО ученика:</b> ___________________ &nbsp; <b>Класс/Группа:</b> _______</p><h2>Цель работы</h2><p>Освоить практические навыки и проверить закономерность на опыте.</p><h2>Оборудование и материалы</h2><ul><li>Прибор / компьютер / тетрадь</li></ul><h2>Ход работы и таблица измерений</h2><table data-fixed="1" style="border-collapse:collapse;table-layout:fixed;width:100%"><tr><th style="border:1px solid #94a3b8;padding:6px;background-color:#f1f5f9">№ опыта</th><th style="border:1px solid #94a3b8;padding:6px;background-color:#f1f5f9">Параметр A</th><th style="border:1px solid #94a3b8;padding:6px;background-color:#f1f5f9">Параметр B</th><th style="border:1px solid #94a3b8;padding:6px;background-color:#f1f5f9">Результат</th></tr><tr><td style="border:1px solid #94a3b8;padding:6px">1</td><td style="border:1px solid #94a3b8;padding:6px"></td><td style="border:1px solid #94a3b8;padding:6px"></td><td style="border:1px solid #94a3b8;padding:6px"></td></tr><tr><td style="border:1px solid #94a3b8;padding:6px">2</td><td style="border:1px solid #94a3b8;padding:6px"></td><td style="border:1px solid #94a3b8;padding:6px"></td><td style="border:1px solid #94a3b8;padding:6px"></td></tr></table><h2>Вывод</h2><p>В ходе лабораторной работы мы установили, что...</p>`,
+    },
+    {
+      id: 'statement',
+      label: '✍️ Заявление',
+      title: 'Заявление',
+      html: `<p style="text-align:right">Директору школы ___________________<br>от _________________________________<br>телефон: ___________________________</p><p><br></p><h2 style="text-align:center">ЗАЯВЛЕНИЕ</h2><p>Прошу Вас ________________________________________________________________________________.</p><p><br></p><p>Дата: ${new Date().toLocaleDateString()} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Подпись: ______________</p>`,
+    },
+  ]
 
 type Doc = {
   id: number | string
@@ -388,7 +388,9 @@ export default function WordEditor() {
     const m = rawHtml.match(/<div[^>]*data-word-meta=["']([^"']+)["'][^>]*>[\s\S]*?<\/div>/i)
     if (m && m[1]) {
       try {
-        const meta = JSON.parse(decodeURIComponent(m[1]))
+        const rawMeta = m[1].replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+        const decoded = rawMeta.startsWith('{') ? rawMeta : decodeURIComponent(rawMeta)
+        const meta = JSON.parse(decoded)
         setPageBorder((['none', 'solid', 'double', 'shadow', 'dashed', 'gold'].includes(meta.pb) ? meta.pb : 'none') as PageBorderKind)
         setPageBorderColor(typeof meta.pbc === 'string' && /^#[0-9a-fA-F]{6}$/.test(meta.pbc) ? meta.pbc : '#2b579a')
         setPageBorderWidth(typeof meta.pbw === 'number' ? Math.max(1, Math.min(4, meta.pbw)) : 2)
@@ -1523,7 +1525,7 @@ export default function WordEditor() {
     Array.from(t.rows).forEach((row, rIdx) => {
       if (rIdx === 0) return
       Array.from(row.cells).forEach(cell => {
-        ;(cell as HTMLElement).style.backgroundColor = on && rIdx % 2 === 0 ? '#f1f5f9' : ''
+        ; (cell as HTMLElement).style.backgroundColor = on && rIdx % 2 === 0 ? '#f1f5f9' : ''
       })
     })
     setDirty(true)
@@ -2009,16 +2011,16 @@ export default function WordEditor() {
       const marginMm = marginMode === 'narrow' ? '10mm' : marginMode === 'wide' ? '26mm' : '16mm'
       const safeBorderColor = /^#[0-9a-fA-F]{6}$/.test(pageBorderColor) ? pageBorderColor : '#2b579a'
       const safeBorderW = Math.max(1, Math.min(6, Number(pageBorderWidth) || 2))
-      const safePageSize = ['A4', 'A5', 'Letter', 'Legal'].includes(pageSize) ? pageSize : 'A4'
+      const safePageSize = ['A3', 'A4', 'A5', 'Letter', 'Legal'].includes(pageSize) ? pageSize : 'A4'
       const safeOri = orientation === 'landscape' ? 'landscape' : 'portrait'
       const safeSheetBg = /^#[0-9a-fA-F]{6}$/.test(sheetBg) ? sheetBg : '#ffffff'
       const pBorderCss =
         pageBorder === 'none' ? '' :
-        pageBorder === 'double' ? `border:${Math.max(4, safeBorderW + 2)}px double ${safeBorderColor};` :
-        pageBorder === 'dashed' ? `border:${safeBorderW}px dashed ${safeBorderColor};` :
-        pageBorder === 'shadow' ? `border:${safeBorderW}px solid ${safeBorderColor};box-shadow:4px 4px 0 ${safeBorderColor}44;` :
-        pageBorder === 'gold' ? `border:6px double ${safeBorderColor};outline:2px solid ${safeBorderColor};outline-offset:-10px;` :
-        `border:${safeBorderW}px solid ${safeBorderColor};`
+          pageBorder === 'double' ? `border:${Math.max(4, safeBorderW + 2)}px double ${safeBorderColor};` :
+            pageBorder === 'dashed' ? `border:${safeBorderW}px dashed ${safeBorderColor};` :
+              pageBorder === 'shadow' ? `border:${safeBorderW}px solid ${safeBorderColor};box-shadow:4px 4px 0 ${safeBorderColor}44;` :
+                pageBorder === 'gold' ? `border:6px double ${safeBorderColor};outline:2px solid ${safeBorderColor};outline-offset:-10px;` :
+                  `border:${safeBorderW}px solid ${safeBorderColor};`
       d.open()
       d.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>@page{size:${safePageSize} ${safeOri};margin:${marginMm}}body{font-family:Georgia,'Times New Roman',serif;line-height:1.65;color:#111;background:${safeSheetBg};${pBorderCss ? `padding:18px;min-height:92vh;box-sizing:border-box;${pBorderCss}` : ''}}header{font-size:11px;color:#64748b;border-bottom:1px solid #cbd5e1;padding-bottom:6px;margin-bottom:14px}footer{font-size:11px;color:#64748b;border-top:1px solid #cbd5e1;padding-top:6px;margin-top:20px;text-align:center}.content{${columns === 2 ? 'column-count:2;column-gap:28px;column-rule:1px solid #cbd5e1;' : ''}}.wm{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:68px;font-weight:900;color:#64748b;opacity:0.12;transform:rotate(-32deg);pointer-events:none;z-index:0}table{border-collapse:collapse;width:100%}td,th{border:1px solid #666;padding:6px}img{max-width:100%}blockquote{border-left:4px solid #2b579a;padding-left:12px;color:#475569;font-style:italic}</style></head><body>${watermark.trim() ? `<div class="wm">${escapeHtml(watermark)}</div>` : ''}${headerText.trim() ? `<header>${escapeHtml(headerText)}</header>` : ''}<div class="content">${sanitize(html())}</div>${footerText.trim() ? `<footer>${escapeHtml(footerText)}</footer>` : ''}</body></html>`)
       d.close()
@@ -2527,11 +2529,10 @@ export default function WordEditor() {
                     role="tab"
                     aria-selected={tab === k}
                     onClick={() => { closeAllPopovers(); setTab(k) }}
-                    className={`px-3.5 py-1.5 text-xs sm:text-sm font-bold rounded-t-lg whitespace-nowrap transition ${
-                      tab === k
+                    className={`px-3.5 py-1.5 text-xs sm:text-sm font-bold rounded-t-lg whitespace-nowrap transition ${tab === k
                         ? 'bg-white dark:bg-slate-800 text-[#2b579a] dark:text-blue-300 border border-b-0 border-slate-200 dark:border-slate-700'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
+                      }`}
                   >
                     {lbl}
                   </button>
@@ -2816,9 +2817,8 @@ export default function WordEditor() {
                               onMouseDown={keepFocus}
                               onClick={() => { insertTable(r + 1, c + 1); setShowTblPicker(false) }}
                               aria-label={`Таблица ${r + 1} на ${c + 1}`}
-                              className={`w-6 h-5 rounded-sm border transition ${
-                                lit ? 'bg-[#2b579a] border-[#2b579a]' : 'bg-slate-100 dark:bg-slate-700 border-slate-300 dark:border-slate-600 hover:border-blue-400'
-                              }`}
+                              className={`w-6 h-5 rounded-sm border transition ${lit ? 'bg-[#2b579a] border-[#2b579a]' : 'bg-slate-100 dark:bg-slate-700 border-slate-300 dark:border-slate-600 hover:border-blue-400'
+                                }`}
                             />
                           )
                         })
@@ -2880,9 +2880,8 @@ export default function WordEditor() {
                     {PAGE_BORDER_PRESETS.map(pb => (
                       <button key={pb.id} type="button" data-testid={`word-pborder-${pb.id}`}
                         onClick={() => { setPageBorder(pb.id); if (pb.id === 'gold') setPageBorderColor('#b45309'); setDirty(true) }}
-                        className={`px-3 py-1.5 rounded-xl border text-left transition ${
-                          pageBorder === pb.id ? 'bg-[#2b579a] text-white border-[#2b579a] shadow' : 'bg-white dark:bg-slate-800 dark:text-white dark:border-slate-700 hover:bg-blue-50'
-                        }`}>
+                        className={`px-3 py-1.5 rounded-xl border text-left transition ${pageBorder === pb.id ? 'bg-[#2b579a] text-white border-[#2b579a] shadow' : 'bg-white dark:bg-slate-800 dark:text-white dark:border-slate-700 hover:bg-blue-50'
+                          }`}>
                         <div className="text-xs font-bold">{pb.label}</div>
                         <div className={`text-[10px] ${pageBorder === pb.id ? 'text-blue-100' : 'text-slate-500 dark:text-slate-400'}`}>{pb.desc}</div>
                       </button>
@@ -3049,9 +3048,8 @@ export default function WordEditor() {
                         key={it.idx}
                         type="button"
                         onClick={() => jumpToHeading(it.idx)}
-                        className={`w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-blue-50 dark:hover:bg-slate-700 dark:text-slate-200 truncate ${
-                          it.tag === 'h1' ? 'font-bold' : it.tag === 'h2' ? 'pl-4 font-semibold' : 'pl-6 text-slate-500 dark:text-slate-400'
-                        }`}
+                        className={`w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-blue-50 dark:hover:bg-slate-700 dark:text-slate-200 truncate ${it.tag === 'h1' ? 'font-bold' : it.tag === 'h2' ? 'pl-4 font-semibold' : 'pl-6 text-slate-500 dark:text-slate-400'
+                          }`}
                       >
                         {it.text}
                       </button>

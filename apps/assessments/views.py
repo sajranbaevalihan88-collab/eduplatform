@@ -8,7 +8,7 @@ from apps.accounts.permissions import TeacherWriteMixin
 
 class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
     teacher_extra_actions = frozenset({'generate'})
-    queryset = Test.objects.prefetch_related('questions__options').all().order_by('-created_at')
+    queryset = Test.objects.select_related('lesson', 'subject').prefetch_related('questions__options', 'questions__topic').all().order_by('-created_at')
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     throttle_classes = [throttling.UserRateThrottle, throttling.AnonRateThrottle]
     
@@ -20,26 +20,45 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
             user = self.request.user
             if user.is_authenticated and (user.is_staff or getattr(user,'role',None)=='admin'):
                 return TestSerializer
-            # владелец теста видит ответы
+            # владелец теста видит ответы (лёгкая проверка без повторного get_object())
             if self.action == 'retrieve' and user.is_authenticated:
-                try:
-                    obj = self.get_object()
-                    if obj.owner == user:
-                        return TestSerializer
-                except: pass
+                pk = self.kwargs.get(self.lookup_url_kwarg or self.lookup_field)
+                if pk and Test.objects.filter(pk=pk, owner_id=user.id).exists():
+                    return TestSerializer
             return TestPublicSerializer
         return TestSerializer
 
     def get_queryset(self):
-        qs = super().get_queryset().select_related('lesson')
+        from django.db.models import Count, Q, Subquery
+        qs = super().get_queryset().annotate(questions_count_ann=Count('questions', distinct=True))
         user = self.request.user
-        from django.db.models import Q
         # гость: публичное + уроковое только из публичных опубликованных уроков (ответы скрывает сериалайзер)
-        # зарегистрированный: + своё (черновики/приватное — только владелец)
+        # зарегистрированный: + своё + тесты, назначенные в классы с активным доступом
         if not user.is_authenticated:
             qs = qs.filter(Q(is_public=True) | Q(is_lesson_private=True, lesson__is_published=True, lesson__is_public=True))
         elif not (user.is_staff or getattr(user, 'role', None) == 'admin'):
-            qs = qs.filter(Q(owner=user) | Q(is_public=True) | Q(is_lesson_private=True, lesson__is_published=True))
+            from apps.classroom.models import Assignment as _Asgn, Enrollment as _Enr
+            role = getattr(user, 'role', None)
+            if role == 'parent':
+                room_ids = _Enr.objects.filter(
+                    student__child_links__parent=user
+                ).filter(Q(classroom__is_paid=False) | Q(access_granted=True)).values('classroom_id')
+                asgn_qs = _Asgn.objects.filter(
+                    kind='test', test_id__isnull=False, classroom_id__in=Subquery(room_ids)
+                ).filter(Q(assigned_to__isnull=True) | Q(assigned_to__child_links__parent=user))
+            else:
+                room_ids = _Enr.objects.filter(
+                    student=user
+                ).filter(Q(classroom__is_paid=False) | Q(access_granted=True)).values('classroom_id')
+                asgn_qs = _Asgn.objects.filter(
+                    kind='test', test_id__isnull=False, classroom_id__in=Subquery(room_ids)
+                ).filter(Q(assigned_to__isnull=True) | Q(assigned_to=user))
+            qs = qs.filter(
+                Q(owner=user)
+                | Q(is_public=True)
+                | Q(is_lesson_private=True, lesson__is_published=True, lesson__is_public=True)
+                | Q(id__in=Subquery(asgn_qs.values('test_id')))
+            )
         is_pub = self.request.query_params.get('is_public')
         if is_pub is not None and is_pub != '':
             if is_pub.lower() in ('true', '1', 'yes'):
@@ -94,9 +113,11 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.AllowAny], throttle_classes=[throttling.AnonRateThrottle, throttling.UserRateThrottle])
     def submit(self, request, pk=None):
-        from django.db import transaction
+        from django.db import IntegrityError, transaction
         import logging
         logger = logging.getLogger(__name__)
+        if request.user.is_authenticated and getattr(request.user, 'role', None) == 'parent':
+            return Response({'error': 'Родительский аккаунт предназначен для наблюдения — проходить тесты может ученик.'}, status=status.HTTP_403_FORBIDDEN)
         test = self.get_object()
         # Защита от подбора ключей анонимными запросами (answer-key oracle):
         # диагностические и назначенные в классах тесты сдают ТОЛЬКО авторизованные пользователи.
@@ -171,6 +192,8 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
                 elif q.type == 'true_false':
                     correct = [o.id for o in q_opts if o.is_correct]
                     if user_answer is not None and user_answer != '':
+                        if isinstance(user_answer, list) and len(user_answer) == 1:
+                            user_answer = user_answer[0]
                         try:
                             is_correct = int(user_answer) in correct
                         except (TypeError, ValueError):
@@ -197,46 +220,75 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
                 if is_correct:
                     rec['earned'] += q.points
         
+        # Античит ShotGuard: валидируем и сохраняем нарушения в TestAttempt
+        raw_viols = request.data.get('violations')
+        clean_viols = []
+        if isinstance(raw_viols, list):
+            for item in raw_viols[:50]:
+                if isinstance(item, dict):
+                    kind = str(item.get('kind') or item.get('reason') or 'violation').strip()[:80]
+                    at = str(item.get('at') or '')[:40]
+                    if kind:
+                        clean_viols.append({'kind': kind, 'at': at})
+                elif isinstance(item, str) and item.strip():
+                    clean_viols.append({'kind': item.strip()[:80], 'at': ''})
+        try:
+            raw_vcount = int(request.data.get('violation_count') or 0)
+        except (TypeError, ValueError):
+            raw_vcount = 0
+        violation_count = max(len(clean_viols), min(50, max(0, raw_vcount)))
+
         score_pct = (earned/total*100) if total else 0
         passed = score_pct >= test.pass_score
         with transaction.atomic():
-            # повторная проверка внутри транзакции против race двойного сабмита
+            # повторная проверка внутри транзакции + DB-констрейнт против race двойного сабмита
             if request.user.is_authenticated and TestAttempt.objects.filter(test=test, user=request.user).exists():
                 return Response({'error':'Вы уже проходили этот тест. Повторное прохождение запрещено — только один раз.', 'already_attempted': True}, status=403)
-            attempt = TestAttempt.objects.create(
-                test=test,
-                user=request.user if request.user.is_authenticated else None,
-                score=round(score_pct,1),
-                max_score=total,
-                passed=passed,
-                answers=answers,
-                topic_scores=topic_scores
-            )
+            try:
+                with transaction.atomic():
+                    attempt = TestAttempt.objects.create(
+                        test=test,
+                        user=request.user if request.user.is_authenticated else None,
+                        score=round(score_pct,1),
+                        max_score=total,
+                        passed=passed,
+                        violation_count=violation_count,
+                        violations=clean_viols,
+                        answers=answers,
+                        topic_scores=topic_scores
+                    )
+            except IntegrityError:
+                return Response({'error':'Вы уже проходили этот тест. Повторное прохождение запрещено — только один раз.', 'already_attempted': True}, status=403)
             # Класс-рум: тест назначен заданием — отметка «Сдано» происходит сразу здесь,
             # а не отдельным кликом в классе. Счётчик отдаём фронту для тоста.
             assigned_done = 0
             if request.user.is_authenticated:
                 try:
-                    from apps.classroom.models import Assignment, Submission
-                    from django.db.models import Q
-                    from django.utils import timezone as _tz
-                    eligible_assignments = Assignment.objects.filter(
-                        kind='test',
-                        test=test,
-                        classroom__enrollments__student=request.user,
-                    ).filter(
-                        Q(classroom__is_paid=False) | Q(classroom__enrollments__access_granted=True)
-                    ).filter(
-                        Q(assigned_to__isnull=True) | Q(assigned_to=request.user)
-                    ).distinct().only('id', 'deadline', 'max_score')
-                    for a in eligible_assignments:
-                        late = bool(a.deadline and _tz.now() > a.deadline)
-                        scaled_score = round((attempt.score / 100.0) * (a.max_score or 100), 1)
-                        Submission.objects.update_or_create(
-                            assignment=a, student=request.user,
-                            defaults={'status': 'late' if late else 'submitted',
-                                      'score': scaled_score, 'attempt': attempt})
-                        assigned_done += 1
+                    with transaction.atomic():
+                        from apps.classroom.models import Assignment, Enrollment, Submission
+                        from django.db.models import Q
+                        from django.utils import timezone as _tz
+                        eligible_room_ids = list(
+                            Enrollment.objects.filter(student=request.user)
+                            .filter(Q(classroom__is_paid=False) | Q(access_granted=True))
+                            .values_list('classroom_id', flat=True)
+                        )
+                        if eligible_room_ids:
+                            eligible_assignments = Assignment.objects.filter(
+                                kind='test',
+                                test=test,
+                                classroom_id__in=eligible_room_ids,
+                            ).filter(
+                                Q(assigned_to__isnull=True) | Q(assigned_to=request.user)
+                            ).only('id', 'deadline', 'max_score')
+                            for a in eligible_assignments:
+                                late = bool(a.deadline and _tz.now() > a.deadline)
+                                scaled_score = round((attempt.score / 100.0) * (a.max_score or 100), 1)
+                                Submission.objects.update_or_create(
+                                    assignment=a, student=request.user,
+                                    defaults={'status': 'late' if late else 'submitted',
+                                              'score': scaled_score, 'attempt': attempt})
+                                assigned_done += 1
                 except Exception:
                     logger.exception('classroom auto-submit failed for test %s', test.id)
         return Response({
@@ -245,6 +297,7 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
             'earned': earned,
             'total': total,
             'passed': passed,
+            'violation_count': attempt.violation_count,
             'details': details,
             'assignments_done': assigned_done
         })
@@ -360,15 +413,23 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
             return Response({'error': 'Не удалось сгенерировать вопросы, попробуй позже'}, status=500)
 
 class AttemptViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = TestAttempt.objects.all().order_by('-created_at')
+    queryset = TestAttempt.objects.select_related('test').all().order_by('-created_at')
     serializer_class = TestAttemptSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         user = self.request.user
-        if user.is_staff or getattr(user,'role',None)=='admin':
-            return super().get_queryset()
-        return super().get_queryset().filter(user=user)
+        qs = super().get_queryset()
+        mine = (self.request.query_params.get('mine') or '').strip().lower() in ('1', 'true', 'yes')
+        if mine or not (user.is_staff or getattr(user, 'role', None) == 'admin'):
+            qs = qs.filter(user=user)
+        test_id = (self.request.query_params.get('test') or '').strip()
+        if test_id:
+            if test_id.isdigit():
+                qs = qs.filter(test_id=int(test_id))
+            else:
+                return qs.none()
+        return qs
 
 
 class WordGenView(APIView):

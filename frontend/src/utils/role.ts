@@ -14,10 +14,10 @@ export function getUser(): any | null {
 
 export function getRole(): Role {
   const u = getUser()
+  // админы/суперпользователи Django имеют высший приоритет роли
+  if (u && (u.is_staff || u.is_superuser)) return 'admin'
   const r = u?.role
   if (r === 'student' || r === 'teacher' || r === 'admin' || r === 'parent') return r
-  // админы Django без role в профиле
-  if (u && (u.is_staff || u.is_superuser)) return 'admin'
   return null
 }
 

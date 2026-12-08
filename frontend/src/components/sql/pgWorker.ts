@@ -195,30 +195,34 @@ async function inspectSchema(): Promise<TableSchemaInfo[]> {
   }
 }
 
-self.onmessage = async (ev: MessageEvent) => {
+let opQueue: Promise<void> = Promise.resolve()
+
+self.onmessage = (ev: MessageEvent) => {
   const { id, op, sql } = ev.data || {}
-  try {
-    let result: any
-    if (op === 'init') {
-      result = await ensurePg()
-    } else if (op === 'reset') {
-      result = await resetPublicSchema()
-    } else if (op === 'exec') {
-      result = await execSql(sql || '')
-    } else if (op === 'inspect') {
-      result = await inspectSchema()
-    } else if (op === 'close') {
-      if (pg) {
-        try { await pg.close() } catch {}
-        pg = null
-        bootPromise = null
+  opQueue = opQueue.then(async () => {
+    try {
+      let result: any
+      if (op === 'init') {
+        result = await ensurePg()
+      } else if (op === 'reset') {
+        result = await resetPublicSchema()
+      } else if (op === 'exec') {
+        result = await execSql(sql || '')
+      } else if (op === 'inspect') {
+        result = await inspectSchema()
+      } else if (op === 'close') {
+        if (pg) {
+          try { await pg.close() } catch {}
+          pg = null
+          bootPromise = null
+        }
+        result = true
+      } else {
+        throw new Error(`Unknown worker op: ${String(op)}`)
       }
-      result = true
-    } else {
-      throw new Error(`Unknown worker op: ${String(op)}`)
+      ;(self as any).postMessage({ id, ok: true, result })
+    } catch (err: any) {
+      ;(self as any).postMessage({ id, ok: false, error: String(err?.message || err) })
     }
-    ;(self as any).postMessage({ id, ok: true, result })
-  } catch (err: any) {
-    ;(self as any).postMessage({ id, ok: false, error: String(err?.message || err) })
-  }
+  })
 }

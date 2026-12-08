@@ -93,7 +93,7 @@ class TopicViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
         from apps.catalog.models import Subject
         sample = text[:4096]
         try:
-            delim = csv.Sniffer().delimiter(sample, delimiters=',;\t')
+            delim = csv.Sniffer().sniff(sample, delimiters=',;\t').delimiter
         except Exception:
             delim = ';' if sample.count(';') >= sample.count(',') else ','
         reader = csv.reader(io.StringIO(text), delimiter=delim)
@@ -101,12 +101,20 @@ class TopicViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
         if not rows:
             raise ValidationError({'file': 'Пустой файл'})
         start = 1 if (len(rows[0]) >= 3 and not str(rows[0][2]).strip().isdigit()) else 0
+        subj_by_slug = {}
+        subj_by_name = {}
+        for s_obj in Subject.objects.all():
+            subj_by_slug[s_obj.slug] = s_obj
+            subj_by_name[(s_obj.name or '').lower()] = s_obj
+        existing_topics = {
+            (t.subject_id, t.grade, t.num): t.created_by_id
+            for t in Topic.objects.only('subject_id', 'grade', 'num', 'created_by_id')
+        }
         created, updated, skipped = 0, 0, []
         for i, r in enumerate(rows[start:], start=start + 1):
             r = [c.strip() for c in r] + [''] * (5 - len(r))
             slug, grade, num, title, desc = r[0], r[1], r[2], r[3], r[4]
-            subj = (Subject.objects.filter(slug=slug).first()
-                    or Subject.objects.filter(name__iexact=slug).first())
+            subj = subj_by_slug.get(slug) or subj_by_name.get(slug.lower())
             if not subj:
                 skipped.append(f'строка {i}: предмет «{slug}» не найден')
                 continue
@@ -122,14 +130,15 @@ class TopicViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
             defaults = {'title': title[:500], 'created_by': u}
             if desc:
                 defaults['description'] = desc[:1000]
-            existing = Topic.objects.filter(subject=subj, grade=str(grade), num=num).first()
-            if existing and not is_admin and existing.created_by_id != u.id:
+            key = (subj.id, str(grade), num)
+            if key in existing_topics and not is_admin and existing_topics[key] != u.id:
                 # чужую/общую тему учитель не перезаписывает
                 skipped.append(f'строка {i}: тема {subj.name} {grade} кл. №{num} уже есть в общей программе')
                 continue
             _, was = Topic.objects.update_or_create(
                 subject=subj, grade=str(grade), num=num,
                 defaults=defaults)
+            existing_topics[key] = u.id
             if not was:
                 updated += 1
             else:
@@ -373,13 +382,17 @@ class SchoolMixin:
                 raise ValidationError({'marks': 'Список отметок пуст'})
             allowed = ['present', 'absent', 'late', 'excused']
             prepared = []
+            active_sids = set(
+                (room.enrollments.filter(access_granted=True) if room.is_paid else room.enrollments.all())
+                .values_list('student_id', flat=True)
+            )
             for m in marks:
                 try:
                     sid = int(m.get('student'))
                 except (TypeError, ValueError):
                     raise ValidationError({'student': 'student: id ученика'})
-                if not room.enrollments.filter(student_id=sid).exclude(access_granted=False).exists():
-                    raise ValidationError({'student': f'Ученик {sid} не в этом классе'})
+                if sid not in active_sids:
+                    raise ValidationError({'student': f'Ученик {sid} не имеет активного доступа к этому классу'})
                 st = str(m.get('status') or '').strip()
                 if st not in allowed:
                     raise ValidationError({'status': 'status: present|absent|late|excused'})
@@ -409,12 +422,12 @@ class SchoolMixin:
             stu = get_user_model().objects.filter(_Q(username__iexact=stu_nick)).first()
             if not stu or not ParentLink.objects.filter(parent=request.user, student=stu).exists():
                 return Response({'error': 'Этот ученик не привязан к вашему аккаунту'}, status=403)
-            if not room.is_member(stu):
-                raise PermissionDenied('Ребёнок не в этом классе')
+            if not room.has_access(stu):
+                raise PermissionDenied('Нет доступа к посещаемости этого класса')
             qs = room.attendance.filter(date=d, student=stu).select_related('student')
             return Response(AttendanceSerializer(qs, many=True).data)
-        if not room.is_member(request.user):
-            raise PermissionDenied('Ты не участник класса')
+        if not room.has_access(request.user):
+            raise PermissionDenied('Нет доступа к посещаемости этого класса')
         qs = room.attendance.filter(date=d).select_related('student')
         # Приватность: ученик видит только свою посещаемость, родитель — только своих детей
         if not (_is_admin(request.user) or room.owner_id == request.user.id):
@@ -430,8 +443,8 @@ class SchoolMixin:
     def attendance_month(self, request, pk=None):
         """Сводка посещаемости класса за месяц: ?month=YYYY-MM."""
         room = self._school_room(pk)
-        if not room.is_member(request.user):
-            raise PermissionDenied('Ты не участник класса')
+        if not room.has_access(request.user):
+            raise PermissionDenied('Нет доступа к посещаемости этого класса')
         mv = str(request.query_params.get('month') or timezone.localdate().strftime('%Y-%m'))
         try:
             y, m = int(mv.split('-')[0]), int(mv.split('-')[1])
@@ -602,8 +615,8 @@ class SchoolMixin:
     def schedule_grid(self, request, pk=None):
         """Недельная сетка класса."""
         room = self._school_room(pk)
-        if not room.is_member(request.user):
-            raise PermissionDenied('Ты не участник класса')
+        if not room.has_access(request.user):
+            raise PermissionDenied('Нет доступа к расписанию этого класса')
         slots = room.schedule_slots.select_related('subject').all()
         return Response(LessonSlotSerializer(slots, many=True).data)
 
@@ -646,8 +659,8 @@ class SchoolMixin:
     def schedule_day(self, request, pk=None):
         """День с заменами: GET ?date=YYYY-MM-DD."""
         room = self._school_room(pk)
-        if not room.is_member(request.user):
-            raise PermissionDenied('Ты не участник класса')
+        if not room.has_access(request.user):
+            raise PermissionDenied('Нет доступа к расписанию этого класса')
         d = _parse_date(request.query_params.get('date')
                         or timezone.localdate().isoformat())
         wd = d.isoweekday()
@@ -691,8 +704,8 @@ class SchoolMixin:
                           'note': str(request.data.get('note') or '')[:200],
                           'created_by': request.user})
             return Response(SubstitutionSerializer(sub).data)
-        if not room.is_member(request.user):
-            raise PermissionDenied('Ты не участник класса')
+        if not room.has_access(request.user):
+            raise PermissionDenied('Нет доступа к заменам этого класса')
         qs = room.substitutions.select_related('subject')
         d = request.query_params.get('date')
         m = request.query_params.get('month')
@@ -727,7 +740,7 @@ class SchoolMixin:
             f'attachment; filename="{ttype}-{room.id}-{start.isoformat()}..{end.isoformat()}.csv"')
         response.write('\ufeff')  # BOM: Excel без него коверкает кириллицу
         writer = csv.writer(response, delimiter=';')
-        students = list(room.enrollments.exclude(access_granted=False)
+        students = list((room.enrollments.filter(access_granted=True) if room.is_paid else room.enrollments.all())
                         .select_related('student').order_by('student__username'))
         if ttype == 'attendance':
             writer.writerow(['Дата', 'Урок', 'Ученик', 'Статус', 'Пометка'])

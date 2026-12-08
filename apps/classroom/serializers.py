@@ -6,14 +6,23 @@ class ClassroomSerializer(serializers.ModelSerializer):
     owner_name = serializers.CharField(source='owner.username', read_only=True, default='')
     owner_username = serializers.CharField(source='owner.username', read_only=True, default='')
     subject_name = serializers.CharField(source='subject.name', read_only=True, default='')
-    members_count = serializers.IntegerField(source='enrollments.count', read_only=True)
-    assignments_count = serializers.IntegerField(source='assignments.count', read_only=True)
+    members_count = serializers.SerializerMethodField()
+    assignments_count = serializers.SerializerMethodField()
     students = serializers.SerializerMethodField()
     my_status = serializers.SerializerMethodField()
     pending_count = serializers.SerializerMethodField()
     # код приглашения видит ТОЛЬКО владелец (как в Google Classroom) — SerializerMethodField
     invite_code = serializers.SerializerMethodField()
     code_fmt = serializers.SerializerMethodField()
+
+    def get_members_count(self, obj):
+        return len(obj.enrollments.all())
+
+    def get_assignments_count(self, obj):
+        ann = getattr(obj, 'assignments_count_ann', None)
+        if ann is not None:
+            return ann
+        return obj.assignments.count()
 
     def _is_owner(self, obj):
         u = self.context.get('request').user if self.context.get('request') else None
@@ -44,7 +53,7 @@ class ClassroomSerializer(serializers.ModelSerializer):
             return None
         if obj.owner_id == u.id:
             return 'owner'
-        e = obj.enrollments.filter(student=u).first()
+        e = next((enr for enr in obj.enrollments.all() if enr.student_id == u.id), None)
         if not e:
             return None
         if obj.is_paid and not e.access_granted:
@@ -54,7 +63,7 @@ class ClassroomSerializer(serializers.ModelSerializer):
     def get_pending_count(self, obj):
         if not obj.is_paid:
             return 0
-        return obj.enrollments.filter(access_granted=False).count()
+        return sum(1 for enr in obj.enrollments.all() if not enr.access_granted)
 
 
 class EnrollmentSerializer(serializers.ModelSerializer):
@@ -146,7 +155,13 @@ class SubmissionSerializer(serializers.ModelSerializer):
 
 class AnnouncementSerializer(serializers.ModelSerializer):
     author_name = serializers.CharField(source='author.username', read_only=True, default='')
-    comments_count = serializers.IntegerField(source='comments.count', read_only=True)
+    comments_count = serializers.SerializerMethodField()
+
+    def get_comments_count(self, obj):
+        ann = getattr(obj, 'comments_count_ann', None)
+        if ann is not None:
+            return ann
+        return obj.comments.count()
 
     class Meta:
         model = Announcement

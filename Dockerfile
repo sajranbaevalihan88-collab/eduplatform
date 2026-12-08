@@ -23,13 +23,16 @@ RUN python manage.py collectstatic --noinput || true \
 
 USER appuser
 
+ENV PORT=8000
 EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+    CMD python -c "import os, urllib.request; r=urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8000\")}/api/health/', timeout=4); assert r.status == 200"
 
 # Миграции гоняем при старте контейнера (не на этапе build — DATABASE_URL
 # там ещё недоступен). set -e гарантирует, что если migrate упадёт,
 # сервер не запустится и ошибка будет видна в логах Render, а не скрыта.
-# Daphne (а не gunicorn): отдаёт и HTTP, и WebSocket ws/run — живой
-# интерактивный ввод в редакторе кода работает и на проде, как локально.
+# Daphne (а не gunicorn): отдаёт и HTTP, и WebSocket (ws/run, ws/quiz, ws/mafia).
 CMD set -e; \
     python manage.py migrate --noinput; \
-    exec python -m daphne -b 0.0.0.0 -p $PORT backend.asgi:application
+    exec python -m daphne -b 0.0.0.0 -p "${PORT:-8000}" backend.asgi:application

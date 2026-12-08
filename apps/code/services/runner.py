@@ -3,6 +3,19 @@ import os, signal, tempfile, subprocess, json, re, shutil, sys, textwrap, thread
 _log = logging.getLogger(__name__)
 MAX_PROCESS_OUTPUT_BYTES = 32768
 
+_RUN_SEM = None
+_RUN_SEM_LOCK = threading.Lock()
+
+
+def _get_run_semaphore():
+    global _RUN_SEM
+    if _RUN_SEM is None:
+        with _RUN_SEM_LOCK:
+            if _RUN_SEM is None:
+                limit = max(1, int(_get_setting('CODE_MAX_CONCURRENT_RUNS', 6)))
+                _RUN_SEM = threading.BoundedSemaphore(limit)
+    return _RUN_SEM
+
 # Piston карта — только 2 исполняемых языка (остальное preview/disabled)
 # python/javascript идут локально (subprocess), html/css — preview без запуска
 PISTON_MAP_SINGLE = {
@@ -264,6 +277,12 @@ def run_single(code, language='python', stdin_data='', timeout=5):
             m = re.search(r"HTML\s*=\s*'''([\s\S]*?)'''", code)
         if m:
             return m.group(1)[:4000] + "\n--- Flask HTML для Preview ---", True
+    if language in ('html', 'css'):
+        return code[:3000], True
+    sem = _get_run_semaphore()
+    q_timeout = float(_get_setting('CODE_RUN_QUEUE_TIMEOUT', 8.0))
+    if not sem.acquire(timeout=q_timeout):
+        return "Сервер сейчас выполняет много программ — попробуй снова через пару секунд", False
     # SDL_VIDEODRIVER='dummy' уже выставляется в _get_run_env(), поэтому инъекция `import os` не нужна
     # Изоляция: каждый запуск в своём tmpdir + cwd
     tmpdir = tempfile.mkdtemp(prefix='edu_single_')
@@ -290,8 +309,6 @@ def run_single(code, language='python', stdin_data='', timeout=5):
                 stdin_data=stdin_data, timeout=timeout, cwd=tmpdir, env=_get_run_env(tmpdir), preexec_fn=preexec,
             )
             return out_text[:5000], rc == 0
-        elif language in ('html', 'css'):
-            return code[:3000], True
         else:
             return f"Язык «{language}» отключен. Доступны: python, javascript, html, css.", False
     except subprocess.TimeoutExpired:
@@ -300,6 +317,7 @@ def run_single(code, language='python', stdin_data='', timeout=5):
         _log.exception("run_single failed")
         return "Ошибка выполнения программы", False
     finally:
+        sem.release()
         if fname and os.path.exists(fname):
             try: os.unlink(fname)
             except: pass
@@ -360,6 +378,10 @@ def run_project(files, entry='main.py', requirements='', stdin_data='', timeout=
                     "style.css подхватывается автоматически (inline), index.html — точка входа.", True)
         entry = next((p for p,_ in norm if p.endswith('.py')))
 
+    sem = _get_run_semaphore()
+    q_timeout = float(_get_setting('CODE_RUN_QUEUE_TIMEOUT', 8.0))
+    if not sem.acquire(timeout=q_timeout):
+        return "Сервер сейчас выполняет много программ — попробуй снова через пару секунд", False
     tmpdir = tempfile.mkdtemp(prefix='edu_proj_')
     real_tmp = os.path.realpath(tmpdir)
     try:
@@ -531,6 +553,7 @@ else:
         _log.exception("run_project failed")
         return "Ошибка выполнения проекта", False
     finally:
+        sem.release()
         try:
             shutil.rmtree(tmpdir)
         except:

@@ -70,8 +70,13 @@ def _validate_lesson_owner(serializer, value):
 
 class TestSerializer(serializers.ModelSerializer):
     questions = QuestionSerializer(many=True, read_only=True)
-    questions_count = serializers.IntegerField(source='questions.count', read_only=True)
+    questions_count = serializers.SerializerMethodField()
     lesson = _lesson_field()
+    def get_questions_count(self, obj):
+        ann = getattr(obj, 'questions_count_ann', None)
+        if ann is not None:
+            return ann
+        return len(obj.questions.all())
     def validate_lesson(self, value):
         return _validate_lesson_owner(self, value)
     class Meta:
@@ -84,8 +89,13 @@ class TestSerializer(serializers.ModelSerializer):
 
 class TestPublicSerializer(serializers.ModelSerializer):
     questions = QuestionPublicSerializer(many=True, read_only=True)
-    questions_count = serializers.IntegerField(source='questions.count', read_only=True)
+    questions_count = serializers.SerializerMethodField()
     lesson = _lesson_field()
+    def get_questions_count(self, obj):
+        ann = getattr(obj, 'questions_count_ann', None)
+        if ann is not None:
+            return ann
+        return len(obj.questions.all())
     class Meta:
         model = Test
         fields = ['id','title','description','subject','subject_name','subject_slug','pass_score','time_limit','time_per_question','is_public','is_lesson_private','lesson','owner','questions','questions_count','created_at','updated_at']
@@ -137,5 +147,5 @@ class TestDetailSerializer(serializers.ModelSerializer):
 class TestAttemptSerializer(serializers.ModelSerializer):
     class Meta:
         model = TestAttempt
-        fields = ['id','test','score','max_score','passed','answers','topic_scores','created_at']
-        read_only_fields = ['id','score','max_score','passed','created_at']
+        fields = ['id','test','score','max_score','passed','violation_count','violations','answers','topic_scores','created_at']
+        read_only_fields = ['id','score','max_score','passed','violation_count','violations','created_at']

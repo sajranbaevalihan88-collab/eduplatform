@@ -6,12 +6,38 @@ from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 from django.views.static import serve as static_serve
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 @api_view(['GET'])
+@permission_classes([AllowAny])
+@throttle_classes([])
 def health(request):
-    return Response({"status": "ok", "service": "EduPlatform API", "version": "1.0.0"})
+    from django.db import connection
+    from django.core.cache import cache
+    db_ok = False
+    cache_ok = False
+    try:
+        with connection.cursor() as cur:
+            cur.execute('SELECT 1')
+            cur.fetchone()
+        db_ok = True
+    except Exception:
+        db_ok = False
+    try:
+        cache.set('health_probe', '1', 10)
+        cache_ok = cache.get('health_probe') == '1'
+    except Exception:
+        cache_ok = False
+    http_status = 200 if db_ok else 503
+    return Response({
+        "status": "ok" if db_ok else "degraded",
+        "service": "EduPlatform API",
+        "version": "1.0.0",
+        "db": "ok" if db_ok else "error",
+        "cache": "ok" if cache_ok else "degraded",
+    }, status=http_status)
 
 
 _PRIVATE_MEDIA_ROOTS = {'payment_receipts', 'uploads', 'achievements'}

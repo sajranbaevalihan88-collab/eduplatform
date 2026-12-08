@@ -891,3 +891,22 @@ html.low-power .btn-shine::after { display: none; }
 .poor-vision .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
 .poor-vision .animate-marquee, .poor-vision .animate-progress, .poor-vision .animate-floatSlow { animation: none !important; }
 .poor-vision .btn-shine::after { display: none; }
+
+@media print {
+  html, body, #root, main {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .overflow-x-auto, .overflow-auto {
+    overflow: visible !important;
+  }
+  table th, table td {
+    position: static !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    border-color: #cbd5e1 !important;
+  }
+  table tr {
+    break-inside: avoid;
+  }
+}

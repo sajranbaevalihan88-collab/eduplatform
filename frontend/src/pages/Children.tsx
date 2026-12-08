@@ -291,7 +291,7 @@ export default function Children() {
                 </span>
               )}
             </button>
-            {sel === k.username && kids.length > 1 && (
+            {sel === k.username && (
               <button
                 type="button"
                 onClick={() => handleUnlink(k.username, k.first_name || k.username)}
@@ -571,7 +571,7 @@ export default function Children() {
             <h2 className="font-bold flex items-center gap-2 dark:text-white">
               <FlaskConical size={17} className="text-violet-600" /> История прохождения тестов
             </h2>
-            <Link to="/portfolio" className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+            <Link to={sel ? `/portfolio?user=${encodeURIComponent(sel)}` : '/portfolio'} className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
               Портфолио достижений →
             </Link>
           </div>

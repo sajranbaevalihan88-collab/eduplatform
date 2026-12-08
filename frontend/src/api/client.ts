@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { clearOfflineStore } from '../utils/offlineStore'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8001'
 
@@ -19,24 +20,32 @@ const client = axios.create({
   withCredentials: false,
 })
 
-// singleflight для refresh: параллельные 401 ждут один запрос
-let _refreshPromise: Promise<any> | null = null
-function doRefresh(api: string, refresh: string) {
+// singleflight для refresh: параллельные 401 ждут один запрос и переиспользуют новый токен
+let _refreshPromise: Promise<string | null> | null = null
+function doRefresh(api: string): Promise<string | null> {
   if (!_refreshPromise) {
-    _refreshPromise = axios.post(`${api}/api/auth/jwt/refresh/`, { refresh }).finally(() => {
-      _refreshPromise = null
-    })
+    const refresh = localStorage.getItem('refresh')
+    if (!refresh) return Promise.resolve(null)
+    _refreshPromise = axios
+      .post(`${api}/api/auth/jwt/refresh/`, { refresh })
+      .then(r => {
+        const nextAccess = r.data?.access || null
+        if (nextAccess) {
+          localStorage.setItem('access', nextAccess)
+          localStorage.setItem('token', nextAccess)
+        }
+        if (r.data?.refresh) localStorage.setItem('refresh', r.data.refresh)
+        return nextAccess
+      })
+      .catch(e => {
+        console.error('JWT refresh failed', e)
+        return null
+      })
+      .finally(() => {
+        _refreshPromise = null
+      })
   }
   return _refreshPromise
-}
-async function refreshPromiseGuard() {
-  if (_refreshPromise) {
-    try {
-      await _refreshPromise
-    } catch {
-      // игнор — вызывающий сам попробует refresh
-    }
-  }
 }
 
 client.interceptors.request.use(cfg => {
@@ -60,6 +69,9 @@ export function clearLocalSession() {
     Object.keys(localStorage).forEach(k => {
       if (k.startsWith('offline_cache:')) localStorage.removeItem(k)
     })
+  } catch {}
+  try {
+    clearOfflineStore()
   } catch {}
   try {
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
@@ -123,25 +135,17 @@ client.interceptors.response.use(
     }
     if (status === 401 && !original._retry) {
       original._retry = true
-      // singleflight: параллельные 401 ждут один refresh
-      try {
-        await refreshPromiseGuard()
-      } catch {
-        // refresh уже упал — разлогиниваем ниже
+      const sentAuth = String(original.headers?.Authorization || '')
+      const currentToken = localStorage.getItem('access') || localStorage.getItem('token')
+      // Если параллельный запрос уже обновил токен, сразу повторяем с новым без повторного refresh
+      if (currentToken && sentAuth && sentAuth !== `Bearer ${currentToken}`) {
+        original.headers.Authorization = `Bearer ${currentToken}`
+        return client(original)
       }
-      const refresh = localStorage.getItem('refresh')
-      if (refresh) {
-        try {
-          const r = await doRefresh(API, refresh)
-          localStorage.setItem('access', r.data.access)
-          if (r.data.refresh) localStorage.setItem('refresh', r.data.refresh)
-          // token для совместимости
-          localStorage.setItem('token', r.data.access)
-          original.headers.Authorization = `Bearer ${r.data.access}`
-          return client(original)
-        } catch (e) {
-          console.error('JWT refresh failed', e)
-        }
+      const nextAccess = await doRefresh(API)
+      if (nextAccess) {
+        original.headers.Authorization = `Bearer ${nextAccess}`
+        return client(original)
       }
       // refresh не сработал — сессия истекла, полностью чистим токены и офлайн-кэш
       const isAuthPage = window.location.pathname.includes('/login') || window.location.pathname.includes('/register')

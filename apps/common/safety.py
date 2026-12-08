@@ -8,14 +8,17 @@ SAFE_IMAGE_FORMATS = {'JPEG', 'PNG', 'WEBP', 'GIF'}
 def csv_safe(value):
     """Защита от CSV-инъекций (Formula Injection).
 
-    Если значение начинается с опасных символов (=, +, -, @, \\t, \\r),
-    Excel или LibreOffice могут интерпретировать его как формулу или макрос.
-    Экранируем одинарной кавычкой.
+    Если значение начинается с опасных символов (=, +, -, @, \\t, \\r, \\n)
+    либо после ведущих пробелов/переносов начинается с (=, +, -, @),
+    экранируем одинарной кавычкой.
     """
     if value is None:
         return ''
     s = str(value)
-    if s and s[0] in ('=', '+', '-', '@', '\t', '\r'):
+    if not s:
+        return ''
+    stripped = s.lstrip(' \t\r\n')
+    if s[0] in ('=', '+', '-', '@', '\t', '\r', '\n') or (stripped and stripped[0] in ('=', '+', '-', '@')):
         return "'" + s
     return s
 

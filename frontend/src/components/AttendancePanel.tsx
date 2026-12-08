@@ -81,7 +81,8 @@ export default function AttendancePanel({ classId, members, isOwner }:{ classId:
     }catch(e:any){ toast(e?.response?.data?.detail||'err','error') }
   }
 
-  const students = members.map(m=>m.student_name).filter(Boolean)
+  const activeMembers = members.filter((m: any) => m.status !== 'pending')
+  const students = activeMembers.map(m => m.student_name).filter(Boolean)
   const counts = { present:0, absent:0, late:0, excused:0 }
   Object.values(marks).forEach(v=>{ if(v in counts) (counts as any)[v]++ })
 
@@ -100,7 +101,7 @@ export default function AttendancePanel({ classId, members, isOwner }:{ classId:
           <>
             <button onClick={()=>{
               const next:Record<number,string> = {...marks}
-              members.forEach((m:any)=>{ if(!next[m.student]) next[m.student] = 'present' })
+              activeMembers.forEach((m:any)=>{ if(!next[m.student]) next[m.student] = 'present' })
               setMarks(next)
             }} className="px-3 py-2 min-h-[44px] rounded-xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold">
               {t('att_all_present')}
@@ -124,7 +125,7 @@ export default function AttendancePanel({ classId, members, isOwner }:{ classId:
 
       {isOwner ? (
       <div className="grid sm:grid-cols-2 gap-2">
-        {members.map((m:any)=>(
+        {activeMembers.map((m:any)=>(
           <div key={m.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 p-2.5 rounded-xl border dark:border-slate-700 bg-white/50 dark:bg-slate-900/50" data-testid={`att-row-${m.student_name}`}>
             <div className="flex items-center gap-2.5 min-w-0 w-full sm:w-auto flex-1">
               <div className="w-9 h-9 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold shrink-0">{m.student_name?.[0]?.toUpperCase()}</div>

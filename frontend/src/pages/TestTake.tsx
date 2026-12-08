@@ -38,17 +38,27 @@ export default function TestTake() {
   const fromPath = rawFrom.startsWith('/') && !rawFrom.startsWith('//') && !rawFrom.startsWith('/\\') ? rawFrom : null
   const { speech, autoRead, toggleAutoRead, speak } = useAccessibility()
   const [violations, setViolations] = useState(0)
+  const violationLogRef = useRef<{ kind: string; at: string }[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [started, setStarted] = useState(false)
   const autoSubmittedRef = useRef(false)
+  const submittingRef = useRef(false)
   useEffect(() => {
     setViolations(0)
+    violationLogRef.current = []
+    setLoadError(null)
     setStarted(false)
     autoSubmittedRef.current = false
+    submittingRef.current = false
     disableShotGuard()
   }, [id])
   useEffect(() => {
     if (!test || !started || result || alreadyAttempted) return
-    const off = enableShotGuard(() => {
+    const off = enableShotGuard((reason: string) => {
+      violationLogRef.current = [
+        ...violationLogRef.current.slice(-49),
+        { kind: reason || 'violation', at: new Date().toISOString() },
+      ]
       setViolations(v => {
         const next = v + 1
         if (next >= MAX_TEST_VIOLATIONS && !autoSubmittedRef.current) {
@@ -76,6 +86,7 @@ export default function TestTake() {
   useEffect(() => {
     setAnswers({}); setResult(null); setAlreadyAttempted(false); setBlockedMsg(null); setQi(0); setLeftMap({})
     client.get(`/tests/${id}/`).then(r => {
+      setLoadError(null)
       setTest(r.data)
       saveTestOffline(r.data)
       const perQ = r.data.time_per_question || 0
@@ -84,24 +95,27 @@ export default function TestTake() {
           ; (r.data.questions || []).forEach((q: any) => { m[String(q.id)] = perQ })
         setLeftMap(m)
       }
-    }).catch(()=>{
+    }).catch((err: any) => {
       const cached = id ? getOfflineTest(id) : null
-      if(cached){
+      if (cached) {
         setTest(cached)
         const perQ = cached.time_per_question || 0
-        if(perQ > 0){
-          const m:Record<string,number> = {}
-          ;(cached.questions||[]).forEach((q:any)=>{ m[String(q.id)] = perQ })
+        if (perQ > 0) {
+          const m: Record<string, number> = {}
+          ; (cached.questions || []).forEach((q: any) => { m[String(q.id)] = perQ })
           setLeftMap(m)
         }
+      } else {
+        const st = err?.response?.status
+        setLoadError(st === 404 ? 'Тест не найден или доступ к нему закрыт.' : (err?.response?.data?.detail || 'Не удалось загрузить тест.'))
       }
     })
-    const token=localStorage.getItem('access')||localStorage.getItem('token')
-    if(token){
-      client.get('/attempts/').then(r=>{
-        const list=Array.isArray(r.data)?r.data:r.data.results||[]
-        const found=list.find((a:any)=>String(a.test)===String(id) || String(a.test_id)===String(id))
-        if(found){
+    const token = localStorage.getItem('access') || localStorage.getItem('token')
+    if (token) {
+      client.get(`/attempts/?test=${id}&mine=1`).then(r => {
+        const list = Array.isArray(r.data) ? r.data : r.data.results || []
+        const found = list.find((a: any) => String(a.test) === String(id) || String(a.test_id) === String(id))
+        if (found) {
           setAlreadyAttempted(true)
           setResult({ score: found.score, earned: Math.round(found.score * found.max_score / 100), total: found.max_score, passed: found.passed, details: [], already: true })
         }
@@ -110,10 +124,16 @@ export default function TestTake() {
   }, [id])
   const [submitting, setSubmitting] = useState(false)
   const doSubmit = async (ans: Record<string, any>) => {
-    if (submitting) return
+    if (submittingRef.current) return
+    submittingRef.current = true
     setSubmitting(true)
+    const viols = violationLogRef.current
     try {
-      const r = await client.post(`/tests/${id}/submit/`, { answers: ans })
+      const r = await client.post(`/tests/${id}/submit/`, {
+        answers: ans,
+        violations: viols,
+        violation_count: Math.max(violations, viols.length),
+      })
       setResult(r.data)
       if (r.data.passed) playUiSound('ui-win'); else playUiSound('ui-notify')
       setAlreadyAttempted(true)
@@ -124,9 +144,15 @@ export default function TestTake() {
       if (e?.response?.status === 403 && msg?.includes('уже проходили')) {
         setBlockedMsg(msg)
         setAlreadyAttempted(true)
-        setResult({ score: 0, earned: 0, total: 0, passed: false, blocked: true, details: [] })
+        setResult((prev: any) => prev || { score: 0, earned: 0, total: 0, passed: false, blocked: true, details: [] })
       } else if (!e?.response || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-        enqueueOfflineTestSubmit({ testId: String(id), testTitle: test?.title || 'Тест', answers: ans })
+        enqueueOfflineTestSubmit({
+          testId: String(id),
+          testTitle: test?.title || 'Тест',
+          answers: ans,
+          violations: viols,
+          violationCount: Math.max(violations, viols.length),
+        })
         toast('Нет сети — ответы сохранены на устройстве и уйдут в журнал автоматически!', 'info')
         setAlreadyAttempted(true)
         setResult({ score: 0, earned: 0, total: test?.questions?.length || 0, passed: false, offlineQueued: true, details: [] })
@@ -134,6 +160,7 @@ export default function TestTake() {
         setBlockedMsg(msg || t('tt_send_err'))
       }
     } finally {
+      submittingRef.current = false
       setSubmitting(false)
     }
   }
@@ -173,6 +200,16 @@ export default function TestTake() {
     speak(`${t('tt_q')} ${qi + 1}. ${q.text}. ${t('tt_variants')}: ${(q.options || []).map((o: any) => o.text).join(', ')}`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [test?.id, started, qi, autoRead, speech])
+
+  if (loadError) return (
+    <div className="max-w-xl mx-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 text-center space-y-4">
+      <div className="text-4xl">🔒</div>
+      <div className="text-lg font-bold text-slate-900 dark:text-white">{loadError}</div>
+      <Link to={fromPath || '/tests'} className="inline-block px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 transition">
+        ← {t('back')}
+      </Link>
+    </div>
+  )
 
   if (!test) return (
     <div className="max-w-2xl mx-auto space-y-4">

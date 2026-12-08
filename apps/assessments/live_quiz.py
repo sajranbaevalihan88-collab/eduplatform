@@ -103,6 +103,7 @@ class LiveRoom:
     time_per_question: int
     double_last: bool
     questions: list[dict[str, Any]]
+    owner_id: int | None = None
     created_at: float = field(default_factory=time.time)
     state: str = 'lobby'  # lobby | question | reveal | finished
     q_index: int = -1
@@ -226,8 +227,14 @@ class LiveQuizCreateView(APIView):
         u = request.user
         if not (u.is_staff or getattr(u, 'role', '') in ('teacher', 'admin')):
             return Response({'detail': 'Запускать Live-квиз может только учитель или администратор'}, status=status.HTTP_403_FORBIDDEN)
-        if len(LIVE_ROOMS) >= MAX_LIVE_ROOMS:
+        from django.conf import settings as _dj_settings
+        max_global = getattr(_dj_settings, 'MAX_LIVE_ROOMS_GLOBAL', MAX_LIVE_ROOMS)
+        max_per_host = getattr(_dj_settings, 'MAX_LIVE_ROOMS_PER_HOST', 3)
+        if len(LIVE_ROOMS) >= max_global:
             return Response({'detail': 'Слишком много активных комнат Live-квиза, попробуйте чуть позже'}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        host_rooms = sum(1 for rm in LIVE_ROOMS.values() if rm.owner_id == u.id)
+        if host_rooms >= max_per_host and not (u.is_staff or getattr(u, 'role', '') == 'admin'):
+            return Response({'detail': f'У вас уже открыто {host_rooms} комнат Live-квиза (максимум {max_per_host})'}, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
         test_id = request.data.get('test_id')
         title = str(request.data.get('title') or '').strip()
@@ -274,13 +281,13 @@ class LiveQuizCreateView(APIView):
             time_per_question=tpq,
             double_last=double_last,
             questions=questions,
+            owner_id=u.id,
             boss_max_hp=boss_max_hp,
             boss_hp=boss_max_hp,
         )
         LIVE_ROOMS[pin] = room
 
-        from django.conf import settings as _dj_settings
-        raw_origin = str(request.data.get('origin') or '').strip().rstrip('/')
+        raw_origin = str(request.data.get('origin') or request.META.get('HTTP_ORIGIN') or '').strip().rstrip('/')
         allowed_origins = set(getattr(_dj_settings, 'CORS_ALLOWED_ORIGINS', []) or [])
         safe_origin = ''
         if raw_origin and (
@@ -378,13 +385,17 @@ class LiveQuizConsumer(AsyncWebsocketConsumer):
                 await self.send_json({'type': 'error', 'message': 'Ведущий удалил вас из комнаты'})
                 await self.close(code=4403)
             return
-        # Индивидуальная обратная связь игроку при reveal
+        # Индивидуальная обратная связь игроку при reveal (без пересортировки O(N^2))
+        rank_map = payload.pop('_rank_map', None)
         if payload.get('type') == 'reveal' and self.role == 'player' and self.player_id:
             room = LIVE_ROOMS.get(self.pin)
             if room and self.player_id in room.players:
                 p = room.players[self.player_id]
-                lb = room.leaderboard()
-                rank = next((r['rank'] for r in lb if r['id'] == self.player_id), len(lb))
+                if isinstance(rank_map, dict) and self.player_id in rank_map:
+                    rank = rank_map[self.player_id]
+                else:
+                    lb = room.leaderboard()
+                    rank = next((r['rank'] for r in lb if r['id'] == self.player_id), len(lb))
                 rank_delta = (p.prev_rank - rank) if p.prev_rank > 0 else 0
                 payload['me'] = {
                     'correct': p.last_correct,
@@ -411,6 +422,9 @@ class LiveQuizConsumer(AsyncWebsocketConsumer):
         except Exception:
             return
         mtype = msg.get('type')
+        if mtype == 'ping':
+            await self.send_json({'type': 'pong'})
+            return
 
         # --- ВХОД ВЕДУЩЕГО ---
         if mtype == 'host_join':
@@ -602,9 +616,10 @@ class LiveQuizConsumer(AsyncWebsocketConsumer):
 
             # Если все уже ответили и никто больше не выбирает сундук — ждём 2.3 сек (чтобы увидеть 3 сундука) и раскрываем итоги!
             if room.state == 'question':
-                active_count = sum(1 for pl in room.players.values() if pl.connected or pl.is_bot)
+                active_ids = {pl.id for pl in room.players.values() if pl.connected or pl.is_bot}
+                active_answered = sum(1 for aid in room.answers if aid in active_ids)
                 pending_chests = sum(1 for pl in room.players.values() if pl.connected and not pl.is_bot and pl.pending_chest)
-                if active_count > 0 and len(room.answers) >= active_count and pending_chests == 0:
+                if len(active_ids) > 0 and active_answered >= len(active_ids) and pending_chests == 0:
                     expected_idx = room.q_index
                     if room.chest_reveal_task and not room.chest_reveal_task.done():
                         room.chest_reveal_task.cancel()
@@ -625,7 +640,10 @@ class LiveQuizConsumer(AsyncWebsocketConsumer):
             return
 
         if mtype == 'add_bots':
-            count = max(1, min(6, int(msg.get('count') or 3)))
+            try:
+                count = max(1, min(6, int(msg.get('count') or 3)))
+            except (TypeError, ValueError):
+                count = 3
             existing_names = {p.name for p in room.players.values()}
             added = 0
             for bname, bav in BOT_PRESETS:
@@ -643,11 +661,14 @@ class LiveQuizConsumer(AsyncWebsocketConsumer):
             pid = str(msg.get('player_id') or '')
             if pid in room.players:
                 room.players.pop(pid, None)
+                room.answers.pop(pid, None)
                 await self._broadcast({'type': 'kicked', 'player_id': pid})
                 await self._broadcast({'type': 'players_update', 'players': room.player_list()})
             return
 
         if mtype == 'start_question':
+            if room.state not in ('lobby', 'reveal'):
+                return
             await self._start_next_question(room)
             return
 
@@ -788,15 +809,16 @@ class LiveQuizConsumer(AsyncWebsocketConsumer):
         if bot_gold_event:
             await self._broadcast(bot_gold_event)
 
-        active_count = sum(1 for pl in room.players.values() if pl.connected or pl.is_bot)
+        active_ids = {pl.id for pl in room.players.values() if pl.connected or pl.is_bot}
+        active_answered = sum(1 for aid in room.answers if aid in active_ids)
         await self._broadcast({
             'type': 'answer_count',
-            'answered': len(room.answers),
-            'total_players': active_count,
+            'answered': active_answered,
+            'total_players': len(active_ids),
         })
         # Если все активные участники уже ответили И никто не открывает сундук — раскрываем ответ!
         pending_chests = sum(1 for pl in room.players.values() if pl.connected and not pl.is_bot and pl.pending_chest)
-        if active_count > 0 and len(room.answers) >= active_count and pending_chests == 0:
+        if len(active_ids) > 0 and active_answered >= len(active_ids) and pending_chests == 0:
             await self._reveal_question(room)
 
     async def _start_next_question(self, room: LiveRoom):
@@ -923,6 +945,8 @@ class LiveQuizConsumer(AsyncWebsocketConsumer):
             }
             room.last_boss_event = boss_event
 
+        full_lb = room.leaderboard(len(room.players) + 1)
+        rank_map = {r['id']: r['rank'] for r in full_lb}
         await self._broadcast({
             'type': 'reveal',
             'q_index': room.q_index,
@@ -931,7 +955,8 @@ class LiveQuizConsumer(AsyncWebsocketConsumer):
             'explanation': q['explanation'],
             'counts': counts,
             'accuracy_pct': acc_pct,
-            'leaderboard': room.leaderboard(20),
+            'leaderboard': full_lb[:20],
+            '_rank_map': rank_map,
             'boss': boss_event or {'name': room.boss_name, 'hp': room.boss_hp, 'max_hp': room.boss_max_hp, 'shield': room.class_shield},
             'is_last': room.q_index >= len(room.questions) - 1,
         })

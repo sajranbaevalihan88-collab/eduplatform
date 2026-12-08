@@ -1534,15 +1534,19 @@ export default function PresentationEditor() {
         nav(afterSaveDestination)
       } else if (targetId) {
         await client.patch(`/presentations/${targetId}/`, { title: title.trim(), description: desc.trim(), subject: subject || null, is_public: isPublic })
-        const existing = await client.get(`/presentations/${targetId}/`).then(r => r.data.slides || [])
-        for (const s of existing) await client.delete(`/slides/${s.id}/`).catch(() => { })
-        for (let i = 0; i < slides.length; i++) {
-          await client.post(`/presentations/${targetId}/slides/`, {
-            order: i, background: slides[i].background, backgroundType: slides[i].backgroundType,
-            gradient: slides[i].gradient, bgImage: slides[i].bgImage, content: slides[i].content,
-            notes: slides[i].notes || '', layout: slides[i].layout, transition: slides[i].transition,
-          })
-        }
+        await client.post(`/presentations/${targetId}/sync_slides/`, {
+          slides: slides.map((s, i) => ({
+            order: i,
+            background: s.background,
+            background_type: s.backgroundType || 'solid',
+            gradient: s.gradient || '',
+            bg_image: s.bgImage || '',
+            content: s.content,
+            notes: s.notes || '',
+            layout: s.layout || 'blank',
+            transition: s.transition || 'fade',
+          })),
+        })
         setDirty(false)
         if (!silent) {
           toast(afterSaveMessage, 'success')
@@ -1555,9 +1559,12 @@ export default function PresentationEditor() {
     setSaving(false); savingRef.current = false
   }
 
+  const saveRef = useRef(save)
+  saveRef.current = save
+
   useEffect(() => {
     if (isNew || !id) return
-    const iv = setInterval(() => { if (dirty && !savingRef.current) save(true) }, 5000)
+    const iv = setInterval(() => { if (dirty && !savingRef.current) saveRef.current(true) }, 5000)
     return () => clearInterval(iv)
   }, [isNew, id, dirty])
 
@@ -1594,11 +1601,28 @@ export default function PresentationEditor() {
         setImportedId(r.data.id)
         toast(`Импортировано ${imported.length} слайдов из ${file.name}`, 'success')
       } else {
-        for (const s of imported) {
-          await client.post(`/presentations/${id}/slides/`, { order: slides.length, background: s.background, content: s.content, notes: s.notes || '' })
+        for (let idx = 0; idx < imported.length; idx++) {
+          const s = imported[idx]
+          await client.post(`/presentations/${id}/slides/`, {
+            order: slides.length + idx,
+            background: s.background,
+            background_type: s.backgroundType || 'solid',
+            gradient: s.gradient || '',
+            bg_image: s.bgImage || '',
+            layout: s.layout || 'blank',
+            transition: s.transition || 'fade',
+            content: s.content,
+            notes: s.notes || '',
+          })
         }
         const fresh = await client.get(`/presentations/${id}/`)
-        const s = fresh.data.slides.sort((a: any, b: any) => a.order - b.order).map((x: any, idx: number) => ({ id: x.id, order: idx, background: x.background || '#ffffff', content: x.content, notes: x.notes || '' }))
+        const s = (fresh.data.slides || []).sort((a: any, b: any) => a.order - b.order).map((x: any, idx: number) => ({
+          id: x.id, order: idx, background: x.background || '#ffffff',
+          backgroundType: x.backgroundType || x.background_type || 'solid',
+          gradient: x.gradient, bgImage: x.bgImage || x.bg_image,
+          layout: x.layout || 'blank', transition: x.transition || 'fade',
+          width: x.width, height: x.height, content: x.content, notes: x.notes || '',
+        }))
         setSlides(s)
         toast(`Добавлено ${imported.length} слайдов`, 'success')
         try { await client.delete(`/presentations/${r.data.id}/`) } catch { }

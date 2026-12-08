@@ -899,19 +899,26 @@ class SharedCodeView(APIView):
         files = request.data.get('files') or []
         if not isinstance(files, list) or not files:
             return Response({'error': 'files должен быть непустым списком'}, status=400)
-        if len(files) > 20:
-            return Response({'error': 'Максимум 20 файлов в ссылке'}, status=400)
+        if len(files) > 50:
+            return Response({'error': 'Максимум 50 файлов в ссылке'}, status=400)
         clean = []
-        for f in files[:20]:
+        total_chars = 0
+        for f in files[:50]:
             if not isinstance(f, dict):
                 continue
             name = str(f.get('name') or f.get('path') or 'main.py')[:100]
-            content = str(f.get('content') or f.get('code') or '')[:8000]
+            raw_content = str(f.get('content') or f.get('code') or '')
+            max_len = 250_000 if raw_content.startswith('data:image/') else 50_000
+            content = raw_content[:max_len]
+            if total_chars + len(content) > 2_000_000:
+                return Response({'error': 'Суммарный размер файлов превышает 2 МБ'}, status=400)
+            total_chars += len(content)
             clean.append({'name': name, 'content': content})
         if not clean:
             return Response({'error': 'Нет файлов'}, status=400)
+        raw_days = request.data.get('days')
         try:
-            days = int(request.data.get('days') or 30)
+            days = 30 if raw_days is None or raw_days == '' else int(raw_days)
         except Exception:
             days = 30
         if days not in (1, 30, 180, 0):

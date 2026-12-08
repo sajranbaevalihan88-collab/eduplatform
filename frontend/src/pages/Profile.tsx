@@ -98,7 +98,7 @@ export default function Profile() {
     setParentCodeBusy(true)
     setParentCodeCopied(false)
     try {
-      const r = await client.post('/auth/parent-code/')
+      const r = await client.post('/auth/parent-code/', { regenerate: Boolean(parentCode) })
       setParentCode({ code: r.data?.code || '', expires_in: r.data?.expires_in || 900 })
       toast('Код привязки сгенерирован (действует 15 минут)', 'success')
     } catch (e: any) {
@@ -484,7 +484,10 @@ export default function Profile() {
     setPwBusy(true)
     try {
       const r = await client.post('/auth/change-password/', { old_password: pw.old, new_password: pw.n1 })
-      if (r.data?.access) localStorage.setItem('access', r.data.access)
+      if (r.data?.access) {
+        localStorage.setItem('access', r.data.access)
+        localStorage.setItem('token', r.data.access)
+      }
       if (r.data?.refresh) localStorage.setItem('refresh', r.data.refresh)
       setPw({ old: '', n1: '', n2: '' })
       setPwOpen(false)

@@ -19,6 +19,7 @@ from apps.classroom.views import ClassroomViewSet, AssignmentViewSet, Submission
 from apps.notes.views import NoteViewSet
 from apps.word.views import WordDocumentViewSet
 from apps.school.views import TopicViewSet, TeacherAIAssistantView
+from apps.school.kundoluk_views import KundolukViewSet
 from apps.messages.views import MessageViewSet
 from apps.portfolio.views import PortfolioView, PortfolioStudentsView, AchievementCreateView, AchievementDeleteView, AchievementFileView
 
@@ -43,6 +44,7 @@ router.register(r'notes', NoteViewSet)
 router.register(r'word-docs', WordDocumentViewSet)
 router.register(r'topics', TopicViewSet, basename='topic')
 router.register(r'messages', MessageViewSet, basename='message')
+router.register(r'kundoluk', KundolukViewSet, basename='kundoluk')
 
 urlpatterns = [
     path('auth/register/', RegisterView.as_view(), name='register'),

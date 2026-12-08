@@ -8,7 +8,21 @@ from .serializers import UploadedFileSerializer, PresentationSerializer, SlideSe
 from apps.accounts.permissions import TeacherWriteMixin
 import os
 import re
+import threading
 from django.http import HttpResponse, FileResponse, Http404
+
+_SOFFICE_SEM = None
+_SOFFICE_SEM_LOCK = threading.Lock()
+
+
+def _get_soffice_semaphore():
+    global _SOFFICE_SEM
+    if _SOFFICE_SEM is None:
+        with _SOFFICE_SEM_LOCK:
+            if _SOFFICE_SEM is None:
+                limit = max(1, int(getattr(settings, 'LIBREOFFICE_MAX_CONCURRENT', 2)))
+                _SOFFICE_SEM = threading.BoundedSemaphore(limit)
+    return _SOFFICE_SEM
 
 _MEDIA_MIME = {'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif',
                '.webp':'image/webp','.pdf':'application/pdf',
@@ -204,11 +218,23 @@ def media_payment_receipts(request, name=''):
     if not is_admin and user.id not in (enr.student_id, enr.classroom.owner_id):
         raise Http404()
     disk_path = os.path.join(str(getattr(settings, 'MEDIA_ROOT', 'media')), rel.replace('/', os.sep))
-    if not os.path.isfile(disk_path):
-        raise Http404()
     ext = os.path.splitext(safe)[1].lower()
     ctype = _MEDIA_MIME.get(ext, 'application/octet-stream')
-    resp = FileResponse(open(disk_path, 'rb'), content_type=ctype)
+    if os.path.isfile(disk_path):
+        resp = FileResponse(open(disk_path, 'rb'), content_type=ctype)
+    else:
+        blob = MediaBlob.objects.filter(key=rel).first()
+        if blob and blob.data:
+            raw = bytes(blob.data)
+            try:
+                os.makedirs(os.path.dirname(disk_path), exist_ok=True)
+                with open(disk_path, 'wb') as fh:
+                    fh.write(raw)
+            except Exception:
+                pass
+            resp = HttpResponse(raw, content_type=ctype)
+        else:
+            raise Http404()
     resp['X-Content-Type-Options'] = 'nosniff'
     resp['Cache-Control'] = 'private, no-store'
     return resp
@@ -1116,7 +1142,7 @@ class PresentationViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
     queryset = Presentation.objects.prefetch_related('slides').all().order_by('-updated_at')
     serializer_class = PresentationSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
-    teacher_extra_actions = frozenset({'import_pptx', 'slides', 'reorder'})
+    teacher_extra_actions = frozenset({'import_pptx', 'slides', 'reorder', 'sync_slides'})
 
     def get_queryset(self):
         qs = super().get_queryset().select_related('subject', 'lesson')
@@ -2348,10 +2374,17 @@ class PresentationViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
                         soffice = next((c for c in _cands if c and os.path.exists(c)), None)
                         if not soffice:
                             return None, 0
+                        sem = _get_soffice_semaphore()
+                        if not sem.acquire(timeout=30):
+                            return None, 0
                         outdir = tempfile.mkdtemp(prefix='pptx_pdf_')
+                        profdir = tempfile.mkdtemp(prefix='lo_prof_')
                         try:
-                            subprocess.run([soffice, '--headless', '--convert-to', 'pdf', '--outdir', outdir, pptx_path],
-                                           capture_output=True, timeout=180)
+                            prof_uri = 'file://' + ('/' if not profdir.startswith('/') else '') + profdir.replace('\\', '/')
+                            subprocess.run(
+                                [soffice, f'-env:UserInstallation={prof_uri}', '--headless', '--nologo', '--nofirststartwizard', '--convert-to', 'pdf', '--outdir', outdir, pptx_path],
+                                capture_output=True, timeout=180
+                            )
                             cands = [os.path.join(outdir, f) for f in os.listdir(outdir) if f.lower().endswith('.pdf')]
                             if not cands:
                                 return None, 0
@@ -2367,9 +2400,11 @@ class PresentationViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
                                 pass
                             return data, pages
                         finally:
+                            sem.release()
                             try:
                                 import shutil as _sh
                                 _sh.rmtree(outdir, ignore_errors=True)
+                                _sh.rmtree(profdir, ignore_errors=True)
                             except Exception:
                                 pass
                     except Exception:
@@ -3115,6 +3150,44 @@ class PresentationViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
             if sid in valid_ids:
                 Slide.objects.filter(id=sid, presentation=pres).update(order=idx)
         return Response({'status':'ok'})
+
+    @action(detail=True, methods=['post'], url_path='sync_slides')
+    def sync_slides(self, request, pk=None):
+        """Атомарная замена всех слайдов презентации в одной транзакции (без риска потери данных при обрыве)."""
+        from django.db import transaction
+        pres = self.get_object()
+        is_admin = request.user.is_authenticated and (getattr(request.user, 'role', None) == 'admin' or request.user.is_staff)
+        if pres.owner_id is None:
+            if not is_admin:
+                return Response({'error': 'Нет прав'}, status=403)
+        elif not request.user.is_authenticated or (pres.owner_id != request.user.id and not is_admin):
+            return Response({'error': 'Нет прав'}, status=403)
+        slides_data = request.data.get('slides')
+        if not isinstance(slides_data, list):
+            return Response({'error': 'slides должен быть списком'}, status=400)
+        if len(slides_data) > 150:
+            return Response({'error': 'Слишком много слайдов (макс 150)'}, status=400)
+        new_objs = []
+        for idx, item in enumerate(slides_data):
+            if not isinstance(item, dict):
+                continue
+            new_objs.append(Slide(
+                presentation=pres,
+                order=idx,
+                background=str(item.get('background') or '#FFFFFF')[:50],
+                background_type=str(item.get('background_type') or 'solid')[:20],
+                gradient=str(item.get('gradient') or '')[:300],
+                bg_image=str(item.get('bg_image') or '')[:500],
+                layout=str(item.get('layout') or 'blank')[:50],
+                transition=str(item.get('transition') or 'fade')[:30],
+                content=item.get('content') if isinstance(item.get('content'), dict) else {'blocks': []},
+                notes=str(item.get('notes') or '')[:2000],
+            ))
+        with transaction.atomic():
+            pres.slides.all().delete()
+            if new_objs:
+                Slide.objects.bulk_create(new_objs)
+        return Response(SlideSerializer(pres.slides.all().order_by('order', 'id'), many=True).data)
 
     @action(detail=False, methods=['post'], url_path='export_pptx', permission_classes=[permissions.IsAuthenticated], throttle_classes=[throttling.UserRateThrottle])
     def export_pptx_payload(self, request):

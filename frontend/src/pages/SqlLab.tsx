@@ -107,7 +107,7 @@ export default function SqlLab() {
     results: SqlCheckResult[]
   } | null>(null)
   const isTeacher = canTeach()
-  const isAuth = Boolean(typeof window !== 'undefined' && localStorage.getItem('token'))
+  const isAuth = Boolean(typeof window !== 'undefined' && (localStorage.getItem('access') || localStorage.getItem('token')))
 
   useEffect(() => {
     client
@@ -277,6 +277,8 @@ export default function SqlLab() {
   // Загрузить готовый пример
   const applyPreset = async (preset: SqlPreset) => {
     setOpenMenu(null)
+    setActiveTask(null)
+    setTaskReport(null)
     setInspectedTable(null)
     setCollapsedSchema(false)
     const nextBlocks = presetToBlocks(preset)
@@ -289,6 +291,8 @@ export default function SqlLab() {
   // Пустая база для самостоятельной работы с нуля
   const startEmpty = async () => {
     setOpenMenu(null)
+    setActiveTask(null)
+    setTaskReport(null)
     setInspectedTable(null)
     setCollapsedSchema(false)
     const emptyBlocks: SqlBlock[] = [
@@ -349,15 +353,17 @@ export default function SqlLab() {
   const captureReferenceSql = async (schemaSql: string, solutionSql: string): Promise<SqlExecOutcome | null> => {
     const s = sessionRef.current
     if (!s || phase !== 'ready') return null
-    await s.reset()
-    dbInitializedRef.current = true
-    if (schemaSql.trim()) {
-      const schemaOut = await s.execute(schemaSql)
-      if (schemaOut.error) return schemaOut
+    try {
+      await s.reset()
+      dbInitializedRef.current = true
+      if (schemaSql.trim()) {
+        const schemaOut = await s.execute(schemaSql)
+        if (schemaOut.error) return schemaOut
+      }
+      return await s.execute(solutionSql)
+    } finally {
+      await refreshSchema()
     }
-    const solOut = await s.execute(solutionSql)
-    await refreshSchema()
-    return solOut
   }
 
   const verifyActiveSqlTask = async () => {
@@ -462,13 +468,15 @@ export default function SqlLab() {
   }
 
   const addQueryBlock = (sql = 'SELECT * FROM students LIMIT 10;', title?: string) => {
-    const num = blocks.length + 1
+    const num = blocksRef.current.length + 1
     const nb: SqlBlock = {
       id: makeCellId(),
       title: title || `${num}. SQL-запрос`,
       sql,
     }
-    setBlocks(prev => [...prev, nb])
+    const next = [...blocksRef.current, nb]
+    blocksRef.current = next
+    setBlocks(next)
     return nb.id
   }
 
@@ -500,7 +508,7 @@ export default function SqlLab() {
       await runOneBlock(existing.id)
     } else {
       const nid = addQueryBlock(sql, `Просмотр: ${tableName}`)
-      setTimeout(() => runOneRef.current(nid), 60)
+      await runOneBlock(nid)
     }
   }
 
@@ -508,10 +516,11 @@ export default function SqlLab() {
     const text = blocks.map(b => `-- ${b.title}\n${b.sql.trim()}`).join('\n\n') + '\n'
     const blob = new Blob([text], { type: 'text/sql;charset=utf-8' })
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
+    const url = URL.createObjectURL(blob)
+    a.href = url
     a.download = 'postgres-queries.sql'
     a.click()
-    URL.revokeObjectURL(a.href)
+    setTimeout(() => URL.revokeObjectURL(url), 1500)
   }
 
   // Автодополнение таблиц, колонок и PostgreSQL-команд в Monaco

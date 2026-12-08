@@ -26,15 +26,15 @@ export function shuffle<T>(arr: T[]): T[] {
 // слова из текста урока: частотные, без мусора
 const STOP = new Set('это как что или для при про над под без через между также всего всех этом этой этим этих было будет есть нет да же ли бы который можно нельзя надо нужно очень даже только лишь уже еще её его их они она оно мы вы ты он все всё меня тебя себя нас вас них того из-за урок тема класс школа пример задача ответ вопрос текст слово жана же же же'.split(' '))
 
-export function wordsFromText(text: string, count = 200): string[] {
+export function wordsFromText(text: string, count = 200, minWords = 10): string[] {
   const found: string[] = []
   const seen = new Set<string>()
-  const re = /[A-Za-zА-Яа-яЁё]{4,}/g
+  const re = /[A-Za-zА-Яа-яЁёҮүӨөҢң]{4,}/g
   let m: RegExpExecArray | null
   while ((m = re.exec(String(text || '')))) {
     const w = m[0].toLowerCase()
     if (!STOP.has(w) && !seen.has(w)) { seen.add(w); found.push(w) }
     if (found.length >= count) break
   }
-  return found.length >= 10 ? found : []
+  return found.length >= minWords ? found : []
 }
