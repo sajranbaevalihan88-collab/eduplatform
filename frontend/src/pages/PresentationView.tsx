@@ -167,17 +167,27 @@ export default function PresentationView(){
   const [me,setMe]=useState<any>(null)
   const [slideshow,setSlideshow]=useState(false)
   const [modeOv,setModeOv]=useState<any>(null) // 'orig' | 'blocks' | null(auto)
+  const [loadErr,setLoadErr]=useState('')
 
   useEffect(()=>{
+    setLoadErr('')
     const raw=localStorage.getItem('user')
     if(raw) try{ setMe(JSON.parse(raw)) }catch{}
     client.get(`/presentations/${id}/`).then(r=>{
       setPres(r.data)
       const s=(r.data.slides||[]).sort((a:any,b:any)=>a.order-b.order)
       setSlides(s)
-    }).catch(()=>{})
+    }).catch((err:any)=>{
+      setLoadErr(err?.response?.data?.detail || 'Не удалось загрузить презентацию')
+    })
   },[id])
 
+  if(loadErr) return (
+    <div className="max-w-xl mx-auto my-12 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-4">
+      <div className="text-lg font-bold text-slate-900 dark:text-white">{loadErr}</div>
+      <Link to="/presentations" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold">← {t('pv_back')}</Link>
+    </div>
+  )
   if(!pres) return <div className="p-8 text-center"><div className="skeleton h-32 rounded-2xl max-w-2xl mx-auto"/></div>
 
   const cur=slides[idx]
@@ -235,8 +245,11 @@ export default function PresentationView(){
     if(col && isLight(col) && slideIsLight && !hasOwnBg && !isHighlight){
       col = '#1e293b'
     }
+    const baseFs = Number(b.style?.fontSize || 20) * (isSlideshow ? 1.08 : 1)
+    const minFs = Math.max(10, Math.round(baseFs * 0.42))
+    const vwFs = (baseFs / 9.6).toFixed(2)
     const s:any = {
-      fontSize: (b.style?.fontSize||20)*(isSlideshow?1.08:1),
+      fontSize: `clamp(${minFs}px, ${vwFs}vw, ${Math.round(baseFs)}px)`,
       fontFamily: b.style?.fontFamily ? `'${b.style.fontFamily}', 'Segoe UI', system-ui, 'Microsoft YaHei', 'Noto Sans SC', sans-serif` : 'Inter, system-ui, sans-serif',
       fontWeight: b.style?.bold?'700':'400',
       fontStyle: b.style?.italic?'italic':'normal',
@@ -436,16 +449,16 @@ export default function PresentationView(){
 
   const curIsAbsolute = cur && (cur.content?.blocks||[]).some((b:any)=> b.style && b.style.x!==undefined)
   const getTransitionClass=(t:string)=>{ const m:any={fade:'animate-enter', slide:'animate-slide', zoom:'animate-zoom', wipe:'animate-wipe', split:'animate-split', random:'animate-random', 'нет':''}; return m[t]||'' }
-  if(slideshow && cur){
+  if(slideshow && (cur || (mode==='orig' && hasPdf))){
     return (
       <div className="fixed inset-0 z-50 bg-black flex flex-col">
         <div className="flex-1 flex items-center justify-center p-4 md:p-8">
-          <div key={`${idx}-${cur.transition}`} className={`w-[960px] max-w-[95vw] aspect-video shrink-0 rounded-xl overflow-hidden shadow-2xl relative ${getTransitionClass(cur.transition||'fade')} ${slideDotsCls(cur)} ${curIsAbsolute?'':'bg-white p-6 md:p-10 flex flex-col items-center justify-center gap-3 overflow-auto'}`} style={{...bgStyle(cur), ...slideAspectStyle(cur)}}>
+          <div key={`${idx}-${cur?.transition||'pdf'}`} className={`w-[960px] max-w-[95vw] aspect-video shrink-0 rounded-xl overflow-hidden shadow-2xl relative ${cur?getTransitionClass(cur.transition||'fade'):''} ${cur?slideDotsCls(cur):''} ${curIsAbsolute?'':'bg-white p-6 md:p-10 flex flex-col items-center justify-center gap-3 overflow-auto'}`} style={cur?{...bgStyle(cur), ...slideAspectStyle(cur)}:{background:'#ffffff'}}>
             {mode==='orig' && hasPdf ? (
               <div className="absolute inset-0 flex items-center justify-center">
                 <PdfPage url={pdfUrl} page={idx+1} scale={2} className="w-full h-full object-contain" onError={pdfFail}/>
               </div>
-            ) : curIsAbsolute ? <div className="absolute inset-0">{renderBlocks(cur.content?.blocks||[], true, cur)}</div> : renderBlocks(cur.content?.blocks||[], true, cur)}
+            ) : curIsAbsolute ? <div className="absolute inset-0">{renderBlocks(cur?.content?.blocks||[], true, cur)}</div> : renderBlocks(cur?.content?.blocks||[], true, cur)}
           </div>
         </div>
         <div className="h-14 bg-white/10 backdrop-blur flex items-center justify-center gap-3 text-white">
@@ -472,12 +485,12 @@ export default function PresentationView(){
         <span className="text-slate-900 dark:text-slate-100 font-medium truncate">{pres.title}</span>
       </div>
 
-      <div className="bg-white rounded-2xl border p-6 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-display font-bold dark:text-white">{pres.title}</h1>
-          <p className="text-slate-500 mt-1">{pres.description||t('pres_no_desc')}</p>
-          <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
-            <span className="px-2 py-1 rounded-full bg-slate-100">{slides.length} {t('pres_slides')}</span>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-display font-bold text-slate-900 dark:text-white break-words">{pres.title}</h1>
+          <p className="text-slate-500 dark:text-slate-400 mt-1">{pres.description||t('pres_no_desc')}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 dark:text-slate-300">{slides.length} {t('pres_slides')}</span>
             <span>• {new Date(pres.updated_at).toLocaleDateString()}</span>
             {pres.is_public ? <span className="px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">{t('pv_public')}</span> : pres.is_lesson_private ? <span className="px-2 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200" title={t('pv_lesson_only_hint')}>{t('pv_lesson_only')}</span> : <span className="px-2 py-1 rounded-full bg-amber-50 text-amber-700">{t('pv_private')}</span>}
           </div>

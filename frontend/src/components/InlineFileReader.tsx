@@ -3,6 +3,7 @@ import client from '../api/client'
 import PdfModal from './PdfModal'
 import PdfViewer from './PdfViewer'
 import { sanitizeWordHtml } from '../utils/sanitize'
+import { toast } from '../context/UIContext'
 import {
   FileText, Download, Maximize2, Eye, EyeOff, Loader2,
   Image as ImageIcon, FileSpreadsheet, Presentation,
@@ -148,22 +149,25 @@ export default function InlineFileReader({ file, defaultOpen = true }: { file: F
     }
   }, [])
 
+  const fileName = ext && file.title.toLowerCase().endsWith(ext) ? file.title : `${file.title}${ext}`
+
   const downloadFile = async () => {
     try {
       const r = await client.get(`/files/${file.id}/raw/?download=1`, { responseType: 'blob' })
       const url = URL.createObjectURL(r.data as Blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = file.title.includes('.') ? file.title : `${file.title}${ext}`
+      a.download = fileName
       document.body.appendChild(a)
       a.click()
       a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 10000)
-    } catch {}
+    } catch {
+      toast('Не удалось скачать файл', 'error')
+    }
   }
 
   const sizeLabel = file.size ? `${(file.size / 1024).toFixed(1)} KB` : ''
-  const fileName = file.title.includes('.') ? file.title : `${file.title}${ext}`
 
   const kindMeta = isPdf
     ? { bg: 'bg-rose-100 text-rose-600 dark:bg-rose-900/40 dark:text-rose-300', label: 'PDF-документ', Icon: FileText }

@@ -7,6 +7,30 @@ import { sanitizeHtml } from '../utils/sanitize'
 import { isStudent } from '../utils/role'
 import { toast } from '../context/UIContext'
 import { useLang } from '../context/LangContext'
+import PdfViewer from '../components/PdfViewer'
+
+async function fetchAllPages(url: string, maxPages = 10): Promise<any[]> {
+  const out: any[] = []
+  let nextUrl: string | null = url
+  let page = 0
+  while (nextUrl && page < maxPages) {
+    const r: any = await client.get(nextUrl)
+    const d = r.data
+    if (Array.isArray(d)) return d
+    if (Array.isArray(d?.results)) out.push(...d.results)
+    const nxt = d?.next
+    if (!nxt) break
+    try {
+      const u = new URL(nxt, window.location.origin)
+      const path = u.pathname.replace(/^\/api/, '') + u.search
+      nextUrl = path
+    } catch {
+      nextUrl = null
+    }
+    page++
+  }
+  return out
+}
 
 function getBookFormatLabel(b: any): string {
   const path = String(b?.file || b?.url || b?.title || '').toLowerCase()
@@ -73,9 +97,9 @@ export default function SubjectDetail(){
   useEffect(()=>{
     if(!slug) return
     const s=encodeURIComponent(slug)
-    client.get(`/lessons/?subject=${s}`).then(r=>setLessons(Array.isArray(r.data)?r.data:r.data.results||[])).catch(()=>setLessons([]))
-    client.get(`/presentations/?subject=${s}`).then(r=>setPres(Array.isArray(r.data)?r.data:r.data.results||[])).catch(()=>setPres([]))
-    client.get(`/tests/?subject=${s}`).then(r=>setTests(Array.isArray(r.data)?r.data:r.data.results||[])).catch(()=>setTests([]))
+    fetchAllPages(`/lessons/?subject=${s}`).then(setLessons).catch(()=>setLessons([]))
+    fetchAllPages(`/presentations/?subject=${s}`).then(setPres).catch(()=>setPres([]))
+    fetchAllPages(`/tests/?subject=${s}`).then(setTests).catch(()=>setTests([]))
     loadBooks()
   },[slug])
 
@@ -84,9 +108,9 @@ export default function SubjectDetail(){
   useEffect(()=>{
     if(!slug) return
     const s=encodeURIComponent(slug)
-    if(tab==='lessons') client.get(`/lessons/?subject=${s}`).then(r=>setLessons(Array.isArray(r.data)?r.data:r.data.results||[])).catch(()=>{})
-    if(tab==='pres') client.get(`/presentations/?subject=${s}`).then(r=>setPres(Array.isArray(r.data)?r.data:r.data.results||[])).catch(()=>{})
-    if(tab==='tests') client.get(`/tests/?subject=${s}`).then(r=>setTests(Array.isArray(r.data)?r.data:r.data.results||[])).catch(()=>{})
+    if(tab==='lessons') fetchAllPages(`/lessons/?subject=${s}`).then(setLessons).catch(()=>{})
+    if(tab==='pres') fetchAllPages(`/presentations/?subject=${s}`).then(setPres).catch(()=>{})
+    if(tab==='tests') fetchAllPages(`/tests/?subject=${s}`).then(setTests).catch(()=>{})
     if(tab==='books') loadBooks()
   },[slug,tab])
 
@@ -100,8 +124,7 @@ export default function SubjectDetail(){
 
   const loadBooks=()=>{
     const s=encodeURIComponent(slug||'')
-    client.get(`/files/?subject=${s}`).then(r=>{
-      const arr=Array.isArray(r.data)?r.data:r.data.results||[]
+    fetchAllPages(`/files/?subject=${s}`).then(arr=>{
       setBooks(arr.filter((f:any)=>f.file_type==='pdf'||f.file_type==='document'))
     }).catch(()=>setBooks([]))
   }
@@ -143,15 +166,21 @@ export default function SubjectDetail(){
             setBookHtml(html)
           } else {
             const pr = await client.get(`/files/${b.id}/preview_text/`)
-            setBookText(String(pr.data?.text || ''))
+            const ph = sanitizeHtml(String(pr.data?.html || ''))
+            if(ph.trim()) setBookHtml(ph)
+            else setBookText(String(pr.data?.text || ''))
           }
         }catch{
           const pr = await client.get(`/files/${b.id}/preview_text/`)
-          setBookText(String(pr.data?.text || ''))
+          const ph = sanitizeHtml(String(pr.data?.html || ''))
+          if(ph.trim()) setBookHtml(ph)
+          else setBookText(String(pr.data?.text || ''))
         }
       } else {
         const pr = await client.get(`/files/${b.id}/preview_text/`)
-        setBookText(String(pr.data?.text || ''))
+        const ph = sanitizeHtml(String(pr.data?.html || ''))
+        if(ph.trim()) setBookHtml(ph)
+        else setBookText(String(pr.data?.text || ''))
       }
     }catch(e:any){
       setBookErr(t('books_load_err'))
@@ -325,7 +354,9 @@ export default function SubjectDetail(){
               {bookLoading ? (
                 <div className="p-14 text-center text-sm text-slate-500 dark:text-slate-400">⏳ {t('books_loading')}</div>
               ) : bookObjUrl ? (
-                <iframe src={bookObjUrl} className="w-full h-[70vh] bg-white" title={book.title}/>
+                <div className="p-2 sm:p-3 bg-slate-100 dark:bg-slate-950/80">
+                  <PdfViewer blobUrl={bookObjUrl} fileId={book.id} maxHeightClass="max-h-[72vh]" />
+                </div>
               ) : bookHtml ? (
                 <div className="p-6 sm:p-10 max-h-[75vh] overflow-y-auto bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">
                   <div

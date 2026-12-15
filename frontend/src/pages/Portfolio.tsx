@@ -71,16 +71,35 @@ export default function Portfolio() {
   }, [load])
 
   // чьи портфолио можно открыть: учителю/админу — их ученики; родителю — дети.
-  // Реакция на state, а не на роль из localStorage (устойчиво при любых login-флоу).
   useEffect(() => {
-    client.get('/portfolio/students/').then(r => {
-      const arr = Array.isArray(r.data) ? r.data : (r.data as any)?.results || []
-      setPeople(arr)
-    }).catch(() => setPeople([]))
-    client.get('/auth/children/').then(r => {
-      const arr = Array.isArray(r.data) ? r.data : (r.data as any)?.results || []
-      setKids(arr)
-    }).catch(() => setKids([]))
+    let alive = true
+    const loadRoleLists = (u: any) => {
+      if (!alive || !u) return
+      const role = u.role
+      if (role === 'teacher' || role === 'admin' || u.is_staff) {
+        client.get('/portfolio/students/').then(r => {
+          if (!alive) return
+          const arr = Array.isArray(r.data) ? r.data : (r.data as any)?.results || []
+          setPeople(arr)
+        }).catch(() => { if (alive) setPeople([]) })
+      }
+      if (role === 'parent') {
+        client.get('/auth/children/').then(r => {
+          if (!alive) return
+          const arr = Array.isArray(r.data) ? r.data : (r.data as any)?.results || []
+          setKids(arr)
+        }).catch(() => { if (alive) setKids([]) })
+      }
+    }
+    client.get('/auth/me/')
+      .then(r => loadRoleLists(r.data))
+      .catch(() => {
+        try {
+          const raw = localStorage.getItem('user')
+          if (raw) loadRoleLists(JSON.parse(raw))
+        } catch {}
+      })
+    return () => { alive = false }
   }, [])
 
   // авто-выбор пока не выбран никто

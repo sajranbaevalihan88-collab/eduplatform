@@ -99,10 +99,13 @@ export default function JournalTab({
   const [sched, setSched] = useState<any>(null)
   const [schedLoading, setSchedLoading] = useState(false)
   const [schedErr, setSchedErr] = useState<string | null>(null)
+  const [schedRetry, setSchedRetry] = useState(0)
 
   const reqIdRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
   const lastRoomRef = useRef<number>(classroomId)
+  const refreshTimerRef = useRef<number | null>(null)
+  useEffect(() => () => { if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current) }, [])
   const pendingFocusRef = useRef<number | null>(focusLesson?.id || null)
 
   // Если родитель прислал новый focusLesson (из Today Hub или расписания) — переходим в сетку и фокусируем урок
@@ -194,7 +197,7 @@ export default function JournalTab({
       .finally(() => { if (!ctrl.signal.aborted) setSchedLoading(false) })
     return () => ctrl.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subTab, weekStart, classroomId])
+  }, [subTab, weekStart, classroomId, schedRetry])
 
   const selectedLesson = useMemo(() => {
     if (!journal?.lessons?.length) return null
@@ -301,8 +304,12 @@ export default function JournalTab({
         work_type: payload.work_type,
         comment: payload.comment,
       })
-      await loadJournal({ focusId: lessonId, silent: true })
-      onMutate?.()
+      if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current)
+      refreshTimerRef.current = window.setTimeout(() => {
+        refreshTimerRef.current = null
+        loadJournal({ focusId: lessonId, silent: true })
+        onMutate?.()
+      }, 600)
     } catch (e: any) {
       toast(extractApiError(e, 'Ошибка сохранения оценки'), 'error')
       await loadJournal({ focusId: lessonId, silent: true })
@@ -360,14 +367,57 @@ export default function JournalTab({
     })
   }
 
-  // Безопасные клавиатурные шорткаты (с защитой от Alt/Ctrl/Meta и поддержкой RU/KG раскладки через e.code!)
+  // Открыть конкретную клетку и синхронизировать cellForm
+  const focusCellAt = useCallback((lessonId: number, studentId: number) => {
+    const les = (journal?.lessons || []).find((l: any) => l.id === lessonId)
+    if (!les) return
+    const key = `${lessonId}:${studentId}`
+    const existing = journal?.entries?.[key]
+    setSelectedLessonId(lessonId)
+    setActiveCell({ lessonId, studentId })
+    setCellForm({
+      grade: existing?.grade ?? null,
+      grade2: existing?.grade2 ?? null,
+      showSecond: existing?.grade2 != null,
+      attendance: existing?.attendance || '',
+      work_type: existing?.work_type || les.work_type || 'regular',
+      comment: existing?.comment || '',
+    })
+  }, [journal])
+
+  // Безопасные клавиатурные шорткаты + автопереход вниз по списку учеников + стрелки
   useEffect(() => {
     if (!activeCell || !isOwner) return
+    const students: any[] = journal?.students || []
+    const lessons: any[] = journal?.lessons || []
+    const moveCell = (dRow: number, dCol: number) => {
+      const rIdx = students.findIndex(s => s.id === activeCell.studentId)
+      const cIdx = lessons.findIndex(l => l.id === activeCell.lessonId)
+      if (rIdx < 0 || cIdx < 0) return
+      const nextR = Math.max(0, Math.min(students.length - 1, rIdx + dRow))
+      const nextC = Math.max(0, Math.min(lessons.length - 1, cIdx + dCol))
+      if (nextR !== rIdx || nextC !== cIdx) {
+        focusCellAt(lessons[nextC].id, students[nextR].id)
+      }
+    }
+    const advanceRowOrClose = () => {
+      const rIdx = students.findIndex(s => s.id === activeCell.studentId)
+      if (rIdx >= 0 && rIdx + 1 < students.length) {
+        focusCellAt(activeCell.lessonId, students[rIdx + 1].id)
+      } else {
+        setActiveCell(null)
+      }
+    }
+
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if (e.key === 'Escape') { setActiveCell(null); return }
+      if (e.key === 'ArrowDown') { e.preventDefault(); moveCell(1, 0); return }
+      if (e.key === 'ArrowUp') { e.preventDefault(); moveCell(-1, 0); return }
+      if (e.key === 'ArrowRight') { e.preventDefault(); moveCell(0, 1); return }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); moveCell(0, -1); return }
 
       const digitMap: Record<string, number> = {
         Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5,
@@ -384,32 +434,32 @@ export default function JournalTab({
           work_type: cellForm.work_type,
           comment: cellForm.comment,
         })
-        setActiveCell(null)
+        advanceRowOrClose()
       } else if (e.code === 'KeyN') {
         e.preventDefault()
         commitCellRef.current(activeCell.lessonId, activeCell.studentId, { grade: null, grade2: null, attendance: 'absent', work_type: cellForm.work_type, comment: cellForm.comment })
-        setActiveCell(null)
+        advanceRowOrClose()
       } else if (e.code === 'KeyL') {
         e.preventDefault()
         commitCellRef.current(activeCell.lessonId, activeCell.studentId, { grade: cellForm.grade, grade2: cellForm.grade2, attendance: 'late', work_type: cellForm.work_type, comment: cellForm.comment })
-        setActiveCell(null)
+        advanceRowOrClose()
       } else if (e.code === 'KeyS') {
         e.preventDefault()
         commitCellRef.current(activeCell.lessonId, activeCell.studentId, { grade: null, grade2: null, attendance: 'sick', work_type: cellForm.work_type, comment: cellForm.comment })
-        setActiveCell(null)
+        advanceRowOrClose()
       } else if (e.code === 'KeyU') {
         e.preventDefault()
         commitCellRef.current(activeCell.lessonId, activeCell.studentId, { grade: cellForm.grade, grade2: cellForm.grade2, attendance: 'excused', work_type: cellForm.work_type, comment: cellForm.comment })
-        setActiveCell(null)
+        advanceRowOrClose()
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         commitCellRef.current(activeCell.lessonId, activeCell.studentId, { grade: null, grade2: null, attendance: '', work_type: cellForm.work_type, comment: '' })
-        setActiveCell(null)
+        advanceRowOrClose()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [activeCell, cellForm, isOwner])
+  }, [activeCell, cellForm, isOwner, journal, focusCellAt])
 
   const createLesson = async () => {
     if (newBusy) return
@@ -660,7 +710,7 @@ export default function JournalTab({
           ) : schedErr ? (
             <div className="p-8 text-center space-y-2">
               <div className="text-sm text-rose-600 dark:text-rose-400">{schedErr}</div>
-              <button type="button" onClick={() => setWeekStart(s => addDays(s, 0))} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">{kt('retry')}</button>
+              <button type="button" onClick={() => setSchedRetry(n => n + 1)} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">{kt('retry')}</button>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -677,7 +727,7 @@ export default function JournalTab({
                   </tr>
                 </thead>
                 <tbody>
-                  {(sched?.bell_slots || []).slice(0, 7).map((slot: any) => (
+                  {(sched?.bell_slots || []).map((slot: any) => (
                     <tr key={slot.num} className="align-top">
                       <td className="p-2 border dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/30 font-semibold text-slate-500 dark:text-slate-400">
                         <div className="text-slate-800 dark:text-slate-200 font-bold">{kt('lesson_short')}{slot.num}</div>
@@ -1001,12 +1051,12 @@ export default function JournalTab({
             const les = journal?.lessons?.find((l: any) => l.id === activeCell.lessonId)
             if (!stu || !les) return null
             return (
-              <div className="print:hidden bg-white dark:bg-slate-900 rounded-2xl border-2 border-indigo-500 p-4 shadow-xl space-y-3">
+              <div className="print:hidden sticky bottom-2 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur rounded-2xl border-2 border-indigo-500 p-3.5 sm:p-4 shadow-2xl space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-bold text-sm dark:text-white truncate">{stu.full_name}</div>
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      {formatShortDate(les.date)} · {kt('lesson_short')}{les.lesson_num}{les.topic ? ` · ${les.topic}` : ''} (1–5, N=НБ, L=Опоз, S=Бол, U=Уваж, Del)
+                      {formatShortDate(les.date)} · {kt('lesson_short')}{les.lesson_num}{les.topic ? ` · ${les.topic}` : ''} · 1–5, N/L/S/U, ↑↓←→
                     </div>
                   </div>
                   <button type="button" onClick={() => setActiveCell(null)} aria-label={kt('close')} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"><X size={16} /></button>
@@ -1124,8 +1174,20 @@ export default function JournalTab({
                   </span>
                   <h3 className="font-bold text-sm dark:text-white truncate">{kt('lesson_details')}</h3>
                 </div>
-                {isOwner && (
+                {isOwner && (() => {
+                  const lessonDirty = !!selectedLesson && (
+                    (lessonForm.topic || '') !== (selectedLesson.topic || '') ||
+                    (lessonForm.homework || '') !== (selectedLesson.homework || '') ||
+                    (lessonForm.homework_due || '') !== (selectedLesson.homework_due || '') ||
+                    (lessonForm.work_type || 'regular') !== (selectedLesson.work_type || 'regular')
+                  )
+                  return (
                   <div className="flex items-center gap-2">
+                    {lessonDirty && (
+                      <span className="px-2 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 text-[11px] font-bold">
+                        Не сохранено
+                      </span>
+                    )}
                     <button type="button" onClick={saveLessonDetails} disabled={savingLesson}
                       className="px-3.5 py-2 min-h-[38px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1 disabled:opacity-50">
                       <Save size={13} /> {savingLesson ? '…' : kt('save')}
@@ -1135,7 +1197,8 @@ export default function JournalTab({
                       <Trash2 size={15} />
                     </button>
                   </div>
-                )}
+                  )
+                })()}
               </div>
 
               <div className="grid md:grid-cols-2 gap-3">

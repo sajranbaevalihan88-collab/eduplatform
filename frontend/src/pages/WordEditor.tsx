@@ -2343,7 +2343,7 @@ export default function WordEditor() {
   const sheetPadPx = marginMode === 'narrow' ? 20 : marginMode === 'wide' ? 64 : 40
 
   return (
-    <div className="word-editor max-w-7xl mx-auto space-y-3 page-enter">
+    <div className="word-editor w-full max-w-7xl mx-auto space-y-3 page-enter overflow-x-hidden">
       {/* 1. ФИРМЕННАЯ ШАПКА MICROSOFT WORD — синяя панель быстрого доступа (Сохранить всегда видно!) */}
       <div className="bg-[#2b579a] dark:bg-[#1b3a6e] text-white rounded-2xl px-2.5 sm:px-3.5 py-2 shadow-lg flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-2 shrink-0">
@@ -2394,7 +2394,7 @@ export default function WordEditor() {
       {/* Скрытые файловые инпуты */}
       <input ref={fileRef} type="file" accept=".docx" className="hidden" onChange={onImport} />
 
-      <div className="flex flex-col lg:flex-row gap-3">
+      <div className="flex flex-col lg:flex-row gap-3 min-w-0 max-w-full">
         {/* Раскрывающаяся панель «Мои документы» (не сжимает лист, когда свернута!) */}
         {docsOpen && (
           <aside className="lg:w-64 shrink-0 bg-white dark:bg-slate-800 rounded-2xl border dark:border-slate-700 p-3 h-fit shadow-lg space-y-2" aria-label="Мои документы">

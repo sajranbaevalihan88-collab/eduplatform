@@ -656,17 +656,19 @@ def build_pptx_bytes(title: str, slides_data: list[dict[str, Any]]) -> bytes:
 
         content = sdata.get('content') if isinstance(sdata.get('content'), dict) else {}
         blocks = content.get('blocks') if isinstance(content.get('blocks'), list) else []
-        ordered = sorted(
-            enumerate(blocks),
-            key=lambda pair: _to_float((pair[1].get('style') or {}).get('zIndex'), pair[0]),
-        )
+        dict_blocks = [(i, b) for i, b in enumerate(blocks) if isinstance(b, dict)]
+        def _block_z(pair):
+            st = pair[1].get('style')
+            if isinstance(st, dict):
+                z_val = st.get('z') if st.get('z') is not None else st.get('zIndex')
+                return _to_float(z_val, pair[0])
+            return float(pair[0])
+        ordered = sorted(dict_blocks, key=_block_z)
 
         for _, block in ordered:
-            if not isinstance(block, dict):
-                continue
             btype = str(block.get('type') or 'text').lower()
             try:
-                if btype == 'text':
+                if btype in ('text', 'icon'):
                     _add_text_block(slide, block)
                 elif btype == 'image':
                     _add_image_block(slide, block)

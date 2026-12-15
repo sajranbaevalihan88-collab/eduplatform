@@ -113,9 +113,11 @@ export default function LessonBuilder(){
       }
     }
     window.addEventListener('beforeunload', onBeforeUnload)
-    // Проверяем черновик — сразу автовосстанавливаем, чтобы не терять презентацию после перехода
+    // Проверяем черновик — автовосстанавливаем, только если пользователь не открыл форму с явными параметрами ?subject=&title=&desc=
+    const sp = new URLSearchParams(window.location.search)
+    const hasUrlPrefill = !!(sp.get('subject') || sp.get('title') || sp.get('desc'))
     const draft=localStorage.getItem('lesson-draft')
-    if(draft && isNew){
+    if(draft && isNew && !hasUrlPrefill){
       try{
         const dd=JSON.parse(draft)
         const hasDraftContent = (dd.title && String(dd.title).trim()) || (dd.subject) || (dd.blocks && dd.blocks.length>1) || (dd.blocks?.[0]?.data?.content?.trim()) || (dd.blocks?.[0]?.data?.title && dd.blocks[0].data.title!=='Введение')
@@ -871,9 +873,9 @@ export default function LessonBuilder(){
                               <div className="space-y-1.5">
                                 {q.options.map((o,oi)=>(
                                   <div key={oi} className="flex items-center gap-2">
-                                    <input type={q.type==='multiple'?'checkbox':'radio'} checked={o.is_correct} className="accent-emerald-600" onChange={e=>setInlineTests(prev=>{
+                                    <input type={q.type==='multiple'?'checkbox':'radio'} name={q.type==='multiple'?undefined:`inline-q-${b.id}-${qi}`} checked={o.is_correct} className="accent-emerald-600" onChange={e=>setInlineTests(prev=>{
                                       const cur=getInlineTest(b.id); const qs=[...cur.questions];
-                                      if(q.type==='single'){ qs[qi]={...qs[qi], options: qs[qi].options.map((op,idx)=>({...op,is_correct: idx===oi}))}
+                                      if(q.type==='single' || q.type==='true_false'){ qs[qi]={...qs[qi], options: qs[qi].options.map((op,idx)=>({...op,is_correct: idx===oi}))}
                                       } else { const opts=[...qs[qi].options]; opts[oi]={...opts[oi], is_correct:e.target.checked}; qs[qi]={...qs[qi], options:opts}}
                                       return {...prev,[b.id]:{...cur,questions:qs}}
                                     })} />

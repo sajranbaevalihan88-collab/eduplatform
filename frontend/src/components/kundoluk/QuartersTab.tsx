@@ -243,7 +243,7 @@ export default function QuartersTab({ classroomId, academicYear, defaultQuarter,
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b dark:border-slate-700">
                   <th className="p-2.5 text-center w-9">№</th>
-                  <th className="p-2.5 text-left min-w-[180px]">{kt('col_student')}</th>
+                  <th className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 p-2.5 text-left min-w-[155px] sm:min-w-[180px] border-r border-slate-200/80 dark:border-slate-700">{kt('col_student')}</th>
                   {isQuarter ? (
                     <>
                       <th className="p-2.5 text-left min-w-[220px]">{kt('work_type_label')}</th>
@@ -276,7 +276,7 @@ export default function QuartersTab({ classroomId, academicYear, defaultQuarter,
                   return (
                     <tr key={row.student_id} className="border-t border-slate-100 dark:border-slate-800 hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
                       <td className="p-2.5 text-center text-slate-500 dark:text-slate-400 font-semibold">{idx + 1}</td>
-                      <td className="p-2.5 font-semibold text-slate-800 dark:text-slate-100">
+                      <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 p-2.5 font-semibold text-slate-800 dark:text-slate-100 border-r border-slate-100 dark:border-slate-800">
                         <div>{row.full_name}</div>
                         {sv.is_vacant_override && <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300 font-bold">Вакант</span>}
                       </td>
@@ -326,7 +326,19 @@ export default function QuartersTab({ classroomId, academicYear, defaultQuarter,
                       </td>
                       <td className="p-2.5 text-center">
                         {st.suggested_grade ? (
-                          <span className={`inline-block px-2.5 py-0.5 rounded-lg border font-extrabold ${gradePillClass(st.suggested_grade)}`}>{st.suggested_grade}</span>
+                          isOwner ? (
+                            <button
+                              type="button"
+                              disabled={rowBusy}
+                              onClick={() => saveGrade(row, String(st.suggested_grade))}
+                              title="Нажмите, чтобы выставить прогнозную оценку"
+                              className={`inline-block px-2.5 py-0.5 rounded-lg border font-extrabold transition hover:scale-105 hover:ring-2 hover:ring-indigo-400 cursor-pointer ${gradePillClass(st.suggested_grade)}`}
+                            >
+                              {st.suggested_grade}
+                            </button>
+                          ) : (
+                            <span className={`inline-block px-2.5 py-0.5 rounded-lg border font-extrabold ${gradePillClass(st.suggested_grade)}`}>{st.suggested_grade}</span>
+                          )
                         ) : <span className="text-slate-400">—</span>}
                       </td>
                       <td className="p-2 text-center bg-indigo-50/40 dark:bg-indigo-950/20">

@@ -595,6 +595,8 @@ export default function PresentationEditor() {
 
   const canvasScale = Math.max(0.25, (zoom / 100) * canvasFit)
 
+  const saveRef = useRef<(silent?: boolean) => Promise<void>>(async () => {})
+
   // Горячие клавиши редактора
   useEffect(() => {
     if (slideshow || showPreview) return
@@ -612,7 +614,7 @@ export default function PresentationEditor() {
       }
       else if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); redo() }
-      else if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); save() }
+      else if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); saveRef.current() }
       else if (ctrl && e.key.toLowerCase() === 'c' && curSelected) {
         e.preventDefault()
         setClipboardBlock(JSON.parse(JSON.stringify(curSelected)))
@@ -1350,9 +1352,9 @@ export default function PresentationEditor() {
           const nextCol = isHeading ? th.titleColor : th.bodyColor
           const paras = Array.isArray((b as any).paragraphs)
             ? (b as any).paragraphs.map((p: any) => ({
-                ...p,
-                runs: Array.isArray(p.runs) ? p.runs.map((r: any) => ({ ...r, style: { ...(r.style || {}), color: nextCol } })) : p.runs,
-              }))
+              ...p,
+              runs: Array.isArray(p.runs) ? p.runs.map((r: any) => ({ ...r, style: { ...(r.style || {}), color: nextCol } })) : p.runs,
+            }))
             : (b as any).paragraphs
           return { ...b, style: { ...b.style, color: nextCol }, ...(paras ? { paragraphs: paras } : {}) }
         }
@@ -1437,7 +1439,18 @@ export default function PresentationEditor() {
       setTimeout(() => URL.revokeObjectURL(url), 10000)
       toast(`Скачан файл «${cleanName}.pptx»`, 'success')
     } catch (e: any) {
-      toast(e?.response?.data?.error || 'Не удалось экспортировать .pptx', 'error')
+      let msg = 'Не удалось экспортировать .pptx'
+      try {
+        const d = e?.response?.data
+        if (d instanceof Blob) {
+          const txt = await d.text()
+          const parsed = JSON.parse(txt)
+          msg = parsed?.error || parsed?.detail || msg
+        } else if (d?.error || d?.detail) {
+          msg = d.error || d.detail
+        }
+      } catch {}
+      toast(msg, 'error')
     } finally {
       setExportingPptx(false)
     }
@@ -1491,7 +1504,7 @@ export default function PresentationEditor() {
       doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:landscape;margin:0}*{box-sizing:border-box}body{margin:0;background:#fff;font-family:Inter,system-ui,sans-serif}.slide{width:960px;height:540px;position:relative;overflow:hidden;page-break-after:always}@media print{.slide{width:100vw;height:100vh}}</style></head><body>${pagesHtml}</body></html>`)
       doc.close()
       setTimeout(() => {
-        try { frame.contentWindow?.focus(); frame.contentWindow?.print() } catch {}
+        try { frame.contentWindow?.focus(); frame.contentWindow?.print() } catch { }
         setTimeout(() => frame.remove(), 2500)
       }, 250)
     } catch {
@@ -1504,12 +1517,18 @@ export default function PresentationEditor() {
   const effectiveSubjSlug = currentSubjObj?.slug || subjSlug
 
   // ==================== СОХРАНЕНИЕ И ИМПОРТ ====================
+  const editRevRef = useRef(0)
+  useEffect(() => {
+    editRevRef.current += 1
+  }, [slides, title, desc, subject, isPublic])
+
   const save = async (silent = false) => {
     if (loadFailed) { toast('Презентация не загружена — обновите страницу', 'error'); return }
     const token = localStorage.getItem('token') || localStorage.getItem('access')
     if (!token) { toast('Войди чтобы сохранить', 'error'); nav('/login'); return }
     if (!title.trim()) { toast('Укажи название презентации', 'error'); return }
     if (!silent && !subject && !confirm('Сохранить без предмета? Презентация сохранится в раздел «Мои уроки → Презентации».')) return
+    const revAtStart = editRevRef.current
     setSaving(true); savingRef.current = true
     const afterSaveDestination = effectiveSubjSlug
       ? `/subjects/${effectiveSubjSlug}?tab=pres`
@@ -1517,37 +1536,32 @@ export default function PresentationEditor() {
     const afterSaveMessage = currentSubjObj
       ? `Презентация «${title.trim()}» сохранена в раздел «Предметы → ${currentSubjObj.name} → Презентации»`
       : 'Презентация сохранена в раздел «Мои уроки → Презентации»'
+    const buildSlidesPayload = () => slides.map((s: any, i) => ({
+      order: i,
+      background: s.background,
+      background_type: s.backgroundType || 'solid',
+      gradient: s.gradient || '',
+      bg_image: s.bgImage || '',
+      content: s.content,
+      notes: s.notes || '',
+      layout: s.layout || 'blank',
+      transition: s.transition || 'fade',
+      width: s.width || 0,
+      height: s.height || 0,
+    }))
     try {
       const targetId = isNew ? importedId : id
       if (isNew && !importedId) {
         const r = await client.post('/presentations/', { title: title.trim(), description: desc.trim(), subject: subject || null, is_public: isPublic })
         const pid = r.data.id
-        for (let i = 0; i < slides.length; i++) {
-          await client.post(`/presentations/${pid}/slides/`, {
-            order: i, background: slides[i].background, backgroundType: slides[i].backgroundType,
-            gradient: slides[i].gradient, bgImage: slides[i].bgImage, content: slides[i].content,
-            notes: slides[i].notes || '', layout: slides[i].layout, transition: slides[i].transition,
-          })
-        }
-        setDirty(false)
+        await client.post(`/presentations/${pid}/sync_slides/`, { slides: buildSlidesPayload() })
+        if (editRevRef.current === revAtStart) setDirty(false)
         toast(afterSaveMessage, 'success')
         nav(afterSaveDestination)
       } else if (targetId) {
         await client.patch(`/presentations/${targetId}/`, { title: title.trim(), description: desc.trim(), subject: subject || null, is_public: isPublic })
-        await client.post(`/presentations/${targetId}/sync_slides/`, {
-          slides: slides.map((s, i) => ({
-            order: i,
-            background: s.background,
-            background_type: s.backgroundType || 'solid',
-            gradient: s.gradient || '',
-            bg_image: s.bgImage || '',
-            content: s.content,
-            notes: s.notes || '',
-            layout: s.layout || 'blank',
-            transition: s.transition || 'fade',
-          })),
-        })
-        setDirty(false)
+        await client.post(`/presentations/${targetId}/sync_slides/`, { slides: buildSlidesPayload() })
+        if (editRevRef.current === revAtStart) setDirty(false)
         if (!silent) {
           toast(afterSaveMessage, 'success')
           nav(afterSaveDestination)
@@ -1558,8 +1572,6 @@ export default function PresentationEditor() {
     }
     setSaving(false); savingRef.current = false
   }
-
-  const saveRef = useRef(save)
   saveRef.current = save
 
   useEffect(() => {
@@ -1601,28 +1613,11 @@ export default function PresentationEditor() {
         setImportedId(r.data.id)
         toast(`Импортировано ${imported.length} слайдов из ${file.name}`, 'success')
       } else {
-        for (let idx = 0; idx < imported.length; idx++) {
-          const s = imported[idx]
-          await client.post(`/presentations/${id}/slides/`, {
-            order: slides.length + idx,
-            background: s.background,
-            background_type: s.backgroundType || 'solid',
-            gradient: s.gradient || '',
-            bg_image: s.bgImage || '',
-            layout: s.layout || 'blank',
-            transition: s.transition || 'fade',
-            content: s.content,
-            notes: s.notes || '',
-          })
+        for (const s of imported) {
+          await client.post(`/presentations/${id}/slides/`, { order: slides.length, background: s.background, content: s.content, notes: s.notes || '' })
         }
         const fresh = await client.get(`/presentations/${id}/`)
-        const s = (fresh.data.slides || []).sort((a: any, b: any) => a.order - b.order).map((x: any, idx: number) => ({
-          id: x.id, order: idx, background: x.background || '#ffffff',
-          backgroundType: x.backgroundType || x.background_type || 'solid',
-          gradient: x.gradient, bgImage: x.bgImage || x.bg_image,
-          layout: x.layout || 'blank', transition: x.transition || 'fade',
-          width: x.width, height: x.height, content: x.content, notes: x.notes || '',
-        }))
+        const s = fresh.data.slides.sort((a: any, b: any) => a.order - b.order).map((x: any, idx: number) => ({ id: x.id, order: idx, background: x.background || '#ffffff', content: x.content, notes: x.notes || '' }))
         setSlides(s)
         toast(`Добавлено ${imported.length} слайдов`, 'success')
         try { await client.delete(`/presentations/${r.data.id}/`) } catch { }
@@ -1890,11 +1885,10 @@ export default function PresentationEditor() {
           type="button"
           onClick={() => setIsPublic(v => !v)}
           data-testid="pres-visibility"
-          className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1 ${
-            isPublic
-              ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
-              : 'bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-          }`}
+          className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1 ${isPublic
+            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+            : 'bg-slate-50 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+            }`}
         >
           {isPublic ? '🌐' : '🔒'} {isPublic ? PUI.pub : PUI.priv}
         </button>
@@ -1963,11 +1957,10 @@ export default function PresentationEditor() {
               key={rt}
               type="button"
               onClick={() => { setRibbonTab(rt); setOpenMenu(null) }}
-              className={`px-3.5 py-1.5 shrink-0 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition ${
-                ribbonTab === rt
-                  ? 'bg-[#b7472a] text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
+              className={`px-3.5 py-1.5 shrink-0 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap transition ${ribbonTab === rt
+                ? 'bg-[#b7472a] text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
             >
               {rt === 'home' ? PUI.home : rt === 'insert' ? PUI.insert : rt === 'design' ? PUI.design : rt === 'transitions' ? PUI.trans : PUI.anim}
             </button>
@@ -2071,11 +2064,10 @@ export default function PresentationEditor() {
                   type="button"
                   onMouseDown={e => e.stopPropagation()}
                   onClick={() => setOpenMenu(m => m === 'shapes' ? null : 'shapes')}
-                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs transition ${
-                    openMenu === 'shapes'
-                      ? 'bg-[#b7472a] text-white border-[#b7472a]'
-                      : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
-                  }`}
+                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs transition ${openMenu === 'shapes'
+                    ? 'bg-[#b7472a] text-white border-[#b7472a]'
+                    : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                    }`}
                 >
                   <Shapes size={14} /> Фигуры <ChevronDown size={13} />
                 </button>
@@ -2092,11 +2084,10 @@ export default function PresentationEditor() {
                   type="button"
                   onMouseDown={e => e.stopPropagation()}
                   onClick={() => setOpenMenu(m => m === 'table' ? null : 'table')}
-                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs transition ${
-                    openMenu === 'table'
-                      ? 'bg-[#b7472a] text-white border-[#b7472a]'
-                      : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
-                  }`}
+                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs transition ${openMenu === 'table'
+                    ? 'bg-[#b7472a] text-white border-[#b7472a]'
+                    : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                    }`}
                 >
                   <Table size={14} /> Таблица <ChevronDown size={13} />
                 </button>
@@ -2113,11 +2104,10 @@ export default function PresentationEditor() {
                   type="button"
                   onMouseDown={e => e.stopPropagation()}
                   onClick={() => setOpenMenu(m => m === 'chart' ? null : 'chart')}
-                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs transition ${
-                    openMenu === 'chart'
-                      ? 'bg-[#b7472a] text-white border-[#b7472a]'
-                      : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
-                  }`}
+                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs transition ${openMenu === 'chart'
+                    ? 'bg-[#b7472a] text-white border-[#b7472a]'
+                    : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                    }`}
                 >
                   <BarChart3 size={14} /> Диаграмма <ChevronDown size={13} />
                 </button>

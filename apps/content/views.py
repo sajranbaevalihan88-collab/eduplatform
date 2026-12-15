@@ -127,13 +127,14 @@ def media_uploads(request, name=''):
             # диск пуст (эфемерный на Render free) → восстановить из MediaBlob
             blob = MediaBlob.objects.filter(key='uploads/' + safe).first()
             if blob and blob.data:
+                raw_bytes = bytes(blob.data)
                 try:
                     os.makedirs(os.path.dirname(disk_path), exist_ok=True)
                     with open(disk_path, 'wb') as fh:
-                        fh.write(bytes(blob.data))
+                        fh.write(raw_bytes)
+                    resp = FileResponse(open(disk_path, 'rb'), content_type=ctype)
                 except Exception:
-                    pass
-                resp = FileResponse(open(disk_path, 'rb'), content_type=ctype)
+                    resp = HttpResponse(raw_bytes, content_type=ctype)
             else:
                 raise Http404()
     except Http404:
@@ -388,9 +389,16 @@ class UploadedFileViewSet(viewsets.ModelViewSet):
             from apps.lessons.models import Lesson
             fid = str(uf.id)
             fname = os.path.basename(uf.file.name or '')
-            for les in Lesson.objects.filter(is_published=True).only('content'):
-                raw = str(les.content or '')
-                if f'"fileId": {fid}' in raw or f'"fileId":{fid}' in raw or (fname and fname in raw):
+            for les in Lesson.objects.filter(is_published=True).only('blocks'):
+                raw = str(les.blocks or '')
+                if (
+                    f'"file_id": {fid}' in raw
+                    or f'"file_id":{fid}' in raw
+                    or f"'file_id': {fid}" in raw
+                    or f'"fileId": {fid}' in raw
+                    or f'"fileId":{fid}' in raw
+                    or (fname and fname in raw)
+                ):
                     return True
         except Exception:
             pass
@@ -3171,17 +3179,31 @@ class PresentationViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
         for idx, item in enumerate(slides_data):
             if not isinstance(item, dict):
                 continue
+            raw_bg_img = str(item.get('bg_image') or '')
+            low_bg_img = raw_bg_img.strip().lower()
+            if low_bg_img.startswith('javascript:') or low_bg_img.startswith('data:image/svg') or len(raw_bg_img) > 600_000:
+                raw_bg_img = ''
+            try:
+                w = max(0, min(10000, int(item.get('width') or 0)))
+            except (TypeError, ValueError):
+                w = 0
+            try:
+                h = max(0, min(10000, int(item.get('height') or 0)))
+            except (TypeError, ValueError):
+                h = 0
             new_objs.append(Slide(
                 presentation=pres,
                 order=idx,
-                background=str(item.get('background') or '#FFFFFF')[:50],
+                background=str(item.get('background') or '#FFFFFF')[:500],
                 background_type=str(item.get('background_type') or 'solid')[:20],
-                gradient=str(item.get('gradient') or '')[:300],
-                bg_image=str(item.get('bg_image') or '')[:500],
-                layout=str(item.get('layout') or 'blank')[:50],
+                gradient=str(item.get('gradient') or '')[:500],
+                bg_image=raw_bg_img,
+                layout=str(item.get('layout') or 'blank')[:30],
                 transition=str(item.get('transition') or 'fade')[:30],
+                width=w,
+                height=h,
                 content=item.get('content') if isinstance(item.get('content'), dict) else {'blocks': []},
-                notes=str(item.get('notes') or '')[:2000],
+                notes=str(item.get('notes') or '')[:5000],
             ))
         with transaction.atomic():
             pres.slides.all().delete()

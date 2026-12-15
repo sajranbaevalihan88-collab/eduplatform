@@ -47,6 +47,7 @@ export default function StudentDiaryView({ academicYear, quarter, onQuarterChang
   const [error, setError] = useState<string | null>(null)
   const [subjFilter, setSubjFilter] = useState('')
   const [onlyWithHw, setOnlyWithHw] = useState(false)
+  const [showAllHw, setShowAllHw] = useState(false)
 
   // Серверно-синхронизируемые галочки выполнения ДЗ (ключ = lesson_id)
   const [hwDone, setHwDone] = useState<Record<number, boolean>>({})
@@ -270,7 +271,14 @@ export default function StudentDiaryView({ academicYear, quarter, onQuarterChang
 
           <button
             type="button"
-            onClick={() => { setTab('schedule'); setOnlyWithHw(summary.hwTotal > 0) }}
+            onClick={() => {
+              setTab('schedule')
+              const hasWeekHw = (data.week_schedule || []).some((l: any) => !!(l.homework || '').trim())
+              setOnlyWithHw(hasWeekHw)
+              window.setTimeout(() => {
+                document.getElementById('diary-hw-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }, 80)
+            }}
             className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 text-left hover:border-amber-400 transition shadow-sm"
           >
             <div className="flex items-center justify-between">
@@ -558,8 +566,15 @@ export default function StudentDiaryView({ academicYear, quarter, onQuarterChang
                   </div>
                 )}
 
-                {(data.homeworks?.length > 0) && (
-                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5 shadow-sm">
+                {(data.homeworks?.length > 0) && (() => {
+                  const sortedHw = [...data.homeworks].sort((a: any, b: any) => {
+                    const aDone = hwDone[a.lesson_id || a.id] ? 1 : 0
+                    const bDone = hwDone[b.lesson_id || b.id] ? 1 : 0
+                    return aDone - bDone
+                  })
+                  const visibleHw = showAllHw ? sortedHw : sortedHw.slice(0, 8)
+                  return (
+                  <div id="diary-hw-section" className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5 shadow-sm">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-bold text-sm dark:text-white">{kt('hw_label')} ({data.homeworks.length})</h3>
                       <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -567,7 +582,7 @@ export default function StudentDiaryView({ academicYear, quarter, onQuarterChang
                       </span>
                     </div>
                     <div className="space-y-2">
-                      {data.homeworks.slice(0, 8).map((h: any) => {
+                      {visibleHw.map((h: any) => {
                         const lid = (h.lesson_id || h.id) as number
                         const done = !!hwDone[lid]
                         return (
@@ -593,8 +608,18 @@ export default function StudentDiaryView({ academicYear, quarter, onQuarterChang
                         )
                       })}
                     </div>
+                    {sortedHw.length > 8 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllHw(v => !v)}
+                        className="w-full py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50/60 dark:hover:bg-indigo-950/30 transition"
+                      >
+                        {showAllHw ? 'Свернуть' : `Показать все задания (${sortedHw.length})`}
+                      </button>
+                    )}
                   </div>
-                )}
+                  )
+                })()}
               </div>
             )}
 
