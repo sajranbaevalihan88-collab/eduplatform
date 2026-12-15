@@ -1,0 +1,33 @@
+from django.urls import path
+from . import views
+
+urlpatterns = [
+    path('lessons/', views.lessons_list_view, name='lingua-lessons'),
+    path('lessons/<str:lesson_id>/', views.lesson_detail_view, name='lingua-lesson-detail'),
+    path('lessons/<str:lesson_id>/complete/', views.lesson_complete_view, name='lingua-lesson-complete'),
+    path('phonetics/targets/', views.phonetics_targets_view, name='lingua-phonetics-targets'),
+    path('phonetics/analyze/', views.phonetics_analyze_view, name='lingua-phonetics-analyze'),
+    path('phonetics/spectrogram/', views.phonetics_spectrogram_view, name='lingua-phonetics-spectrogram'),
+    path('vocabulary/', views.vocabulary_list_view, name='lingua-vocabulary'),
+    path('dialogue/scenarios/', views.dialogue_scenarios_view, name='lingua-dialogue-scenarios'),
+    path('dialogue/scenarios/<str:scenario_id>/start/', views.dialogue_start_view, name='lingua-dialogue-start'),
+    path('dialogue/step/', views.dialogue_step_view, name='lingua-dialogue-step'),
+    path('essay/topics/', views.essay_topics_view, name='lingua-essay-topics'),
+    path('essay/evaluate/', views.essay_evaluate_view, name='lingua-essay-evaluate'),
+    path('progress/', views.progress_view, name='lingua-progress'),
+    path('ielts/grammar/', views.ielts_grammar_view, name='lingua-ielts-grammar'),
+    path('ielts/grammar/submit/', views.ielts_grammar_submit_view, name='lingua-ielts-grammar-submit'),
+    path('ielts/listening/', views.ielts_listening_view, name='lingua-ielts-listening'),
+    path('ielts/listening/submit/', views.ielts_listening_submit_view, name='lingua-ielts-listening-submit'),
+    path('ielts/reading/', views.ielts_reading_view, name='lingua-ielts-reading'),
+    path('ielts/reading/submit/', views.ielts_reading_submit_view, name='lingua-ielts-reading-submit'),
+    path('ielts/writing/prompts/', views.ielts_writing_prompts_view, name='lingua-ielts-writing-prompts'),
+    path('ielts/writing/submit/', views.ielts_writing_submit_view, name='lingua-ielts-writing-submit'),
+    path('ielts/speaking/', views.ielts_speaking_view, name='lingua-ielts-speaking'),
+    path('ielts/speaking/submit/', views.ielts_speaking_submit_view, name='lingua-ielts-speaking-submit'),
+    path('ielts/mock/submit/', views.ielts_mock_submit_view, name='lingua-ielts-mock-submit'),
+    path('ielts/attempts/', views.ielts_attempts_list_view, name='lingua-ielts-attempts'),
+    path('ielts/attempts/<str:attempt_id>/', views.ielts_attempt_detail_view, name='lingua-ielts-attempt-detail'),
+    path('ielts/analytics/', views.ielts_analytics_view, name='lingua-ielts-analytics'),
+    path('ielts/settings/', views.ielts_settings_view, name='lingua-ielts-settings'),
+]

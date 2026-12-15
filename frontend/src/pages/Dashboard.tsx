@@ -19,7 +19,7 @@ function CountUp({ value }: { value: number }) {
 }
 import client from '../api/client'
 import { Link } from 'react-router-dom'
-import { BookOpen, Layers, PenTool, Presentation as PresIcon, FlaskConical, ArrowRight, Cuboid, GraduationCap, Clock, BookOpenCheck, ShieldCheck, UsersRound, MessageSquare, Award } from 'lucide-react'
+import { BookOpen, Layers, PenTool, Presentation as PresIcon, FlaskConical, ArrowRight, Cuboid, GraduationCap, Clock, BookOpenCheck, ShieldCheck, UsersRound, MessageSquare, Award, Languages } from 'lucide-react'
 import { useLang } from '../context/LangContext'
 
 export default function Dashboard(){
@@ -198,6 +198,29 @@ export default function Dashboard(){
           <BookOpenCheck size={18}/> {t('diary')} — {t('dash_go')}
         </Link>
       )}
+
+      {/* Выделенная вкладка-переход в BilimLingua / Кыргызтест */}
+      <Link
+        to="/bilimlingua"
+        data-testid="dash-bilimlingua-card"
+        className="block rounded-2xl p-5 bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-700 text-white shadow-md card-hover group"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-12 h-12 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center shrink-0">
+              <Languages size={24} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-100">BilimLingua · Кыргыз тили</div>
+              <div className="text-lg font-display font-extrabold">Фонетика (ө, ү, ң), эссе и тренажёр «Кыргызтест»</div>
+              <div className="text-xs text-white/80 mt-0.5">Уроки · Анализ формант F1/F2 · Диалоги · IELTS-KY (Grammar, Listening, Reading, Writing, Speaking)</div>
+            </div>
+          </div>
+          <span className="px-4 py-2.5 rounded-xl bg-white text-emerald-700 font-extrabold text-xs sm:text-sm flex items-center gap-1.5 shrink-0 group-hover:gap-2.5 transition-all">
+            Пройти <ArrowRight size={16} />
+          </span>
+        </div>
+      </Link>
 
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-6 card-hover">

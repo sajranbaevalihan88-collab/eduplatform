@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     'apps.portfolio',
     'apps.notes',
     'apps.word',
+    'apps.lingua',
 ]
 
 MIDDLEWARE = [
