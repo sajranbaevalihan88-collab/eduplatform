@@ -1044,7 +1044,10 @@ class DialogueTrainerService:
 
     SCENARIOS = DIALOGUE_SCENARIOS
 
-    POLITENESS_AFFIXES = ["ыңыз", "иңиз", "уңуз", "үңүз", "байке", "эжеке", "саламатсызбы", "ыракмат", "сураныч", "уруксатпы"]
+    POLITENESS_AFFIXES = [
+        "ыңыз", "иңиз", "уңуз", "үңүз", "ңыз", "ңиз", "сизби", "сызбы",
+        "байке", "эжеке", "саламатсызбы", "ыракмат", "рахмат", "сураныч", "уруксатпы", "кечиресиз",
+    ]
 
     @classmethod
     def list_scenarios(cls):

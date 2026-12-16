@@ -14,6 +14,14 @@ from .ielts_engine import (
     KyrgyzTestLexisGrammarService,
     lingua_user_context,
 )
+from .ielts_en_engine import (
+    EnglishGrammarPlacementService,
+    EnglishListeningService,
+    EnglishMockExamService,
+    EnglishReadingService,
+    EnglishSpeakingService,
+    EnglishWritingService,
+)
 from .models import (
     LinguaDialogueLog,
     LinguaEssaySubmission,
@@ -335,11 +343,18 @@ def progress_view(request):
     })
 
 
-# ==================== IELTS-KY / KYRGYZTEST ====================
+# ==================== IELTS-KY / ENGLISH IELTS ACADEMIC ====================
+
+def _is_en(request) -> bool:
+    lang = str(request.query_params.get('lang') or request.data.get('lang') or 'ky').strip().lower()
+    return lang == 'en'
+
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def ielts_grammar_view(request):
+    if _is_en(request):
+        return Response(EnglishGrammarPlacementService.get_public_test())
     return Response(KyrgyzTestLexisGrammarService.get_public_test())
 
 
@@ -352,13 +367,18 @@ def ielts_grammar_submit_view(request):
     sname = _student_name(request.user, request.data.get('student_name', ''))
     dur = _safe_int(request.data.get('duration_seconds', 0))
     with lingua_user_context(request.user):
-        res = KyrgyzTestLexisGrammarService.grade(answers=answers, student_name=sname, duration_seconds=dur)
+        if _is_en(request):
+            res = EnglishGrammarPlacementService.grade(answers=answers, student_name=sname, duration_seconds=dur)
+        else:
+            res = KyrgyzTestLexisGrammarService.grade(answers=answers, student_name=sname, duration_seconds=dur)
     return Response(res)
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def ielts_listening_view(request):
+    if _is_en(request):
+        return Response(EnglishListeningService.get_public_test())
     return Response(IELTSListeningService.get_public_test())
 
 
@@ -371,13 +391,18 @@ def ielts_listening_submit_view(request):
     sname = _student_name(request.user, request.data.get('student_name', ''))
     dur = _safe_int(request.data.get('duration_seconds', 0))
     with lingua_user_context(request.user):
-        res = IELTSListeningService.grade(answers=answers, student_name=sname, duration_seconds=dur)
+        if _is_en(request):
+            res = EnglishListeningService.grade(answers=answers, student_name=sname, duration_seconds=dur)
+        else:
+            res = IELTSListeningService.grade(answers=answers, student_name=sname, duration_seconds=dur)
     return Response(res)
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def ielts_reading_view(request):
+    if _is_en(request):
+        return Response(EnglishReadingService.get_public_test())
     return Response(IELTSReadingService.get_public_test())
 
 
@@ -390,47 +415,58 @@ def ielts_reading_submit_view(request):
     sname = _student_name(request.user, request.data.get('student_name', ''))
     dur = _safe_int(request.data.get('duration_seconds', 0))
     with lingua_user_context(request.user):
-        res = IELTSReadingService.grade(answers=answers, student_name=sname, duration_seconds=dur)
+        if _is_en(request):
+            res = EnglishReadingService.grade(answers=answers, student_name=sname, duration_seconds=dur)
+        else:
+            res = IELTSReadingService.grade(answers=answers, student_name=sname, duration_seconds=dur)
     return Response(res)
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def ielts_writing_prompts_view(request):
+    if _is_en(request):
+        return Response(EnglishWritingService.get_prompts())
     return Response(IELTSWritingService.get_prompts())
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def ielts_writing_submit_view(request):
+    en = _is_en(request)
     t1 = str(request.data.get('task1_text') or '')[:10000]
-    t1_id = str(request.data.get('task1_prompt_id') or 'w1_data')[:64]
+    t1_id = str(request.data.get('task1_prompt_id') or ('en_w1_energy' if en else 'w1_data'))[:64]
     t2 = str(request.data.get('task2_text') or '')[:15000]
-    t2_id = str(request.data.get('task2_prompt_id') or 'w2_ai_edu')[:64]
+    t2_id = str(request.data.get('task2_prompt_id') or ('en_w2_ai_edu' if en else 'w2_ai_edu'))[:64]
     sname = _student_name(request.user, request.data.get('student_name', ''))
     dur = _safe_int(request.data.get('duration_seconds', 0))
     with lingua_user_context(request.user):
-        res = IELTSWritingService.evaluate_submission(
-            task1_text=t1,
-            task1_prompt_id=t1_id,
-            task2_text=t2,
-            task2_prompt_id=t2_id,
-            student_name=sname,
-            duration_seconds=dur,
-        )
+        if en:
+            res = EnglishWritingService.evaluate_submission(
+                task1_text=t1, task1_prompt_id=t1_id, task2_text=t2, task2_prompt_id=t2_id,
+                student_name=sname, duration_seconds=dur,
+            )
+        else:
+            res = IELTSWritingService.evaluate_submission(
+                task1_text=t1, task1_prompt_id=t1_id, task2_text=t2, task2_prompt_id=t2_id,
+                student_name=sname, duration_seconds=dur,
+            )
     return Response(res)
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def ielts_speaking_view(request):
+    if _is_en(request):
+        return Response(EnglishSpeakingService.get_sets())
     return Response(IELTSSpeakingService.get_sets())
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def ielts_speaking_submit_view(request):
-    set_id = str(request.data.get('set_id') or 'sp_set1')[:64]
+    en = _is_en(request)
+    set_id = str(request.data.get('set_id') or ('en_sp1' if en else 'sp_set1'))[:64]
     raw_resps = request.data.get('responses')
     if not isinstance(raw_resps, list):
         return Response({'error': 'responses должен быть списком'}, status=status.HTTP_400_BAD_REQUEST)
@@ -438,36 +474,54 @@ def ielts_speaking_submit_view(request):
     sname = _student_name(request.user, request.data.get('student_name', ''))
     dur = _safe_int(request.data.get('duration_seconds', 0))
     with lingua_user_context(request.user):
-        res = IELTSSpeakingService.evaluate(
-            set_id=set_id,
-            responses=clean_resps,
-            student_name=sname,
-            duration_seconds=dur,
-        )
+        if en:
+            res = EnglishSpeakingService.evaluate(
+                set_id=set_id, responses=clean_resps, student_name=sname, duration_seconds=dur,
+            )
+        else:
+            res = IELTSSpeakingService.evaluate(
+                set_id=set_id, responses=clean_resps, student_name=sname, duration_seconds=dur,
+            )
     return Response(res)
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def ielts_mock_submit_view(request):
+    en = _is_en(request)
     d = request.data
     sname = _student_name(request.user, d.get('student_name', ''))
     dur = _safe_int(d.get('duration_seconds', 0))
     with lingua_user_context(request.user):
-        res = IELTSMockExamService.submit_full_mock(
-            student_name=sname,
-            listening_answers=d.get('listening_answers') if isinstance(d.get('listening_answers'), dict) else {},
-            reading_answers=d.get('reading_answers') if isinstance(d.get('reading_answers'), dict) else {},
-            writing_task1_text=str(d.get('writing_task1_text') or '')[:10000],
-            writing_task1_prompt_id=str(d.get('writing_task1_prompt_id') or 'w1_data')[:64],
-            writing_task2_text=str(d.get('writing_task2_text') or '')[:15000],
-            writing_task2_prompt_id=str(d.get('writing_task2_prompt_id') or 'w2_ai_edu')[:64],
-            speaking_set_id=str(d.get('speaking_set_id') or 'sp_set1')[:64],
-            speaking_responses=d.get('speaking_responses') if isinstance(d.get('speaking_responses'), list) else [],
-            grammar_answers=d.get('grammar_answers') if isinstance(d.get('grammar_answers'), dict) else {},
-            target_level=str(d.get('target_level') or 'B1')[:8],
-            duration_seconds=dur,
-        )
+        if en:
+            res = EnglishMockExamService.submit_full_mock(
+                student_name=sname,
+                listening_answers=d.get('listening_answers') if isinstance(d.get('listening_answers'), dict) else {},
+                reading_answers=d.get('reading_answers') if isinstance(d.get('reading_answers'), dict) else {},
+                writing_task1_text=str(d.get('writing_task1_text') or '')[:10000],
+                writing_task1_prompt_id=str(d.get('writing_task1_prompt_id') or 'en_w1_energy')[:64],
+                writing_task2_text=str(d.get('writing_task2_text') or '')[:15000],
+                writing_task2_prompt_id=str(d.get('writing_task2_prompt_id') or 'en_w2_ai_edu')[:64],
+                speaking_set_id=str(d.get('speaking_set_id') or 'en_sp1')[:64],
+                speaking_responses=d.get('speaking_responses') if isinstance(d.get('speaking_responses'), list) else [],
+                grammar_answers=d.get('grammar_answers') if isinstance(d.get('grammar_answers'), dict) else None,
+                duration_seconds=dur,
+            )
+        else:
+            res = IELTSMockExamService.submit_full_mock(
+                student_name=sname,
+                listening_answers=d.get('listening_answers') if isinstance(d.get('listening_answers'), dict) else {},
+                reading_answers=d.get('reading_answers') if isinstance(d.get('reading_answers'), dict) else {},
+                writing_task1_text=str(d.get('writing_task1_text') or '')[:10000],
+                writing_task1_prompt_id=str(d.get('writing_task1_prompt_id') or 'w1_data')[:64],
+                writing_task2_text=str(d.get('writing_task2_text') or '')[:15000],
+                writing_task2_prompt_id=str(d.get('writing_task2_prompt_id') or 'w2_ai_edu')[:64],
+                speaking_set_id=str(d.get('speaking_set_id') or 'sp_set1')[:64],
+                speaking_responses=d.get('speaking_responses') if isinstance(d.get('speaking_responses'), list) else [],
+                grammar_answers=d.get('grammar_answers') if isinstance(d.get('grammar_answers'), dict) else {},
+                target_level=str(d.get('target_level') or 'B1')[:8],
+                duration_seconds=dur,
+            )
     return Response(res)
 
 

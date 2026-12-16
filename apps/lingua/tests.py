@@ -195,3 +195,91 @@ class BilimLinguaAPITests(TestCase):
         self.assertEqual(r_pr.status_code, 200)
         self.assertEqual(r_pr.data['target_band'], 7.5)
         self.assertGreaterEqual(LinguaExamAttempt.objects.filter(user=self.user1).count(), 2)
+
+    def test_english_ielts_academic_placement_and_mock(self):
+        from apps.lingua.ielts_en_data import EN_GRAMMAR_QUESTIONS
+
+        # 1. Grammar A1-C2 Placement: answer A1, A2, B1 correctly -> should place exactly at B1
+        r_g = self.api1.get('/api/lingua/ielts/grammar/?lang=en')
+        self.assertEqual(r_g.status_code, 200)
+        self.assertEqual(r_g.data['total_questions'], 30)
+        ans_b1 = {
+            q['id']: q['correct']
+            for q in EN_GRAMMAR_QUESTIONS
+            if q['level'] in ('A1', 'A2', 'B1')
+        }
+        r_gs = self.api1.post('/api/lingua/ielts/grammar/submit/', {'lang': 'en', 'answers': ans_b1}, format='json')
+        self.assertEqual(r_gs.status_code, 200)
+        self.assertEqual(r_gs.data['cefr_level'], 'B1')
+        self.assertEqual(r_gs.data['correct_count'], 15)
+        self.assertEqual(len(r_gs.data['review']), 30)
+
+        # 2. Listening & Reading GET + submit
+        self.assertEqual(self.api1.get('/api/lingua/ielts/listening/?lang=en').status_code, 200)
+        r_ls = self.api1.post(
+            '/api/lingua/ielts/listening/submit/',
+            {'lang': 'en', 'answers': {'el_q01': '20', 'el_q02': 'four', 'el_q03': 'Third floor'}},
+            format='json',
+        )
+        self.assertEqual(r_ls.status_code, 200)
+        self.assertEqual(r_ls.data['correct_count'], 3)
+
+        self.assertEqual(self.api1.get('/api/lingua/ielts/reading/?lang=en').status_code, 200)
+        r_rs = self.api1.post(
+            '/api/lingua/ielts/reading/submit/',
+            {'lang': 'en', 'answers': {'er_q01': 'FALSE', 'er_q02': 'TRUE', 'er_q05': 'green gentrification'}},
+            format='json',
+        )
+        self.assertEqual(r_rs.status_code, 200)
+        self.assertEqual(r_rs.data['correct_count'], 3)
+
+        # 3. Writing: real academic essay MUST beat gibberish strictly
+        self.assertEqual(self.api1.get('/api/lingua/ielts/writing/prompts/?lang=en').status_code, 200)
+        good_en = (
+            "Artificial intelligence tutors are rapidly reshaping modern education. "
+            "On the one hand, adaptive software can personalize exercises so that students who struggle with mathematics "
+            "or languages receive immediate, targeted feedback. Consequently, inequality between underfunded schools and "
+            "wealthy academies may decline substantially.\n\n"
+            "On the other hand, excessive reliance on automated answers can weaken critical thinking and independent "
+            "problem-solving. If learners copy generated essays without understanding the underlying methodology, "
+            "assessment loses its meaning. Therefore, teachers should integrate AI as a guided study aid rather than a "
+            "replacement for human mentorship.\n\n"
+            "In conclusion, although automated tools offer compelling efficiency gains, schools must establish clear "
+            "ethical guidelines so students remain active, reflective thinkers."
+        )
+        r_w_good = self.api1.post(
+            '/api/lingua/ielts/writing/submit/',
+            {'lang': 'en', 'task2_text': good_en, 'task2_prompt_id': 'en_w2_ai_edu'},
+            format='json',
+        )
+        r_w_gib = self.api1.post(
+            '/api/lingua/ielts/writing/submit/',
+            {'lang': 'en', 'task2_text': 'asdfg zxcvb qwert 12345 lkjhgf', 'task2_prompt_id': 'en_w2_ai_edu'},
+            format='json',
+        )
+        self.assertEqual(r_w_good.status_code, 200)
+        self.assertEqual(r_w_gib.status_code, 200)
+        self.assertGreaterEqual(r_w_good.data['overall_band'], 5.5)
+        self.assertLessEqual(r_w_gib.data['overall_band'], 2.0)
+
+        # 4. Speaking & Full Mock Exam
+        self.assertEqual(self.api1.get('/api/lingua/ielts/speaking/?lang=en').status_code, 200)
+        r_mock = self.api1.post(
+            '/api/lingua/ielts/mock/submit/',
+            {
+                'lang': 'en',
+                'listening_answers': {'el_q01': '20', 'el_q02': '4'},
+                'reading_answers': {'er_q01': 'FALSE', 'er_q02': 'TRUE'},
+                'writing_task2_text': good_en,
+                'speaking_set_id': 'en_sp1',
+                'speaking_responses': [
+                    {'question_id': 'esp1_p1_q1', 'part': 1, 'transcript': 'I prefer studying alone because it allows me to concentrate deeply without distractions, although group sessions are useful before exams.'},
+                    {'question_id': 'esp1_p2', 'part': 2, 'transcript': 'Recently I learned Python programming for data analysis. At first debugging errors was challenging, however practicing daily improved my efficiency significantly.'},
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(r_mock.status_code, 200)
+        self.assertIn('overall_band', r_mock.data)
+        self.assertTrue(r_mock.data.get('attempt_id'))
+

@@ -211,9 +211,9 @@ export default function Dashboard(){
               <Languages size={24} />
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-bold uppercase tracking-wider text-emerald-100">BilimLingua · Кыргыз тили</div>
-              <div className="text-lg font-display font-extrabold">Фонетика (ө, ү, ң), эссе и тренажёр «Кыргызтест»</div>
-              <div className="text-xs text-white/80 mt-0.5">Уроки · Анализ формант F1/F2 · Диалоги · IELTS-KY (Grammar, Listening, Reading, Writing, Speaking)</div>
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-100">BilimLingua · Кыргызтест & English IELTS</div>
+              <div className="text-lg font-display font-extrabold">Фонетика (ө, ү, ң), эссе и экзамены Кыргызтест / IELTS Academic</div>
+              <div className="text-xs text-white/80 mt-0.5">Определение уровня A1–C2 · Listening · Reading · Writing · Speaking · Full Mock Exam</div>
             </div>
           </div>
           <span className="px-4 py-2.5 rounded-xl bg-white text-emerald-700 font-extrabold text-xs sm:text-sm flex items-center gap-1.5 shrink-0 group-hover:gap-2.5 transition-all">

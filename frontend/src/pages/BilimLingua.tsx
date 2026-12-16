@@ -254,10 +254,10 @@ export default function BilimLingua() {
               <Sparkles size={13} /> BilimLingua · Кыргыз тили & Кыргызтест
             </div>
             <h1 className="text-2xl sm:text-3xl font-display font-extrabold">
-              Тренажёр кыргызского языка и Кыргызтест
+              BilimLingua: Кыргызтест & English IELTS Academic
             </h1>
             <p className="text-white/85 text-xs sm:text-sm mt-1 max-w-2xl">
-              Фонетика (ө, ү, ң — анализ формант F1/F2), проверка эссе A1–C1, живые диалоги, словарь и полный тренажёр Кыргызтест / IELTS-KY.
+              Фонетика (ө, ү, ң — анализ формант F1/F2), проверка эссе A1–C1, живые диалоги, словарь, а также полноценные тесты уровня A1–C2 и экзамены IELTS (English & Кыргызтест).
             </p>
           </div>
           {progress && (
