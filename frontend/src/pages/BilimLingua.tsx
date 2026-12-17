@@ -883,7 +883,11 @@ export default function BilimLingua() {
                   value={replyText}
                   onChange={e => setReplyText(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && sendDialogueReply()}
-                  placeholder="Напишите ответ на кыргызском (напр.: Саламатсызбы, байке! Эки килограмм алсам, 250 сомдон бересизби?)..."
+                  placeholder={
+                    activeScen
+                      ? `Ответ по сценарию «${activeScen.title_ky}» на кыргызском...`
+                      : 'Сначала выберите сценарий выше...'
+                  }
                   className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm dark:text-white"
                 />
                 <button

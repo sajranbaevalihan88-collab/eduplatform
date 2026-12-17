@@ -399,11 +399,13 @@ class PhoneticsService:
         closest_ph = cls._nearest_phoneme(f1_measured / best_scale, f2_measured / best_scale)
 
         if is_real_pcm:
-            # Physiological deadband: <= 0.45 Bark is indistinguishable from native articulation (94-100%)
+            # Physiological deadband: <= 0.35 Bark on the RIGHT phoneme is native-level (94-100%).
+            # If the measured vowel is acoustically closer to a DIFFERENT Kyrgyz phoneme (e.g. [ү] instead of [ө],
+            # or [о] instead of [ө]), cap the score strictly so wrong vowels never get 75-80%!
             eff_bark = max(0.0, bark_distance - 0.35)
             score = max(5.0, min(100.0, 100.0 - (eff_bark * 24.0 + max(0.0, f1_err - 35.0) * 0.03 + max(0.0, f2_err - 80.0) * 0.015)))
-            if closest_ph != phoneme and bark_distance >= 1.35:
-                score = min(score, max(12.0, 48.0 - bark_distance * 7.0))
+            if closest_ph != phoneme and bark_distance >= 0.75:
+                score = min(score, max(12.0, 54.0 - bark_distance * 15.0))
         else:
             bark_penalty = bark_distance * 9.5
             hz_penalty = f1_err * 0.06 + f2_err * 0.025
@@ -415,7 +417,7 @@ class PhoneticsService:
         advice_ru = []
         advice_en = []
 
-        if is_real_pcm and closest_ph != phoneme and bark_distance >= 1.35:
+        if is_real_pcm and closest_ph != phoneme and bark_distance >= 0.75:
             advice_ky.append(f"Сиз [{phoneme}] ордуна [{closest_ph}] тыбышына жакын айттыңыз (F1={f1_measured} Гц, F2={f2_measured} Гц).")
             advice_ru.append(f"Вы произнесли звук ближе к [{closest_ph}] (F1={f1_measured} Гц, F2={f2_measured} Гц) вместо выбранного [{phoneme}] (цель F1={f1_target}, F2={f2_target} Гц).")
             advice_en.append(f"Your sound matched [{closest_ph}] (F1={f1_measured}Hz, F2={f2_measured}Hz) instead of [{phoneme}].")
@@ -766,9 +768,12 @@ class KyrgyzTestEssayScorer:
         colloquial_kerek = [m.group(1) for m in cls.COLLOQUIAL_KEREK_RE.finditer(text)]
 
         lower_text = text.lower()
-        lit_hits = sum(1 for lw in cls.LITERARY_LEXICON if lw in lower_text)
-        basic_hits = sum(1 for m in cls.BASIC_CONNECTORS if m in lower_text)
-        disc_hits = sum(1 for m in cls.DISCOURSE_CONNECTORS if m in lower_text)
+        found_lit = [lw for lw in cls.LITERARY_LEXICON if re.search(rf'(?<![а-яөүң]){re.escape(lw)}', lower_text)]
+        found_basic = [m for m in cls.BASIC_CONNECTORS if re.search(rf'(?<![а-яөүң]){re.escape(m)}(?![а-яөүң])', lower_text)]
+        found_disc = [m for m in cls.DISCOURSE_CONNECTORS if re.search(rf'(?<![а-яөүң]){re.escape(m)}', lower_text)]
+        lit_hits = len(found_lit)
+        basic_hits = len(found_basic)
+        disc_hits = len(found_disc)
         total_markers = basic_hits + disc_hits
         avg_sent_len = word_count / max(1, len(sentences))
 
@@ -1045,7 +1050,23 @@ class KyrgyzTestEssayScorer:
             total_score = 19.5
             cap_reasons.append(f"Выбрана тема уровня [{norm_target}] — для подтверждения C1 выберите тему уровня C1.")
 
-        if total_score >= 23.8:
+        # Separate linguistic proficiency estimate (ignoring topic mismatch) so off-topic B2 text isn't mislabeled "A1"
+        lang_score_25 = round((score_structure + score_lexicon + score_harmony + score_syntax) * 1.25, 1)
+        if lang_score_25 >= 21.0 and word_count >= 160:
+            est_lang_cefr = "C1"
+        elif lang_score_25 >= 17.0 and word_count >= 110:
+            est_lang_cefr = "B2"
+        elif lang_score_25 >= 13.0 and word_count >= 60:
+            est_lang_cefr = "B1"
+        elif lang_score_25 >= 9.0 and word_count >= 30:
+            est_lang_cefr = "A2"
+        else:
+            est_lang_cefr = "A1"
+
+        if topic_relevance < 0.22:
+            cefr = f"Не по теме (язык ~{est_lang_cefr})"
+            cert_eligible = False
+        elif total_score >= 23.8:
             cefr = "C2 (Эркин профессионалдык деңгээл)"
             cert_eligible = True
         elif total_score >= 21.0:
@@ -1066,14 +1087,16 @@ class KyrgyzTestEssayScorer:
 
         # Concrete per-criterion diagnostics (cites real metrics & actual text examples — zero generic filler)
         shortest_sent = min(sentences, key=lambda s: len(s.split())) if sentences else ""
+        disc_list_str = f" ({', '.join(found_disc[:4])})" if found_disc else ""
         criteria_explanations = {
             "content": (
                 f"Совпадение с темой: {round(topic_relevance * 100)}%, объём: {word_count} слов "
                 f"(B1: 60+, B2: 110+, C1: 160+)."
+                + (f" Текст не соответствует выбранной теме (языковой уровень ~{est_lang_cefr})." if topic_relevance < 0.22 else "")
                 + (f" Найдены предложения не по теме: «{off_topic_sents[0][:80]}»." if off_topic_sents else "")
             ),
             "structure": (
-                f"Абзацев: {len(paragraphs)}, вводных связок (биринчиден/демек/жыйынтыгында): {disc_hits}. "
+                f"Абзацев: {len(paragraphs)}, вводных связок: {disc_hits}{disc_list_str}. "
                 + ("Структура выдержана." if len(paragraphs) >= 3 and disc_hits >= 2 else "Разбейте текст на 3–4 абзаца и добавьте связки «Биринчиден», «Мындан тышкары», «Жыйынтыктап айтканда».")
             ),
             "lexicon": (
@@ -1138,9 +1161,11 @@ class DialogueTrainerService:
 
     POLITENESS_AFFIXES = [
         "ыңыз", "иңиз", "уңуз", "үңүз", "ңыз", "ңиз", "сизби", "сызбы", "сузбу", "сүзбү",
-        "бересиз", "аласыз", "болобу",
+        "бересиз", "аласыз", "болобу", "сизге", "сизди", "сиздин", "сизден",
+        "каалайм", "жакшы күн", "жакшы калыңыз", "чоң ыракмат", "чоң рахмат", "ыраазымын",
         "байке", "эжеке", "саламатсызбы", "ыракмат", "рахмат", "сураныч", "уруксатпы", "кечиресиз",
     ]
+    OFFICIAL_SCENARIOS = {"post_office", "dekanat_inquiry", "bank_account", "clinic_visit", "library_books"}
 
     @classmethod
     def list_scenarios(cls):
@@ -1315,20 +1340,20 @@ class DialogueTrainerService:
         if harmony_errs:
             politeness_score = round(max(0.0, politeness_score - len(harmony_errs) * 10.0), 1)
 
-        # Transparent explanation of WHY the politeness score has this exact value
+        # Transparent explanation of WHY the politeness score has this exact value (proper capitalization)
         breakdown_parts = []
         if found_affixes:
-            breakdown_parts.append(f"найдены вежливые маркеры: «{', '.join(found_affixes[:4])}»")
+            breakdown_parts.append(f"Найдены вежливые маркеры: «{', '.join(found_affixes[:4])}»")
         else:
-            breakdown_parts.append("вежливые маркеры (-ыңыз/-иңиз, байке/эжеке, сураныч) не найдены")
+            breakdown_parts.append("Вежливые маркеры (-ыңыз/-иңиз, сизге, сураныч, рахмат) не найдены")
         if has_ky_letters:
             breakdown_parts.append("использованы кыргызские буквы (ө/ү/ң)")
         if politeness_score < 90.0:
             missing_tips = []
-            if not any(w in user_lower for w in ("байке", "эжеке", "саламатсызбы")):
+            if scenario_id not in cls.OFFICIAL_SCENARIOS and not any(w in user_lower for w in ("байке", "эжеке", "саламатсызбы")):
                 missing_tips.append("обращение «байке / эжеке»")
-            if not any(w in user_lower for w in ("сураныч", "ыракмат", "рахмат", "кечиресиз")):
-                missing_tips.append("«сураныч» или «ыракмат»")
+            if not any(w in user_lower for w in ("сураныч", "ыракмат", "рахмат", "кечиресиз", "каалайм")):
+                missing_tips.append("«сураныч» или «рахмат / ыракмат»")
             if missing_tips:
                 breakdown_parts.append("для 90–100% добавьте " + " и ".join(missing_tips))
         politeness_breakdown = "; ".join(breakdown_parts) + "."

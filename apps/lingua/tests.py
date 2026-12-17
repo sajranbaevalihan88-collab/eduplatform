@@ -316,6 +316,21 @@ class BilimLinguaAPITests(TestCase):
         self.assertGreaterEqual(r.data['match_score'], 80.0)
         self.assertIn('articulatory_advice_ru', r.data['articulation'])
 
+        # Saying [ү] (F1=320Hz, F2=1750Hz) when target is [ө] MUST be penalized strictly (<= 45%)
+        wrong_ue = [
+            0.35 * math.sin(2 * math.pi * 320.0 * i / sr)
+            + 0.22 * math.sin(2 * math.pi * 1750.0 * i / sr)
+            + 0.08 * math.sin(2 * math.pi * 2350.0 * i / sr)
+            for i in range(int(sr * 0.5))
+        ]
+        r_wrong = self.api1.post(
+            '/api/lingua/phonetics/analyze/',
+            {'phoneme': 'ө', 'audio_samples': wrong_ue, 'sample_rate': sr, 'voiced_duration_ms': 500},
+            format='json',
+        )
+        self.assertEqual(r_wrong.status_code, 200)
+        self.assertLessEqual(r_wrong.data['match_score'], 45.0)
+
     def test_essay_strict_cefr_and_word_count_no_dashes(self):
         # 113-word basic text with em-dashes — must NOT count dashes as words and must NOT get C1!
         text = (
