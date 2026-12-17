@@ -296,4 +296,68 @@ class BilimLinguaAPITests(TestCase):
         self.assertEqual(r_ky_g.status_code, 200)
         self.assertGreater(len(r_ky_g.data.get('review', [])), 0)
 
+    def test_phonetics_leading_silence_and_native_male_vowel(self):
+        import math
+        sr = 16000
+        # 0.7s leading silence + 0.5s male native [ө] (F1=420Hz, F2=1320Hz, F3=2200Hz)
+        silence = [0.0] * int(sr * 0.7)
+        vowel = [
+            0.35 * math.sin(2 * math.pi * 420.0 * i / sr)
+            + 0.22 * math.sin(2 * math.pi * 1320.0 * i / sr)
+            + 0.08 * math.sin(2 * math.pi * 2200.0 * i / sr)
+            for i in range(int(sr * 0.5))
+        ]
+        r = self.api1.post(
+            '/api/lingua/phonetics/analyze/',
+            {'phoneme': 'ө', 'audio_samples': silence + vowel, 'sample_rate': sr, 'voiced_duration_ms': 500},
+            format='json',
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertGreaterEqual(r.data['match_score'], 80.0)
+        self.assertIn('articulatory_advice_ru', r.data['articulation'])
+
+    def test_essay_strict_cefr_and_word_count_no_dashes(self):
+        # 113-word basic text with em-dashes — must NOT count dashes as words and must NOT get C1!
+        text = (
+            "Табиятты коргоо — ар бир адамдын милдети. Биздин өлкөдө кооз тоолор — суулар жана көлдөр көп. "
+            "Биз таза сууну сактап, бак-дарактарды отургузуп турушубуз керек. Адамдар таштандыларды жерге таштабашы керек.\n\n"
+            "Бүгүнкү күндө шаарларда аба булганып жатат. Машиналар көбөйүп, түтүн көп чыгып жатат. "
+            "Ошондуктан жаштар экологияга көңүл буруп, табиятты сүйүшү керек. Ар бир мектепте тазалык сакталышы керек. "
+            "Эгерде биз бак отургузсак, аба таза болот жана ден соолугубуз жакшырат.\n\n"
+            "Жыйынтыгында айтсак, жаратылыш — биздин үйүбүз. Биз аны сактасак, келечек балдарыбыз жакшы жашайт. "
+            "Ошондуктан баарыбыз биргеликте табиятты коргоп, айланабызды таза кармап жүрөлү."
+        )
+        r = self.api1.post(
+            '/api/lingua/essay/evaluate/',
+            {'essay_text': text, 'topic': 'Табиятты коргоо — ар бир жарандын парзы', 'target_level': 'B1'},
+            format='json',
+        )
+        self.assertEqual(r.status_code, 200)
+        # No em-dashes counted as words
+        self.assertNotIn('C1', r.data['cefr_level'])
+        self.assertLess(r.data['total_score'], 21.0)
+        self.assertIn('criteria_explanations', r.data)
+        self.assertEqual(set(r.data['criteria_explanations'].keys()), {'content', 'structure', 'lexicon', 'harmony', 'syntax'})
+
+    def test_dialogue_bazaar_bargain_no_repeat(self):
+        r_start = self.api1.get('/api/lingua/dialogue/scenarios/bazaar_trade/start/')
+        self.assertEqual(r_start.status_code, 200)
+        greeting = r_start.data['tutor_reply_ky']
+
+        r_step = self.api1.post(
+            '/api/lingua/dialogue/step/',
+            {
+                'scenario_id': 'bazaar_trade',
+                'user_reply': 'Эки килограмм алсам, канчадан бересиз? Бираз арзандатасызбы?',
+                'step': 2,
+            },
+            format='json',
+        )
+        self.assertEqual(r_step.status_code, 200)
+        self.assertNotEqual(r_step.data['tutor_reply_ky'], greeting)
+        self.assertIn('250', r_step.data['tutor_reply_ky'])
+        self.assertIn('500', r_step.data['tutor_reply_ky'])
+        self.assertTrue(r_step.data.get('politeness_breakdown'))
+
+
 

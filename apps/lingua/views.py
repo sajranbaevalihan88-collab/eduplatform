@@ -273,9 +273,14 @@ def essay_evaluate_view(request):
     if len(essay_text) > 15000:
         return Response({'error': 'Текст эссе слишком длинный (макс. 15 000 символов)'}, status=status.HTTP_400_BAD_REQUEST)
     topic = str(request.data.get('topic') or ESSAY_TOPICS[0]['title_ky']).strip()[:300]
+    target_level = str(request.data.get('target_level') or '').strip()[:8]
+    if not target_level:
+        matched_tp = next((tp for tp in ESSAY_TOPICS if tp.get('title_ky') == topic), None)
+        if matched_tp:
+            target_level = str(matched_tp.get('level') or '')
     sname = _student_name(request.user, request.data.get('student_name', ''))
 
-    result = KyrgyzTestEssayScorer.evaluate_essay(essay_text, topic, sname)
+    result = KyrgyzTestEssayScorer.evaluate_essay(essay_text, topic, sname, target_level=target_level)
     sub_uid = str(result.get('submission_id') or f"ess_{uuid.uuid4().hex[:10]}")[:40]
     LinguaEssaySubmission.objects.create(
         uid=sub_uid,

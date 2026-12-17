@@ -1,15 +1,74 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BookOpen, Mic, Square, FileEdit, MessageCircle, GraduationCap,
-  CheckCircle2, Search, Send, Sparkles, Activity, Volume2, Award
+  CheckCircle2, Search, Send, Sparkles, Activity, Volume2, Award, BookMarked, RotateCcw
 } from 'lucide-react'
 import client from '../api/client'
 import { toast } from '../context/UIContext'
 import IeltsSection from '../components/lingua/IeltsSection'
+import GrammarGuide from '../components/lingua/GrammarGuide'
 
-type MainTab = 'lessons' | 'phonetics' | 'essay' | 'dialogue' | 'ielts'
+type MainTab = 'lessons' | 'grammar' | 'phonetics' | 'essay' | 'dialogue' | 'ielts'
 
 const KY_CHARS = ['Ө', 'ө', 'Ү', 'ү', 'Ң', 'ң']
+const WORD_RE = /[а-яА-ЯёЁөӨүҮңҢa-zA-Z0-9]+(?:[-'][а-яА-ЯёЁөӨүҮңҢa-zA-Z0-9]+)*/g
+
+function countWords(text: string): number {
+  const m = text.match(WORD_RE)
+  return m ? m.length : 0
+}
+
+function downsampleTo16k(input: Float32Array[], srcRate: number): number[] {
+  const totalLen = input.reduce((acc, a) => acc + a.length, 0)
+  if (!totalLen) return []
+  const merged = new Float32Array(totalLen)
+  let off = 0
+  for (const chunk of input) {
+    merged.set(chunk, off)
+    off += chunk.length
+  }
+  const targetRate = 16000
+  if (srcRate <= targetRate + 100) {
+    return Array.from(merged)
+  }
+  const ratio = srcRate / targetRate
+  const outLen = Math.floor(merged.length / ratio)
+  const out = new Array<number>(outLen)
+  for (let i = 0; i < outLen; i++) {
+    const start = Math.floor(i * ratio)
+    const end = Math.min(merged.length, Math.floor((i + 1) * ratio))
+    let sum = 0
+    for (let j = start; j < end; j++) sum += merged[j]
+    out[i] = sum / Math.max(1, end - start)
+  }
+  return out
+}
+
+function extractLoudestWindow(samples: number[], sampleRate = 16000): { window: number[]; voicedMs: number } {
+  if (samples.length === 0) return { window: [], voicedMs: 0 }
+  const frameLen = Math.floor(sampleRate * 0.02)
+  let voicedFrames = 0
+  for (let i = 0; i + frameLen <= samples.length; i += frameLen) {
+    let e = 0
+    for (let j = 0; j < frameLen; j++) e += samples[i + j] * samples[i + j]
+    if (Math.sqrt(e / frameLen) > 0.008) voicedFrames++
+  }
+  const voicedMs = voicedFrames * 20
+  const winLen = Math.floor(sampleRate * 0.55)
+  if (samples.length <= winLen) return { window: samples, voicedMs: Math.max(voicedMs, Math.round((samples.length / sampleRate) * 1000)) }
+  const hop = Math.floor(sampleRate * 0.04)
+  let bestStart = 0
+  let bestEnergy = -1
+  for (let st = 0; st + winLen <= samples.length; st += hop) {
+    let energy = 0
+    for (let j = 0; j < winLen; j++) energy += samples[st + j] * samples[st + j]
+    if (energy > bestEnergy) {
+      bestEnergy = energy
+      bestStart = st
+    }
+  }
+  return { window: samples.slice(bestStart, bestStart + winLen), voicedMs }
+}
 
 export default function BilimLingua() {
   const [tab, setTab] = useState<MainTab>('lessons')
@@ -25,10 +84,11 @@ export default function BilimLingua() {
   const [targets, setTargets] = useState<any[]>([])
   const [selPhoneme, setSelPhoneme] = useState<any>(null)
   const [recording, setRecording] = useState(false)
+  const [micLevel, setMicLevel] = useState(0)
   const [analyzingPh, setAnalyzingPh] = useState(false)
   const [phRes, setPhRes] = useState<any>(null)
   const [spec, setSpec] = useState<any>(null)
-  const recRef = useRef<{ ctx: AudioContext; stream: MediaStream; samples: number[]; t0: number } | null>(null)
+  const recRef = useRef<{ ctx: AudioContext; stream: MediaStream; chunks: Float32Array[]; t0: number } | null>(null)
 
   // Essay
   const [topics, setTopics] = useState<any[]>([])
@@ -38,14 +98,28 @@ export default function BilimLingua() {
   const [essayRes, setEssayRes] = useState<any>(null)
 
   // Dialogue & Vocabulary
+  const [dlgSubTab, setDlgSubTab] = useState<'chat' | 'vocab'>('chat')
   const [scenarios, setScenarios] = useState<any[]>([])
   const [activeScen, setActiveScen] = useState<any>(null)
-  const [chatLog, setChatLog] = useState<Array<{ role: 'tutor' | 'user'; ky: string; ru?: string; score?: number }>>([])
-  const [stepNum, setStepNum] = useState(1)
+  const [chatLog, setChatLog] = useState<Array<{
+    role: 'tutor' | 'user'
+    ky: string
+    ru?: string
+    score?: number
+    breakdown?: string
+    affixes?: string[]
+    notes?: string[]
+    prompt?: string
+  }>>([])
+  const [stepNum, setStepNum] = useState(2)
   const [replyText, setReplyText] = useState('')
   const [chatBusy, setChatBusy] = useState(false)
+  const chatBoxRef = useRef<HTMLDivElement | null>(null)
   const [vocabQ, setVocabQ] = useState('')
+  const [vocabCat, setVocabCat] = useState<string>('all')
   const [vocab, setVocab] = useState<any[]>([])
+  const [flashMode, setFlashMode] = useState(false)
+  const [flippedIdx, setFlippedIdx] = useState<Record<number, boolean>>({})
 
   const loadProgress = useCallback(() => {
     client.get('/lingua/progress/').then(r => setProgress(r.data)).catch(() => {})
@@ -132,18 +206,27 @@ export default function BilimLingua() {
   const startMicRecord = async () => {
     if (!selPhoneme) return
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 16000 })
+      // Отключаем тяжёлое шумоподавление/эхоподавление браузера: микрофон стартует мгновенно и не режет гласные!
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
+      })
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
+      const ctx = new AudioCtx()
+      if (ctx.state === 'suspended') await ctx.resume()
       const src = ctx.createMediaStreamSource(stream)
       const proc = ctx.createScriptProcessor(2048, 1, 1)
-      const samples: number[] = []
+      const chunks: Float32Array[] = []
       proc.onaudioprocess = ev => {
         const ch = ev.inputBuffer.getChannelData(0)
-        for (let i = 0; i < ch.length && samples.length < 32000; i++) samples.push(ch[i])
+        chunks.push(new Float32Array(ch))
+        let sum = 0
+        for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i]
+        const rms = Math.sqrt(sum / ch.length)
+        setMicLevel(Math.min(100, Math.round(rms * 350)))
       }
       src.connect(proc)
       proc.connect(ctx.destination)
-      recRef.current = { ctx, stream, samples, t0: performance.now() }
+      recRef.current = { ctx, stream, chunks, t0: performance.now() }
       setRecording(true)
     } catch {
       toast('Нет доступа к микрофону — используйте кнопку «Тестовый сигнал»', 'info')
@@ -155,11 +238,13 @@ export default function BilimLingua() {
     if (!rec || !selPhoneme) return
     recRef.current = null
     setRecording(false)
-    const dur = Math.max(100, performance.now() - rec.t0)
-    const sr = rec.ctx.sampleRate || 16000
+    setMicLevel(0)
+    const sr = rec.ctx.sampleRate || 48000
     rec.stream.getTracks().forEach(t => t.stop())
     try { await rec.ctx.close() } catch {}
-    await runPhoneticAnalysis(selPhoneme.phoneme, rec.samples.slice(0, 16000), sr, dur)
+    const pcm16 = downsampleTo16k(rec.chunks, sr)
+    const { window: voicedWin, voicedMs } = extractLoudestWindow(pcm16, 16000)
+    await runPhoneticAnalysis(selPhoneme.phoneme, voicedWin, 16000, Math.max(voicedMs, 180))
   }
 
   const testPhonemeSample = async () => {
@@ -186,9 +271,11 @@ export default function BilimLingua() {
     }
     setEssayBusy(true)
     try {
+      const matchedTopic = topics.find(tp => tp.title_ky === essayTopic)
       const r = await client.post('/lingua/essay/evaluate/', {
         essay_text: essayText,
         topic: essayTopic,
+        target_level: matchedTopic?.level || '',
       })
       setEssayRes(r.data)
       toast(`Эссе оценено: ${r.data.total_score}/25 (${r.data.cefr_level})`, 'success')
@@ -201,12 +288,24 @@ export default function BilimLingua() {
   }
 
   // --- Dialogue ---
+  useEffect(() => {
+    if (chatBoxRef.current) {
+      chatBoxRef.current.scrollTop = chatBoxRef.current.scrollHeight
+    }
+  }, [chatLog])
+
   const startDialogue = async (sc: any) => {
     try {
       const r = await client.get(`/lingua/dialogue/scenarios/${sc.id}/start/`)
       setActiveScen(sc)
-      setStepNum(1)
-      setChatLog([{ role: 'tutor', ky: r.data.tutor_reply_ky || r.data.greeting_ky || 'Саламатсызбы!', ru: r.data.tutor_reply_ru || r.data.greeting_ru }])
+      // Шаг 1 уже показан приветствием бота — следующий ответ пользователя идёт как шаг 2!
+      setStepNum(2)
+      setChatLog([{
+        role: 'tutor',
+        ky: r.data.tutor_reply_ky || r.data.greeting_ky || 'Саламатсызбы!',
+        ru: r.data.tutor_reply_ru || r.data.greeting_ru,
+        prompt: r.data.next_step_prompt_ky,
+      }])
     } catch {
       toast('Не удалось запустить сценарий', 'error')
     }
@@ -232,6 +331,10 @@ export default function BilimLingua() {
           ky: r.data.tutor_reply_ky,
           ru: r.data.tutor_reply_ru,
           score: r.data.politeness_score,
+          breakdown: r.data.politeness_breakdown,
+          affixes: r.data.politeness_affixes_found,
+          notes: r.data.vocabulary_notes,
+          prompt: r.data.next_step_prompt_ky,
         },
       ])
       loadProgress()
@@ -242,7 +345,18 @@ export default function BilimLingua() {
     }
   }
 
-  const wordCount = essayText.trim() ? essayText.trim().split(/\s+/).length : 0
+  const speakWord = (text: string) => {
+    try {
+      if (!('speechSynthesis' in window)) return
+      window.speechSynthesis.cancel()
+      const u = new SpeechSynthesisUtterance(text)
+      u.lang = 'ky-KG'
+      u.rate = 0.9
+      window.speechSynthesis.speak(u)
+    } catch {}
+  }
+
+  const wordCount = countWords(essayText)
 
   return (
     <div className="max-w-6xl mx-auto space-y-5 page-enter">
@@ -283,10 +397,11 @@ export default function BilimLingua() {
       <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {([
           ['lessons', 'Уроки', BookOpen],
+          ['grammar', 'Грамматика', BookMarked],
           ['phonetics', 'Фонетика F1/F2', Mic],
           ['essay', 'Эссе (Кыргызтест)', FileEdit],
           ['dialogue', 'Диалоги и словарь', MessageCircle],
-          ['ielts', 'Кыргызтест / IELTS-KY', GraduationCap],
+          ['ielts', 'Кыргызтест / IELTS', GraduationCap],
         ] as [MainTab, string, any][]).map(([id, label, Icon]) => (
           <button
             key={id}
@@ -387,6 +502,9 @@ export default function BilimLingua() {
         </div>
       )}
 
+      {/* 1.5 ГРАММАТИКА (СХЕМЫ И ПРИМЕРЫ) */}
+      {tab === 'grammar' && <GrammarGuide />}
+
       {/* 2. ФОНЕТИКА */}
       {tab === 'phonetics' && (
         <div className="space-y-4">
@@ -453,11 +571,26 @@ export default function BilimLingua() {
                 </div>
               </div>
 
+              {recording && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-rose-700 dark:text-rose-300">
+                    <span>🎙️ Идёт запись — тяните звук [{selPhoneme.phoneme}] 1–1.5 секунды…</span>
+                    <span>Уровень: {micLevel}%</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-rose-200 dark:bg-rose-900 overflow-hidden">
+                    <div className="h-full bg-rose-600 transition-all duration-75" style={{ width: `${Math.max(4, micLevel)}%` }} />
+                  </div>
+                </div>
+              )}
+
               {phRes && (
                 <div className="grid md:grid-cols-2 gap-4 pt-2">
                   <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">Точность артикуляции</span>
+                      <div>
+                        <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">Точность артикуляции</span>
+                        {phRes.verdict && <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">{phRes.verdict}</div>}
+                      </div>
                       <span className="text-2xl font-extrabold text-emerald-700 dark:text-emerald-300">{Math.round(phRes.match_score ?? 0)}%</span>
                     </div>
                     {phRes.formants && (
@@ -470,8 +603,13 @@ export default function BilimLingua() {
                         </div>
                       </div>
                     )}
-                    {phRes.feedback?.articulatory_advice_ru && (
-                      <p className="text-xs text-slate-700 dark:text-slate-300">{phRes.feedback.articulatory_advice_ru}</p>
+                    {(phRes.articulation?.articulatory_advice_ru || phRes.feedback?.articulatory_advice_ru) && (
+                      <p className="text-xs text-slate-700 dark:text-slate-300">
+                        {phRes.articulation?.articulatory_advice_ru || phRes.feedback?.articulatory_advice_ru}
+                      </p>
+                    )}
+                    {phRes.minimal_pair_distinction && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">{phRes.minimal_pair_distinction}</p>
                     )}
                   </div>
 
@@ -567,6 +705,41 @@ export default function BilimLingua() {
                   </div>
                 ))}
               </div>
+              {essayRes.criteria_explanations && (
+                <div className="grid sm:grid-cols-2 gap-2 text-xs">
+                  {([
+                    ['Содержание', essayRes.criteria_explanations.content],
+                    ['Структура', essayRes.criteria_explanations.structure],
+                    ['Лексика', essayRes.criteria_explanations.lexicon],
+                    ['Сингармонизм', essayRes.criteria_explanations.harmony],
+                    ['Синтаксис', essayRes.criteria_explanations.syntax],
+                  ] as [string, string][]).filter(([, v]) => Boolean(v)).map(([lbl, text]) => (
+                    <div key={lbl} className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                      <div className="font-bold text-slate-900 dark:text-white mb-0.5">{lbl}</div>
+                      <div className="text-slate-600 dark:text-slate-300">{text}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {(essayRes.highlighted_errors || []).length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-bold text-rose-700 dark:text-rose-400">Конкретные замечания по тексту:</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {essayRes.highlighted_errors.map((err: any, idx: number) => (
+                      <div
+                        key={idx}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] border ${
+                          err.color === 'red'
+                            ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                            : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                        }`}
+                      >
+                        <b>{err.word}:</b> {err.message}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {(essayRes.feedback || []).length > 0 && (
                 <ul className="list-disc pl-5 text-xs space-y-1 text-slate-700 dark:text-slate-300">
                   {essayRes.feedback.map((f: string, i: number) => <li key={i}>{f}</li>)}
@@ -579,83 +752,252 @@ export default function BilimLingua() {
 
       {/* 4. ДИАЛОГИ И СЛОВАРЬ */}
       {tab === 'dialogue' && (
-        <div className="grid lg:grid-cols-2 gap-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-            <h3 className="font-bold text-sm dark:text-white flex items-center gap-2">
-              <MessageCircle size={16} className="text-emerald-600" /> Ролевые диалоги
-            </h3>
-            <div className="flex flex-wrap gap-1.5">
-              {scenarios.map(sc => (
-                <button
-                  key={sc.id}
-                  type="button"
-                  onClick={() => startDialogue(sc)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                    activeScen?.id === sc.id
-                      ? 'bg-emerald-600 text-white border-emerald-600'
-                      : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  {sc.title_ky}
-                </button>
-              ))}
-            </div>
-            <div className="h-64 overflow-y-auto p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 space-y-2 text-xs">
-              {chatLog.length === 0 ? (
-                <div className="text-slate-400 text-center py-12">Выберите сценарий выше, чтобы начать диалог.</div>
-              ) : (
-                chatLog.map((m, i) => (
-                  <div key={i} className={`p-2.5 rounded-xl max-w-[85%] ${m.role === 'user' ? 'ml-auto bg-emerald-600 text-white' : 'bg-white dark:bg-slate-900 border dark:border-slate-700 dark:text-white'}`}>
-                    <div className="font-semibold">{m.ky}</div>
-                    {m.ru && <div className="text-[11px] opacity-75 mt-0.5">{m.ru}</div>}
-                    {m.score != null && <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold mt-1">Вежливость: {Math.round(m.score)}%</div>}
-                  </div>
-                ))
-              )}
-            </div>
-            <div className="flex gap-2">
-              <input
-                value={replyText}
-                onChange={e => setReplyText(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && sendDialogueReply()}
-                placeholder="Ответ на кыргызском (напр.: Саламатсызбы!)..."
-                className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white"
-              />
-              <button
-                type="button"
-                disabled={chatBusy || !activeScen}
-                onClick={sendDialogueReply}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 disabled:opacity-50"
-              >
-                <Send size={14} />
-              </button>
-            </div>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDlgSubTab('chat')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
+                dlgSubTab === 'chat'
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              <MessageCircle size={14} /> Ролевые диалоги ({scenarios.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setDlgSubTab('vocab')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
+                dlgSubTab === 'vocab'
+                  ? 'bg-indigo-600 text-white border-indigo-600'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              <Volume2 size={14} /> Словарь и карточки ({vocab.length})
+            </button>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-bold text-sm dark:text-white flex items-center gap-2">
-                <Volume2 size={16} className="text-indigo-500" /> Словарь ({vocab.length})
-              </h3>
-              <div className="relative flex-1 max-w-[200px]">
-                <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400" />
+          {dlgSubTab === 'chat' && (
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-sm dark:text-white flex items-center gap-2">
+                  <MessageCircle size={16} className="text-emerald-600" /> Выберите сценарий
+                </h3>
+                {activeScen && (
+                  <button
+                    type="button"
+                    onClick={() => startDialogue(activeScen)}
+                    className="text-xs font-bold text-slate-500 hover:text-emerald-600 flex items-center gap-1"
+                  >
+                    <RotateCcw size={13} /> Начать заново
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {scenarios.map(sc => (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    onClick={() => startDialogue(sc)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                      activeScen?.id === sc.id
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    {sc.title_ky}
+                  </button>
+                ))}
+              </div>
+              <div
+                ref={chatBoxRef}
+                className="h-80 overflow-y-auto p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 space-y-3 text-xs"
+              >
+                {chatLog.length === 0 ? (
+                  <div className="text-slate-400 text-center py-20">Выберите сценарий выше, чтобы начать живой диалог.</div>
+                ) : (
+                  chatLog.map((m, i) => (
+                    <div
+                      key={i}
+                      className={`p-3 rounded-2xl max-w-[88%] space-y-1.5 ${
+                        m.role === 'user'
+                          ? 'ml-auto bg-emerald-600 text-white'
+                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-white shadow-sm'
+                      }`}
+                    >
+                      <div className="font-semibold text-sm leading-snug">{m.ky}</div>
+                      {m.ru && <div className="text-[11px] opacity-75">{m.ru}</div>}
+                      {m.score != null && (
+                        <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                              m.score >= 80
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+                                : m.score >= 50
+                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                                  : 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300'
+                            }`}>
+                              Вежливость: {Math.round(m.score)}%
+                            </span>
+                            {m.affixes && m.affixes.length > 0 && (
+                              <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                                Маркеры: {m.affixes.join(', ')}
+                              </span>
+                            )}
+                          </div>
+                          {m.breakdown && (
+                            <div className="text-[11px] text-slate-600 dark:text-slate-300">{m.breakdown}</div>
+                          )}
+                          {m.notes && m.notes.length > 0 && (
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {m.notes.slice(0, 3).join(' · ')}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {m.prompt && (
+                        <div className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold pt-0.5">
+                          👉 Подсказка: {m.prompt}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {KY_CHARS.map(ch => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setReplyText(prev => prev + ch)}
+                    className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold text-xs"
+                  >
+                    {ch}
+                  </button>
+                ))}
+                <span className="text-[11px] text-slate-400 ml-1">Быстрая вставка кыргызских букв</span>
+              </div>
+              <div className="flex gap-2">
                 <input
-                  value={vocabQ}
-                  onChange={e => setVocabQ(e.target.value)}
-                  placeholder="Поиск слова..."
-                  className="w-full pl-8 pr-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white"
+                  value={replyText}
+                  onChange={e => setReplyText(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && sendDialogueReply()}
+                  placeholder="Напишите ответ на кыргызском (напр.: Саламатсызбы, байке! Эки килограмм алсам, 250 сомдон бересизби?)..."
+                  className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm dark:text-white"
                 />
+                <button
+                  type="button"
+                  disabled={chatBusy || !activeScen}
+                  onClick={sendDialogueReply}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Send size={14} /> Отправить
+                </button>
               </div>
             </div>
-            <div className="h-80 overflow-y-auto divide-y dark:divide-slate-800 text-xs">
-              {vocab.slice(0, 80).map((w, i) => (
-                <div key={i} className="py-2 flex items-center justify-between gap-2">
-                  <span className="font-bold text-slate-900 dark:text-white">{w.ky}</span>
-                  <span className="text-slate-600 dark:text-slate-300 text-right">{w.ru} <span className="text-slate-400">/ {w.en}</span></span>
+          )}
+
+          {dlgSubTab === 'vocab' && (() => {
+            const categories = ['all', ...Array.from(new Set(vocab.map((w: any) => w.category).filter(Boolean)))]
+            const filtered = vocabCat === 'all' ? vocab : vocab.filter((w: any) => w.category === vocabCat)
+            return (
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="relative flex-1 min-w-[220px]">
+                    <Search size={14} className="absolute left-3 top-3 text-slate-400" />
+                    <input
+                      value={vocabQ}
+                      onChange={e => setVocabQ(e.target.value)}
+                      placeholder="Поиск по кыргызскому, русскому или английскому слову..."
+                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm dark:text-white"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setFlashMode(f => !f); setFlippedIdx({}) }}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                      flashMode
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {flashMode ? '📋 Список' : '🃏 Режим карточек'}
+                  </button>
                 </div>
-              ))}
-            </div>
-          </div>
+
+                {categories.length > 1 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {categories.slice(0, 10).map(cat => (
+                      <button
+                        key={String(cat)}
+                        type="button"
+                        onClick={() => setVocabCat(String(cat))}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                          vocabCat === cat
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        {cat === 'all' ? 'Все категории' : String(cat)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {flashMode ? (
+                  <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-3 max-h-[420px] overflow-y-auto pr-1">
+                    {filtered.slice(0, 60).map((w: any, i: number) => {
+                      const flipped = !!flippedIdx[i]
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => setFlippedIdx(p => ({ ...p, [i]: !p[i] }))}
+                          className={`p-4 rounded-2xl border text-left transition min-h-[108px] flex flex-col justify-between ${
+                            flipped
+                              ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-400'
+                              : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                          }`}
+                        >
+                          <div className="text-[10px] font-bold uppercase text-slate-400">
+                            {flipped ? 'Перевод' : 'Нажми, чтобы перевернуть'}
+                          </div>
+                          {!flipped ? (
+                            <div className="text-base font-extrabold text-slate-900 dark:text-white">{w.ky}</div>
+                          ) : (
+                            <div>
+                              <div className="text-sm font-bold text-indigo-700 dark:text-indigo-300">{w.ru}</div>
+                              <div className="text-xs text-slate-500">{w.en}</div>
+                            </div>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="grid sm:grid-cols-2 gap-2 max-h-[420px] overflow-y-auto pr-1 text-xs">
+                    {filtered.slice(0, 100).map((w: any, i: number) => (
+                      <div key={i} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold text-sm text-slate-900 dark:text-white">{w.ky}</div>
+                          <div className="text-slate-600 dark:text-slate-300">{w.ru} <span className="text-slate-400">· {w.en}</span></div>
+                        </div>
+                        <button
+                          type="button"
+                          title="Озвучить"
+                          onClick={() => speakWord(w.ky)}
+                          className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-indigo-600 hover:bg-indigo-50 shrink-0"
+                        >
+                          <Volume2 size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })()}
         </div>
       )}
 

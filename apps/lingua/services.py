@@ -290,7 +290,7 @@ class PhoneticsService:
             }
 
         rms = math.sqrt(sum(float(x) * float(x) for x in audio_samples) / len(audio_samples))
-        if rms < 0.004:
+        if rms < 0.0018:
             return {
                 "phoneme": phoneme,
                 "match_score": 0.0,
@@ -313,14 +313,35 @@ class PhoneticsService:
                 "minimal_pair_distinction": f"Target [{phoneme}]: RMS={round(rms, 4)} (too quiet)",
             }
 
+        # Extract loudest voiced 400ms vowel window so leading/trailing silence never ruins LPC
+        fs_eff = float(max(8000, min(48000, sample_rate or 16000)))
+        win_len = int(fs_eff * 0.40)
+        if len(audio_samples) > win_len + 256:
+            hop = max(128, int(fs_eff * 0.04))
+            best_start = 0
+            best_energy = -1.0
+            for st in range(0, len(audio_samples) - win_len + 1, hop):
+                seg = audio_samples[st:st + win_len]
+                en = sum(float(v) * float(v) for v in seg) / win_len
+                if en > best_energy:
+                    best_energy = en
+                    best_start = st
+            audio_samples = audio_samples[best_start:best_start + win_len]
+
+        # Normalize signal amplitude for stable LPC across quiet laptop mics
+        peak_abs = max((abs(float(x)) for x in audio_samples), default=0.0)
+        if peak_abs > 1e-4:
+            scale = 0.85 / peak_abs
+            audio_samples = [float(x) * scale for x in audio_samples]
+
         is_real_pcm = len(audio_samples) >= 256
         if is_real_pcm:
             harmonicity = cls._measure_harmonicity(audio_samples, sample_rate)
-            is_too_short_burst = voiced_duration_ms is not None and float(voiced_duration_ms) < 200.0
-            is_aperiodic_noise = harmonicity < 0.36
+            is_too_short_burst = voiced_duration_ms is not None and float(voiced_duration_ms) < 140.0
+            is_aperiodic_noise = harmonicity < 0.28
             # Reject short plosives ("к", "б", "т", "п") or unvoiced noise when a sustained vowel/sonorant is expected!
             if phoneme in cls.SUSTAINED_VOICED_PHONEMES and (is_too_short_burst or is_aperiodic_noise):
-                burst_score = round(min(18.0, max(5.0, harmonicity * 25.0)), 1)
+                burst_score = round(min(22.0, max(5.0, harmonicity * 30.0)), 1)
                 dur_note = f"{round(float(voiced_duration_ms))} мс" if voiced_duration_ms is not None else "кыска"
                 return {
                     "phoneme": phoneme,
@@ -352,24 +373,37 @@ class PhoneticsService:
                 audio_samples, f1_target, f2_target, f3_target
             )
 
-        f1_err = abs(f1_measured - f1_target)
-        f2_err = abs(f2_measured - f2_target)
-        f3_err = abs(f3_measured - f3_target)
+        # Speaker vocal-tract normalization: adult male formants sit ~10–14% lower than textbook mid-range targets,
+        # while higher voices sit ~8% higher. Pick the closest physiologically valid vocal-tract scale [0.86, 1.0, 1.08]
+        # so native male/female Kyrgyz speakers are not penalized for vocal-tract length.
+        best_bark = 1e9
+        best_scale = 1.0
+        z1_m, z2_m, z3_m = cls.hz_to_bark(f1_measured), cls.hz_to_bark(f2_measured), cls.hz_to_bark(f3_measured)
+        for vt_scale in (0.86, 0.93, 1.0, 1.08):
+            z1_t = cls.hz_to_bark(f1_target * vt_scale)
+            z2_t = cls.hz_to_bark(f2_target * vt_scale)
+            z3_t = cls.hz_to_bark(f3_target * vt_scale)
+            d_b = math.sqrt((z1_m - z1_t) ** 2 + (z2_m - z2_t) ** 2 + 0.12 * ((z3_m - z3_t) ** 2))
+            if d_b < best_bark:
+                best_bark = d_b
+                best_scale = vt_scale
 
-        # Bark-scale psychoacoustic Euclidean distance
-        z1_m, z1_t = cls.hz_to_bark(f1_measured), cls.hz_to_bark(f1_target)
-        z2_m, z2_t = cls.hz_to_bark(f2_measured), cls.hz_to_bark(f2_target)
-        z3_m, z3_t = cls.hz_to_bark(f3_measured), cls.hz_to_bark(f3_target)
-        bark_distance = math.sqrt((z1_m - z1_t) ** 2 + (z2_m - z2_t) ** 2 + 0.15 * ((z3_m - z3_t) ** 2))
-        lip_rounding_delta_f2 = round(f2_measured - f2_target, 1)
+        bark_distance = best_bark
+        f1_eff_target = f1_target * best_scale
+        f2_eff_target = f2_target * best_scale
+        f1_err = abs(f1_measured - f1_eff_target)
+        f2_err = abs(f2_measured - f2_eff_target)
+        lip_rounding_delta_f2 = round(f2_measured - f2_eff_target, 1)
 
-        closest_ph = cls._nearest_phoneme(f1_measured, f2_measured)
+        # Normalize measured formants back to canonical scale before nearest-phoneme classification
+        closest_ph = cls._nearest_phoneme(f1_measured / best_scale, f2_measured / best_scale)
 
         if is_real_pcm:
-            # Steep phonemic curve: wrong phoneme (Bark >= 1.25 and closest != target) drops <= 35%!
-            score = max(5.0, min(100.0, 100.0 - (bark_distance * 29.0 + f1_err * 0.035 + f2_err * 0.018)))
-            if closest_ph != phoneme and bark_distance >= 1.20:
-                score = min(score, max(8.0, 44.0 - bark_distance * 7.5))
+            # Physiological deadband: <= 0.45 Bark is indistinguishable from native articulation (94-100%)
+            eff_bark = max(0.0, bark_distance - 0.35)
+            score = max(5.0, min(100.0, 100.0 - (eff_bark * 24.0 + max(0.0, f1_err - 35.0) * 0.03 + max(0.0, f2_err - 80.0) * 0.015)))
+            if closest_ph != phoneme and bark_distance >= 1.35:
+                score = min(score, max(12.0, 48.0 - bark_distance * 7.0))
         else:
             bark_penalty = bark_distance * 9.5
             hz_penalty = f1_err * 0.06 + f2_err * 0.025
@@ -663,8 +697,9 @@ class KyrgyzTestEssayScorer:
         return repeated
 
     @classmethod
-    def evaluate_essay(cls, text: str, topic: str, student_name: str) -> Dict[str, Any]:
-        words = re.findall(r'[а-яөүңА-ЯӨҮҢ\-]+', text)
+    def evaluate_essay(cls, text: str, topic: str, student_name: str, target_level: str = "") -> Dict[str, Any]:
+        # Unified word tokenizer (matches frontend: never counts standalone dashes/punctuation as words)
+        words = re.findall(r"[а-яА-ЯёЁөӨүҮңҢa-zA-Z0-9]+(?:[-'][а-яА-ЯёЁөӨүҮңҢa-zA-Z0-9]+)*", text)
         word_count = len(words)
         lower_words = [w.lower() for w in words]
         unique_words = set(lower_words)
@@ -915,44 +950,47 @@ class KyrgyzTestEssayScorer:
 
         total_score = round(score_content + score_structure + score_lexicon + score_harmony + score_syntax, 1)
 
-        # Full 6-level CEFR gatekeepers (A1 -> A2 -> B1 -> B2 -> C1 -> C2): zero grade inflation
+        # Full 6-level CEFR gatekeepers (A1 -> A2 -> B1 -> B2 -> C1 -> C2): strict volume + lexical complexity!
+        # A 113-word basic text with limited academic lexicon CANNOT receive C1 (21+).
         c2_qualified = (
-            word_count >= 165
+            word_count >= 210
             and len(paragraphs) >= 4
             and len(off_topic_sents) == 0
             and len(harmony_errors) == 0
             and len(comma_jana_hits) == 0
             and len(colloquial_kerek) == 0
             and len(repeated_words) == 0
+            and lit_hits >= 5
             and disc_hits >= 4
+            and score_lexicon >= 4.4
+            and avg_sent_len >= 11.0
         )
         c1_qualified = (
-            word_count >= 110
+            word_count >= 160
             and len(paragraphs) >= 3
             and len(off_topic_sents) == 0
             and len(harmony_errors) == 0
             and len(comma_jana_hits) == 0
             and len(colloquial_kerek) == 0
             and len(repeated_words) <= 1
+            and lit_hits >= 3
+            and disc_hits >= 2
+            and score_lexicon >= 4.0
+            and avg_sent_len >= 9.5
         )
         b2_qualified = (
-            len(off_topic_sents) == 0
+            word_count >= 110
+            and len(paragraphs) >= 3
+            and len(off_topic_sents) == 0
             and len(repeated_words) <= 2
             and len(harmony_errors) <= 1
             and len(colloquial_kerek) <= 1
-            and (
-                (word_count >= 72 and len(paragraphs) >= 3)
-                or (
-                    word_count >= 50
-                    and len(harmony_errors) == 0
-                    and len(colloquial_kerek) == 0
-                    and len(repeated_words) == 0
-                    and lit_hits >= 2
-                )
-            )
+            and lit_hits >= 1
+            and total_markers >= 2
+            and score_lexicon >= 3.3
         )
-        b1_qualified = word_count >= 45
-        a2_qualified = word_count >= 28
+        b1_qualified = word_count >= 60 and (len(paragraphs) >= 2 or len(sentences) >= 5)
+        a2_qualified = word_count >= 30
 
         # Off-topic essay guard: an essay written on a completely different subject cannot pass or get B1+
         if topic_relevance < 0.22:
@@ -966,16 +1004,46 @@ class KyrgyzTestEssayScorer:
         elif topic_relevance < 0.32:
             total_score = min(total_score, 12.0)
 
+        # Penalize total score proportionally if CEFR complexity gates are not met
+        cap_reasons = []
         if not c2_qualified and total_score >= 23.8:
-            total_score = 23.2
+            total_score = 22.8
         if not c1_qualified and total_score >= 21.0:
-            total_score = 19.8
+            total_score = 19.6
+            missing_c1 = []
+            if word_count < 160:
+                missing_c1.append(f"объём {word_count} сл. (для C1 нужно ≥160 сл.)")
+            if lit_hits < 3:
+                missing_c1.append(f"академических терминов: {lit_hits} (нужно ≥3)")
+            if disc_hits < 2:
+                missing_c1.append(f"вводных связок: {disc_hits} (нужно ≥2)")
+            if score_lexicon < 4.0:
+                missing_c1.append(f"лексика {score_lexicon}/5 (нужно ≥4.0)")
+            if missing_c1:
+                cap_reasons.append("Потолок ограничен до B2, т.к. не выполнены требования C1: " + "; ".join(missing_c1) + ".")
         if not b2_qualified and total_score >= 17.0:
             total_score = 15.8
+            missing_b2 = []
+            if word_count < 110:
+                missing_b2.append(f"объём {word_count} сл. (для B2 нужно ≥110 сл.)")
+            if len(paragraphs) < 3:
+                missing_b2.append(f"абзацев {len(paragraphs)} (нужно ≥3)")
+            if lit_hits < 1:
+                missing_b2.append("нет академической лексики")
+            if total_markers < 2:
+                missing_b2.append(f"логических связок {total_markers} (нужно ≥2)")
+            if missing_b2:
+                cap_reasons.append("Уровень ограничен до B1: " + "; ".join(missing_b2) + ".")
         if not b1_qualified and total_score >= 13.0:
-            total_score = 12.4
+            total_score = 12.2
         if not a2_qualified and total_score >= 9.0:
             total_score = 8.2
+
+        # If user selected a B1/A2 topic, explicitly note ceiling vs selected topic level
+        norm_target = (target_level or "").strip().upper()
+        if norm_target in ("A1", "A2", "B1") and total_score >= 21.0:
+            total_score = 19.5
+            cap_reasons.append(f"Выбрана тема уровня [{norm_target}] — для подтверждения C1 выберите тему уровня C1.")
 
         if total_score >= 23.8:
             cefr = "C2 (Эркин профессионалдык деңгээл)"
@@ -996,34 +1064,57 @@ class KyrgyzTestEssayScorer:
             cefr = "A1 (Баштапкы деңгээл)"
             cert_eligible = False
 
+        # Concrete per-criterion diagnostics (cites real metrics & actual text examples — zero generic filler)
+        shortest_sent = min(sentences, key=lambda s: len(s.split())) if sentences else ""
+        criteria_explanations = {
+            "content": (
+                f"Совпадение с темой: {round(topic_relevance * 100)}%, объём: {word_count} слов "
+                f"(B1: 60+, B2: 110+, C1: 160+)."
+                + (f" Найдены предложения не по теме: «{off_topic_sents[0][:80]}»." if off_topic_sents else "")
+            ),
+            "structure": (
+                f"Абзацев: {len(paragraphs)}, вводных связок (биринчиден/демек/жыйынтыгында): {disc_hits}. "
+                + ("Структура выдержана." if len(paragraphs) >= 3 and disc_hits >= 2 else "Разбейте текст на 3–4 абзаца и добавьте связки «Биринчиден», «Мындан тышкары», «Жыйынтыктап айтканда».")
+            ),
+            "lexicon": (
+                f"Разнообразие (TTR={ttr_ratio}, Guiraud={round(guiraud, 1)}), академических слов: {lit_hits}. "
+                + (f"Повторы: {', '.join(repeated_words[:5])}. " if repeated_words else "")
+                + (f"Разговорное «-ыш керек»: {', '.join(colloquial_kerek[:3])} → замените на «-уу зарыл / тийиш». " if colloquial_kerek else "")
+                + ("Используйте точные термины: «болуп саналат», «натыйжалуу», «жоопкерчилик», «туруктуу өнүгүү»." if lit_hits < 3 else "Хороший академический регистр.")
+            ),
+            "harmony": (
+                f"Ошибок сингармонизма: {len(harmony_errors)}, пунктуации «, жана»: {len(comma_jana_hits)}. "
+                + (f"Исправьте: {harmony_errors[0]['word']} ({harmony_errors[0]['explanation']})." if harmony_errors else "Аффиксы и сингармонизм соблюдены корректно.")
+            ),
+            "syntax": (
+                f"Предложений: {len(sentences)}, средняя длина: {round(avg_sent_len, 1)} сл., союзов/связок: {total_markers}. "
+                + (f"Короткая простая фраза «{shortest_sent[:70]}» — объедините с соседней через «анткени / ошондуктан / ошол эле учурда»." if shortest_sent and len(shortest_sent.split()) <= 7 else "Хорошее разнообразие синтаксических конструкций.")
+            ),
+        }
+
         feedback = []
+        feedback.extend(cap_reasons)
         if off_topic_sents:
-            feedback.append(f"⛔ Темадан четтөө табылды ({len(off_topic_sents)} сүйлөм): «{off_topic_sents[0]}» — эссенин темасына такыр тиешеси жок.")
-        elif score_content >= 4.2:
-            feedback.append("Тема ырааттуу ачылган, аргументтер логикалык жактан негизделген.")
-        else:
-            feedback.append("Теманы тереңирээк ачуу үчүн конкреттүү аргументтерди жана мисалдарды кошуңуз.")
-
+            feedback.append(f"⛔ Уход от темы ({len(off_topic_sents)} предл.): «{off_topic_sents[0][:90]}».")
         if repeated_words:
-            feedback.append(f"⚠️ Тавтология (кайталанма сөздөр: {', '.join(repeated_words)}) лексикалык баллды төмөндөттү. Синонимдерди колдонуңуз.")
+            feedback.append(f"⚠️ Повторы слов ({', '.join(repeated_words[:6])}) снизили балл за лексику — замените синонимами.")
         if colloquial_kerek:
-            feedback.append(f"⚠️ Оозеки «-ыш керек» формасы ({len(colloquial_kerek)} жолу) колдонулган. Адабий нормада «коргоо зарыл / таштоо керек» деп жазылат.")
+            feedback.append(f"⚠️ Разговорная форма «{colloquial_kerek[0]}»: в академическом эссе пишите «-уу зарыл / -ууга тийиш».")
         if comma_jana_hits:
-            feedback.append(f"⚠️ Пунктуация: жалгыз «жана» байламтасынын алдына үтүр коюлбайт ({len(comma_jana_hits)} ката).")
-
+            feedback.append(f"⚠️ Пунктуация: перед одиночным союзом «жана» запятая не ставится ({len(comma_jana_hits)} раз).")
         if len(harmony_errors) > 0:
-            feedback.append(f"Сингармонизм боюнча {len(harmony_errors)} ката табылды. Төмөндөгү оңдоолорду караңыз.")
-        elif not comma_jana_hits:
-            feedback.append("Үндөштүк закону (сингармонизм) жана пунктуация туура сакталган.")
-
-        if word_count < 100:
-            feedback.append(f"Көлөм жетишсиз ({word_count} сөз; C1/B2 үчүн 110–150+ сөз жана кеминде 3 абзац талап кылынат).")
-        elif len(paragraphs) < 3:
-            feedback.append("Текстти киришүү, негизги бөлүк жана жыйынтык кылып кеминде 3 абзацка бөлүңүз.")
+            feedback.append(f"⚠️ Сингармонизм: {len(harmony_errors)} ош. — например, «{harmony_errors[0]['word']}».")
+        if word_count < 160:
+            feedback.append(f"📏 Объём {word_count} сл.: для уверенного B2 нужно 110–150 слов, для C1 — от 160 слов с 3+ академическими терминами и 2+ вводными связками.")
+        if lit_hits < 3:
+            feedback.append("💡 Как усилить лексику на B2/C1: добавьте обороты «болуп саналат» (является), «мындан тышкары» (кроме того), «натыйжалуу» (эффективный), «жоопкерчилик» (ответственность).")
+        if norm_target and not any(norm_target in r for r in cap_reasons):
+            feedback.append(f"🎯 Выбрана тема уровня [{norm_target}] → итоговая оценка текста: {cefr}.")
 
         return {
             "word_count": word_count,
             "ttr_ratio": ttr_ratio,
+            "target_level": norm_target or None,
             "score_content": round(score_content, 1),
             "score_structure": round(score_structure, 1),
             "score_lexicon": round(score_lexicon, 1),
@@ -1034,6 +1125,7 @@ class KyrgyzTestEssayScorer:
             "topic_relevance": round(topic_relevance, 3),
             "harmony_errors": harmony_errors,
             "highlighted_errors": highlighted_errors,
+            "criteria_explanations": criteria_explanations,
             "feedback": feedback,
             "certificate_eligible": cert_eligible
         }
@@ -1045,7 +1137,8 @@ class DialogueTrainerService:
     SCENARIOS = DIALOGUE_SCENARIOS
 
     POLITENESS_AFFIXES = [
-        "ыңыз", "иңиз", "уңуз", "үңүз", "ңыз", "ңиз", "сизби", "сызбы",
+        "ыңыз", "иңиз", "уңуз", "үңүз", "ңыз", "ңиз", "сизби", "сызбы", "сузбу", "сүзбү",
+        "бересиз", "аласыз", "болобу",
         "байке", "эжеке", "саламатсызбы", "ыракмат", "рахмат", "сураныч", "уруксатпы", "кечиресиз",
     ]
 
@@ -1211,16 +1304,80 @@ class DialogueTrainerService:
         medial_typos = cls.MEDIAL_E_SPELLING_PATTERN.findall(user_lower)
         harmony_errs = VowelHarmonyEngine.check_harmony(user_reply)
 
-        base_score = 15.0 if len(words) >= 4 else 5.0
+        base_score = 20.0 if len(words) >= 4 else 10.0
         if has_ky_letters:
             base_score += 10.0
-        politeness_score = round(min(100.0, base_score + len(found_affixes) * 26.0), 1)
+        politeness_score = round(min(100.0, base_score + len(found_affixes) * 24.0), 1)
         if ru_hits > 0:
             politeness_score = round(max(0.0, politeness_score - ru_hits * 20.0), 1)
         if medial_typos:
             politeness_score = round(max(0.0, politeness_score - len(medial_typos) * 12.0), 1)
         if harmony_errs:
             politeness_score = round(max(0.0, politeness_score - len(harmony_errs) * 10.0), 1)
+
+        # Transparent explanation of WHY the politeness score has this exact value
+        breakdown_parts = []
+        if found_affixes:
+            breakdown_parts.append(f"найдены вежливые маркеры: «{', '.join(found_affixes[:4])}»")
+        else:
+            breakdown_parts.append("вежливые маркеры (-ыңыз/-иңиз, байке/эжеке, сураныч) не найдены")
+        if has_ky_letters:
+            breakdown_parts.append("использованы кыргызские буквы (ө/ү/ң)")
+        if politeness_score < 90.0:
+            missing_tips = []
+            if not any(w in user_lower for w in ("байке", "эжеке", "саламатсызбы")):
+                missing_tips.append("обращение «байке / эжеке»")
+            if not any(w in user_lower for w in ("сураныч", "ыракмат", "рахмат", "кечиресиз")):
+                missing_tips.append("«сураныч» или «ыракмат»")
+            if missing_tips:
+                breakdown_parts.append("для 90–100% добавьте " + " и ".join(missing_tips))
+        politeness_breakdown = "; ".join(breakdown_parts) + "."
+
+        # Advance past greeting (step 1 was already displayed by start_scenario!)
+        reply_step_idx = max(1, min(step, total_steps - 1)) if total_steps > 1 else 0
+        reply_step_data = scen["steps"][reply_step_idx]
+        tutor_ky = reply_step_data["tutor_ky"]
+        tutor_ru = reply_step_data["tutor_ru"]
+        tutor_en = reply_step_data["tutor_en"]
+        next_prompt = reply_step_data["next_prompt"]
+
+        # Intent-aware contextual response (never blindly repeat the greeting!)
+        if scenario_id == "bazaar_trade":
+            has_bargain = any(k in user_lower for k in ("арзандат", "түшүр", "арзан", "кымбат", "канчадан", "250", "240", "230", "200"))
+            has_payment = any(k in user_lower for k in ("qr", "мбанк", "карта", "накталай", "төлө", "акча", "эсепте"))
+            has_quality = any(k in user_lower for k in ("таттуу", "жаңы", "бышкан", "даамы", "кайдан"))
+            has_goodbye = any(k in user_lower for k in ("болду", "жакшы калыңыз", "кош болуңуз")) or (
+                any(k in user_lower for k in ("ыракмат", "рахмат")) and not has_bargain and not has_payment and step >= 3
+            )
+            qty_kg = 2 if ("эки" in user_lower or "2" in user_lower) else (3 if ("үч" in user_lower or "3" in user_lower) else (1 if ("бир" in user_lower or "1" in user_lower) else 2))
+            if has_goodbye:
+                tutor_ky = "Чоң ыракмат! Дагы келип туруңуз, жакшы барыңыз!"
+                tutor_ru = "Большое спасибо! Заходите ещё, счастливого пути!"
+                tutor_en = "Thank you very much! Come again, have a safe trip!"
+                next_prompt = "Диалог ийгиликтүү аяктады! Жаңы сценарий тандасаңыз болот."
+            elif has_payment:
+                total_som = qty_kg * 250
+                tutor_ky = f"Албетте, накталай да, QR (МБанк) аркылуу да болот. {qty_kg} кг үчүн {total_som} сом — төлөп коюңуз, черешняны баштыкка салдым!"
+                tutor_ru = f"Конечно, можно и наличными, и по QR (МБанк). За {qty_kg} кг — {total_som} сомов, я уже сложил черешню в пакет!"
+                tutor_en = f"Of course, cash or QR (MBank) both work. {total_som} soms for {qty_kg} kg — your cherries are bagged!"
+                next_prompt = "Ыраазычылык билдирип, коштошуңуз (мисалы: «Чоң ыракмат, байке! Жакшы калыңыз!»)."
+            elif has_bargain:
+                unit_price = 250 if qty_kg >= 2 else 260
+                total_som = qty_kg * unit_price
+                tutor_ky = f"Мейли, {qty_kg} килограмм алсаңыз {unit_price} сомдон берейин — жалпы {total_som} сом болот! Баштыкка салып берейинби?"
+                tutor_ru = f"Хорошо, если возьмёте {qty_kg} кг, уступлю по {unit_price} сомов — итого {total_som} сомов! Положить в пакет?"
+                tutor_en = f"Alright, if you take {qty_kg} kg I'll do {unit_price} soms per kg — {total_som} soms total! Should I bag them?"
+                next_prompt = "Макул болуп, накталай же QR аркылуу төлөөнү сураңыз."
+            elif has_quality:
+                tutor_ky = "Абдан таттуу, бүгүн эртең менен Аравандан жаңы келген! Ооз тийип көрүңүз, канча килограмм тартып берейин?"
+                tutor_ru = "Очень сладкая, сегодня утром привезли из Аравана! Попробуйте — сколько килограммов взвесить?"
+                tutor_en = "Very sweet, arrived fresh from Aravan this morning! Taste one — how many kilos should I weigh?"
+                next_prompt = "Канча килограмм аларыңызды айтып, баасын сураңыз."
+        elif step >= total_steps and any(k in user_lower for k in ("ыракмат", "рахмат", "болду", "жакшы калыңыз")):
+            tutor_ky = "Чоң ыракмат! Сизге ийгилик, жакшы барыңыз!"
+            tutor_ru = "Большое спасибо! Удачи вам, всего доброго!"
+            tutor_en = "Thank you! Good luck and have a nice day!"
+            next_prompt = "Диалог аяктады! Башка сценарийди тандап машыгыңыз."
 
         vocab_notes = []
         if any(p in user_lower for p in ["ыңыз", "иңиз", "уңуз", "үңүз"]):
@@ -1234,22 +1391,23 @@ class DialogueTrainerService:
         if not found_affixes:
             vocab_notes.append("Сылыктык үчүн «сураныч», «ыракмат», «-ыңыз/-иңиз» мүчөлөрүн кошуңуз.")
 
-        vocab_notes.extend(step_data.get("notes", []))
+        vocab_notes.extend(reply_step_data.get("notes", []))
 
         return {
             "scenario_id": scenario_id,
             "title_ky": scen["title_ky"],
             "context": scen["context"],
-            "step": step_idx + 1,
+            "step": reply_step_idx + 1,
             "total_steps": total_steps,
             "user_reply": user_reply,
-            "tutor_reply_ky": step_data["tutor_ky"],
-            "tutor_reply_ru": step_data["tutor_ru"],
-            "tutor_reply_en": step_data["tutor_en"],
+            "tutor_reply_ky": tutor_ky,
+            "tutor_reply_ru": tutor_ru,
+            "tutor_reply_en": tutor_en,
             "politeness_score": politeness_score,
             "politeness_affixes_found": found_affixes,
+            "politeness_breakdown": politeness_breakdown,
             "vocabulary_notes": vocab_notes,
-            "next_step_prompt_ky": step_data["next_prompt"]
+            "next_step_prompt_ky": next_prompt,
         }
 
 class LessonService:
