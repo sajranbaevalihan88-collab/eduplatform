@@ -28,10 +28,12 @@ def _allowed_partners(user):
         colleagues = U.objects.filter(role__in=('teacher', 'admin'))
         return (parents | colleagues).exclude(me).distinct()
     if role == 'parent':
+        from apps.classroom.models import Enrollment
         # учителя классов моих детей + админы
         child_ids = user.parent_links.values('student_id')
-        teachers = (U.objects.filter(owned_classrooms__enrollments__student_id__in=models.Subquery(child_ids))
-                    .exclude(owned_classrooms__enrollments__access_granted=False))
+        teacher_ids = (Enrollment.objects.filter(student_id__in=models.Subquery(child_ids))
+                       .exclude(access_granted=False).values('classroom__owner_id'))
+        teachers = U.objects.filter(pk__in=models.Subquery(teacher_ids))
         return (teachers | U.objects.filter(role='admin')).exclude(me).distinct()
     return U.objects.none()
 

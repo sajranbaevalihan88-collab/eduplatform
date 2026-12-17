@@ -52,6 +52,7 @@ export default defineConfig({
         // бы друг друга (доска грузила бы monaco, редактор — tldraw).
         // vendor-docs (mammoth/jszip) подгружается только со своими lazy-страницами.
         manualChunks(id: string) {
+          if (id.includes('vite/preload-helper')) return 'vendor'
           if (!id.includes('node_modules')) return
           if (id.includes('monaco')) return 'vendor-monaco'
           if (id.includes('tldraw')) return 'vendor-tldraw'
