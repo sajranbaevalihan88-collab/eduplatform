@@ -135,10 +135,11 @@ function videoEmbedUrl(src: string) {
 function getSlideBgStyle(s: Slide): React.CSSProperties {
   const g = (s as any).gradient || (s as any).bg_image || (s as any).bgImage
   const bg = (s as any).background
+  const imgUrl = s.bgImage || (s as any).bg_image
   if (g && (g.startsWith('linear-gradient') || g.startsWith('radial-gradient'))) return { background: g }
   if (s.backgroundType === 'gradient' && s.gradient) return { background: s.gradient }
-  if (s.backgroundType === 'image' && s.bgImage) return { backgroundImage: `url(${s.bgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-  if (s.bgImage && s.bgImage.startsWith('data:image')) return { backgroundImage: `url(${s.bgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+  if (s.backgroundType === 'image' && imgUrl) return { backgroundImage: `url(${resolveSrc(imgUrl)})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+  if (imgUrl && (imgUrl.startsWith('data:image') || imgUrl.startsWith('http') || imgUrl.startsWith('/'))) return { backgroundImage: `url(${resolveSrc(imgUrl)})`, backgroundSize: 'cover', backgroundPosition: 'center' }
   if (bg && (bg.startsWith('linear-gradient') || bg.startsWith('radial-gradient') || bg.startsWith('url('))) return { background: bg }
   return { background: bg || '#ffffff' }
 }
@@ -594,8 +595,6 @@ export default function PresentationEditor() {
   }, [isAbsolute, baseSlideW, baseSlideH, active, slides.length, slideshow, showPreview, isEditFullscreen, recalcFit])
 
   const canvasScale = Math.max(0.25, (zoom / 100) * canvasFit)
-
-  const saveRef = useRef<(silent?: boolean) => Promise<void>>(async () => {})
 
   // Горячие клавиши редактора
   useEffect(() => {
@@ -1420,9 +1419,15 @@ export default function PresentationEditor() {
     if (exportingPptx) return
     setExportingPptx(true)
     try {
+      const exportPayload = slides.map((s: any, i: number) => ({
+        ...s,
+        order: i,
+        background_type: s.backgroundType || s.background_type || 'solid',
+        bg_image: s.bgImage || s.bg_image || '',
+      }))
       const res = await client.post(
         '/presentations/export_pptx/',
-        { title: title || 'Презентация', slides },
+        { title: title || 'Презентация', slides: exportPayload },
         { responseType: 'blob' }
       )
       const blob = new Blob([res.data], {
@@ -1449,7 +1454,7 @@ export default function PresentationEditor() {
         } else if (d?.error || d?.detail) {
           msg = d.error || d.detail
         }
-      } catch {}
+      } catch { }
       toast(msg, 'error')
     } finally {
       setExportingPptx(false)
@@ -1572,11 +1577,10 @@ export default function PresentationEditor() {
     }
     setSaving(false); savingRef.current = false
   }
-  saveRef.current = save
 
   useEffect(() => {
     if (isNew || !id) return
-    const iv = setInterval(() => { if (dirty && !savingRef.current) saveRef.current(true) }, 5000)
+    const iv = setInterval(() => { if (dirty && !savingRef.current) save(true) }, 5000)
     return () => clearInterval(iv)
   }, [isNew, id, dirty])
 

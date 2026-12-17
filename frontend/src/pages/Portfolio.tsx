@@ -10,10 +10,16 @@ type Work = { assignment_id: number; title: string; kind: string; classroom: str
 type Ach = { id: number; title: string; kind: string; description: string; event_date: string | null; added_by_name: string; created_at: string; file?: string | null; file_name?: string; is_image?: boolean; is_pdf?: boolean }
 type Student = { id: number; username: string; first_name: string; classes?: string[] }
 type TopicRow = { topic_id: number; title: string; pct: number; status: string; subject_name?: string; grade?: string; criteria?: string; kr_grade?: number }
+type LinguaSummary = {
+  en_best_band: number | null; en_cefr: string | null
+  ky_best_band: number | null; ky_cefr: string | null
+  lessons_completed: number; essays_evaluated: number; total_attempts: number; target_band: number
+}
 type Data = {
   username: string; first_name: string; is_self: boolean; diag_avg: number | null
   progress?: { topics?: TopicRow[]; mastered?: TopicRow[]; gaps?: TopicRow[]; diagnostics?: any[] }
   works: Work[]; achievements: Ach[]
+  lingua_summary?: LinguaSummary | null
 }
 
 const KIND_META: Record<string, { emoji: string; tKey: string }> = {
@@ -326,6 +332,45 @@ export default function Portfolio() {
           </div>
         </div>
       </div>
+
+      {/* Языковые сертификаты и результаты BilimLingua / IELTS */}
+      {data.lingua_summary && (
+        <div className="bg-gradient-to-r from-emerald-50 to-indigo-50 dark:from-emerald-950/30 dark:to-indigo-950/30 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 p-4 space-y-3" data-testid="pf-lingua-card">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Medal size={16} className="text-emerald-600 dark:text-emerald-400" />
+              Языковые результаты (BilimLingua · Кыргызтест & IELTS)
+            </h2>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Попыток экзамена: {data.lingua_summary.total_attempts} · Уроков: {data.lingua_summary.lessons_completed} · Эссе: {data.lingua_summary.essays_evaluated}
+            </span>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3 text-xs">
+            <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-slate-500 dark:text-slate-400 font-semibold">🇬🇧 English IELTS Academic</div>
+                <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
+                  {data.lingua_summary.en_cefr || 'Ещё не сдан'}
+                </div>
+              </div>
+              <div className="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-extrabold text-sm">
+                {data.lingua_summary.en_best_band != null ? `Band ${data.lingua_summary.en_best_band}` : '—'}
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div>
+                <div className="text-slate-500 dark:text-slate-400 font-semibold">🇰🇬 Кыргызтест (IELTS-KY)</div>
+                <div className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
+                  {data.lingua_summary.ky_cefr || 'Ещё не сдан'}
+                </div>
+              </div>
+              <div className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-extrabold text-sm">
+                {data.lingua_summary.ky_best_band != null ? `Band ${data.lingua_summary.ky_best_band}` : '—'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Достижения, проекты и навыки */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-700 p-4">

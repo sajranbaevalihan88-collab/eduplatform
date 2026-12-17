@@ -1,13 +1,12 @@
 from django.db import models
 from django.conf import settings
-import random
-import string
+import secrets
 
 CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 
 def gen_code():
-    return ''.join(random.choice(CODE_ALPHABET) for _ in range(7))
+    return ''.join(secrets.choice(CODE_ALPHABET) for _ in range(7))
 
 
 class Classroom(models.Model):

@@ -104,6 +104,33 @@ class PortfolioView(APIView):
         if prog and prog.get('diagnostics'):
             scores = [d['score'] for d in prog['diagnostics'] if d.get('score') is not None]
             diag_avg = round(sum(scores) / len(scores), 1) if scores else None
+
+        lingua_summary = None
+        try:
+            from apps.lingua.models import (
+                LinguaEssaySubmission, LinguaExamAttempt, LinguaLessonProgress, LinguaUserProfile,
+            )
+            att_qs = LinguaExamAttempt.objects.filter(user=student)
+            en_best = att_qs.filter(mode__startswith='en_').order_by('-overall_band', '-created_at').first()
+            ky_best = att_qs.exclude(mode__startswith='en_').order_by('-overall_band', '-created_at').first()
+            lessons_done = LinguaLessonProgress.objects.filter(user=student, completed=True).count()
+            essays_count = LinguaEssaySubmission.objects.filter(user=student).count()
+            total_attempts = att_qs.count()
+            if total_attempts > 0 or lessons_done > 0 or essays_count > 0:
+                prof = LinguaUserProfile.objects.filter(user=student).first()
+                lingua_summary = {
+                    'en_best_band': en_best.overall_band if en_best else None,
+                    'en_cefr': en_best.cefr_level if en_best else None,
+                    'ky_best_band': ky_best.overall_band if ky_best else None,
+                    'ky_cefr': ky_best.cefr_level if ky_best else None,
+                    'lessons_completed': lessons_done,
+                    'essays_evaluated': essays_count,
+                    'total_attempts': total_attempts,
+                    'target_band': prof.target_band if prof else 7.0,
+                }
+        except Exception:
+            lingua_summary = None
+
         return Response({
             'username': student.username,
             'first_name': student.first_name or '',
@@ -113,6 +140,7 @@ class PortfolioView(APIView):
             'works': works,
             'achievements': ach,
             'diag_avg': diag_avg,
+            'lingua_summary': lingua_summary,
         })
 
 

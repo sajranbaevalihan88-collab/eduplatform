@@ -71,6 +71,7 @@ export default function JournalTab({
   const [stampMode, setStampMode] = useState(false)
   const [stampVal, setStampVal] = useState<string>('5')
   const [stampType, setStampType] = useState<string>('regular')
+  const [studentQuery, setStudentQuery] = useState('')
 
   // Инлайн-редактор выбранной клетки
   const [activeCell, setActiveCell] = useState<{ lessonId: number; studentId: number } | null>(null)
@@ -883,6 +884,21 @@ export default function JournalTab({
             </div>
           )}
 
+          {/* Быстрый поиск ученика в журнале */}
+          {(journal?.students?.length || 0) > 6 && (
+            <div className="print:hidden flex items-center gap-2">
+              <input
+                value={studentQuery}
+                onChange={e => setStudentQuery(e.target.value)}
+                placeholder="Поиск ученика по ФИО..."
+                className="w-full sm:w-64 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs dark:text-white"
+              />
+              {studentQuery && (
+                <button type="button" onClick={() => setStudentQuery('')} className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-white font-semibold">Сбросить</button>
+              )}
+            </div>
+          )}
+
           {/* Главная сетка электронного журнала */}
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
             {loading && !journal ? (
@@ -951,7 +967,7 @@ export default function JournalTab({
                     </tr>
                   </thead>
                   <tbody>
-                    {journal.students.map((stu: any, idx: number) => {
+                    {journal.students.filter((stu: any) => !studentQuery.trim() || String(stu.full_name || '').toLowerCase().includes(studentQuery.trim().toLowerCase())).map((stu: any, idx: number) => {
                       const st = journal.student_stats?.[String(stu.id)] || {}
                       const qg = st.quarter_grade || {}
                       const qgVal = qg.grade ?? (qg.special_code ? qg.special_code.toUpperCase() : '')

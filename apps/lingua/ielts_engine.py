@@ -517,6 +517,8 @@ class IELTSListeningService:
                         is_correct = True
                     elif isinstance(user_val, str) and user_val.isdigit() and int(user_val) == correct_idx:
                         is_correct = True
+                    elif isinstance(user_val, str) and user_val.strip().lower() == str(correct_display).strip().lower():
+                        is_correct = True
 
                 if is_correct:
                     correct_count += 1
@@ -550,6 +552,18 @@ class IELTSListeningService:
             "band": band,
             "cefr_level": cefr,
             "reviews": reviews,
+            "review": [
+                {
+                    "id": rv["question_id"],
+                    "number": rv["number"],
+                    "question": rv.get("question_ky") or rv.get("prompt_ky") or "",
+                    "selected": rv["user_answer"],
+                    "correct_answer": rv["correct_answer"],
+                    "is_correct": rv["is_correct"],
+                    "explanation": rv.get("explanation_ru") or rv.get("explanation_ky") or "",
+                }
+                for rv in reviews
+            ],
         }
         if save_attempt:
             attempt_id, _, created_at = _save_exam_attempt(
@@ -637,6 +651,8 @@ class IELTSReadingService:
                         is_correct = True
                     elif isinstance(user_val, str) and user_val.isdigit() and int(user_val) == correct_idx:
                         is_correct = True
+                    elif isinstance(user_val, str) and user_val.strip().lower() == str(correct_display).strip().lower():
+                        is_correct = True
 
                 if is_correct:
                     correct_count += 1
@@ -670,6 +686,18 @@ class IELTSReadingService:
             "band": band,
             "cefr_level": cefr,
             "reviews": reviews,
+            "review": [
+                {
+                    "id": rv["question_id"],
+                    "number": rv["number"],
+                    "question": rv.get("question_ky") or rv.get("prompt_ky") or "",
+                    "selected": rv["user_answer"],
+                    "correct_answer": rv["correct_answer"],
+                    "is_correct": rv["is_correct"],
+                    "explanation": rv.get("explanation_ru") or rv.get("explanation_ky") or "",
+                }
+                for rv in reviews
+            ],
         }
         if save_attempt:
             attempt_id, _, created_at = _save_exam_attempt(
@@ -1367,6 +1395,18 @@ class KyrgyzTestLexisGrammarService:
             "band": band,
             "cefr_level": cefr,
             "reviews": reviews,
+            "review": [
+                {
+                    "id": rv["question_id"],
+                    "number": rv["number"],
+                    "question": rv.get("question_ky") or rv.get("prompt_ky") or "",
+                    "selected": rv["user_answer"],
+                    "correct_answer": rv["correct_answer"],
+                    "is_correct": rv["is_correct"],
+                    "explanation": rv.get("explanation_ru") or rv.get("explanation_ky") or "",
+                }
+                for rv in reviews
+            ],
         }
         if save_attempt:
             attempt_id, _, created_at = _save_exam_attempt(

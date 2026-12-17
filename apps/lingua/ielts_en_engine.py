@@ -409,7 +409,7 @@ class EnglishWritingService:
                 "min_words": min_words,
                 "criteria": {"TR": 1.0, "CC": 1.0, "LR": 1.0, "GRA": 1.0} if wc else {"TR": 0.0, "CC": 0.0, "LR": 0.0, "GRA": 0.0},
                 "feedback": [
-                    "Text is empty, too short, or not valid English. Write an authentic response meeting the word target."
+                    "Текст пустой, слишком короткий или не является связным английским текстом. Напишите полноценный ответ в рамках объёма."
                 ],
             }
 
@@ -455,15 +455,15 @@ class EnglishWritingService:
 
         fb = []
         if wc < min_words:
-            fb.append(f"Word count is {wc}/{min_words} — expand your arguments to avoid an IELTS length penalty.")
+            fb.append(f"Объём {wc} из {min_words} слов — расширьте аргументы, чтобы избежать штрафа IELTS за недобор слов (TR).")
         if len(paragraphs) < 3:
-            fb.append("Divide your response into clear paragraphs (Introduction, Body paragraphs, Conclusion/Overview).")
+            fb.append("Разбейте текст на чёткие абзацы: введение, основная часть, вывод/обзор (CC).")
         if linker_hits < 2:
-            fb.append("Use more cohesive devices (however, moreover, whereas, consequently, in contrast).")
+            fb.append("Добавьте больше слов-связок (however, moreover, whereas, consequently, in contrast) для связности (CC).")
         if acad_hits < 2:
-            fb.append("Incorporate more precise academic vocabulary and collocations to push Lexical Resource above 6.5.")
+            fb.append("Используйте более точную академическую лексику и коллокации, чтобы поднять Lexical Resource (LR) выше 6.5.")
         if not fb:
-            fb.append("Well-structured academic response with clear cohesion, relevant vocabulary, and varied sentence structure.")
+            fb.append("Хорошо структурированный академический ответ с чёткой связностью, точной лексикой и разнообразием грамматики.")
 
         return {
             "band": band,
@@ -548,7 +548,7 @@ class EnglishSpeakingService:
                 "overall_band": band,
                 "cefr_level": en_band_to_cefr(band),
                 "criteria": {"FC": band, "LR": band, "GRA": band, "PR": band},
-                "feedback": ["Provide fuller spoken answers in English across Part 1, Part 2 (Cue Card), and Part 3."],
+                "feedback": ["Дайте более развёрнутые устные ответы на английском во всех частях (Часть 1, Карточка и Часть 3)."],
             }
         else:
             lower_words = [w.lower() for w in words]
@@ -562,11 +562,11 @@ class EnglishSpeakingService:
             band = round_band((fc + lr + gra + pr) / 4.0)
             fb = []
             if wc < 120:
-                fb.append("Develop your Part 2 Cue Card and Part 3 answers with concrete examples and reasons.")
+                fb.append("Раскройте ответы в Части 2 (карточка) и Части 3 подробнее: добавьте конкретные примеры и причины.")
             if linkers < 2:
-                fb.append("Use natural discourse markers (for instance, on the other hand, as a result) to raise Fluency & Coherence.")
+                fb.append("Используйте связки речи (for instance, on the other hand, as a result), чтобы повысить беглость (FC).")
             if not fb:
-                fb.append("Clear, extended responses with strong coherence and natural English range.")
+                fb.append("Уверенные, развёрнутые ответы с хорошей связностью и естественным английским языком.")
             details = {
                 "language": "en",
                 "set_id": set_id,

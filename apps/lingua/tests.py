@@ -283,3 +283,17 @@ class BilimLinguaAPITests(TestCase):
         self.assertIn('overall_band', r_mock.data)
         self.assertTrue(r_mock.data.get('attempt_id'))
 
+        # 5. Portfolio includes lingua_summary for student
+        r_pf = self.api1.get('/api/portfolio/')
+        self.assertEqual(r_pf.status_code, 200)
+        lsum = r_pf.data.get('lingua_summary')
+        self.assertIsNotNone(lsum)
+        self.assertIsNotNone(lsum.get('en_best_band'))
+        self.assertGreaterEqual(lsum.get('total_attempts', 0), 4)
+
+        # 6. KY Grammar returns unified 'review' array
+        r_ky_g = self.api1.post('/api/lingua/ielts/grammar/submit/', {'answers': {}}, format='json')
+        self.assertEqual(r_ky_g.status_code, 200)
+        self.assertGreater(len(r_ky_g.data.get('review', [])), 0)
+
+
