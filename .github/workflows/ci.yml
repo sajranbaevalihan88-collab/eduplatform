@@ -20,13 +20,15 @@ jobs:
           python-version: '3.12'
           cache: 'pip'
       - name: Install backend dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.txt ruff
+      - name: Python critical lint check (syntax & undefined names)
+        run: ruff check --select E9,F63,F7,F82 apps/ backend/
       - name: Django system check
         run: python manage.py check
       - name: Check pending migrations
         run: python manage.py makemigrations --check --dry-run
-      - name: Run full backend test suites (Security, Kundoluk, BilimLingua, E2E, Word)
-        run: python manage.py test apps.tests_security apps.school.tests_kundoluk apps.lingua.tests apps.tests_production_e2e apps.word.tests --verbosity=2
+      - name: Run full backend test suites (Security, Kundoluk, BilimLingua, E2E, Word, Content)
+        run: python manage.py test apps.tests_security apps.school.tests_kundoluk apps.lingua.tests apps.tests_production_e2e apps.word.tests apps.content.tests --verbosity=2
 
   frontend-typecheck-and-build:
     runs-on: ubuntu-latest
@@ -44,5 +46,7 @@ jobs:
         run: npm ci
       - name: TypeScript strict type check
         run: npx tsc --noEmit
+      - name: Frontend unit tests (Vitest)
+        run: npm test
       - name: Production Vite build
         run: npm run build
