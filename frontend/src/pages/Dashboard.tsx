@@ -2,19 +2,20 @@ import { useEffect, useState } from 'react'
 
 /** Живые цифры: 0 → значение за ~0.8с */
 function CountUp({ value }: { value: number }) {
+  const safeValue = Math.max(0, Number.isFinite(value) ? value : 0)
   const [n, setN] = useState(0)
   useEffect(() => {
     let raf = 0
     const t0 = performance.now()
     const dur = 800
     const step = (t: number) => {
-      const p = Math.min(1, (t - t0) / dur)
-      setN(Math.round(value * (1 - Math.pow(1 - p, 3))))
+      const p = Math.min(1, Math.max(0, (t - t0) / dur))
+      setN(Math.max(0, Math.round(safeValue * (1 - Math.pow(1 - p, 3)))))
       if (p < 1) raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-  }, [value])
+  }, [safeValue])
   return <>{n}</>
 }
 import client from '../api/client'

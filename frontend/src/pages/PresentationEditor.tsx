@@ -596,6 +596,8 @@ export default function PresentationEditor() {
 
   const canvasScale = Math.max(0.25, (zoom / 100) * canvasFit)
 
+  const saveRef = useRef<(silent?: boolean) => void | Promise<void>>(() => {})
+
   // Горячие клавиши редактора
   useEffect(() => {
     if (slideshow || showPreview) return
@@ -1578,9 +1580,11 @@ export default function PresentationEditor() {
     setSaving(false); savingRef.current = false
   }
 
+  saveRef.current = save
+
   useEffect(() => {
     if (isNew || !id) return
-    const iv = setInterval(() => { if (dirty && !savingRef.current) save(true) }, 5000)
+    const iv = setInterval(() => { if (dirty && !savingRef.current) saveRef.current(true) }, 5000)
     return () => clearInterval(iv)
   }, [isNew, id, dirty])
 

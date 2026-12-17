@@ -31,6 +31,7 @@
 
 ## 🆕 Что нового
 
+- 🗣️ **BilimLingua (Кыргызтест A1–C1 + IELTS Academic A1–C2).** Фонетический тренажёр кыргызских звуков `ө / ү / ң` (16-порядковый LPC-анализ формант `F1/F2/F3`, шкала Барка и детектор назальности), экзамены с проверкой эссе, диалогов и говорения (диктовка голосом + печать TRF-сертификата) и синхронизация результатов в портфолио.
 - 📓 **Э-Күндөлүк (Электронный журнал и единый дневник по стандартам КР).** Календарный журнал с 6 официальными типами работ и весами МОиН КР, двойными оценками (`5/4`), режимом быстрого штампа и клавиатурного ввода, посещаемостью (`НБ / Опоз / Бол / Уваж`), четвертными/годовыми/экзаменационными оценками (авторасчёт, правило `<3` оценок, блокировка четверти), официальной аналитикой **Чейрек Отчет** (`% качества`, `% успеваемости`, `% СОУ` Симонова, CSV-экспорт), кабинетом классного руководителя (**Мой класс**: табель, подгруппы, характеристики), справочником **БОП/БУП** и единым дневником ученика и родителя с серверной синхронизацией отметок ДЗ (`HomeworkCheck`).
 - 🧩 **«БАГ = ФИЧА» — генератор v4.** 60 авторских архетипов, «Хардкор» по умолчанию, цикл из **22 уровней без повторов**, память на 12 раскладок и 6 архетипов — переживает F5. Плюс редактор собственных уровней.
 - 🏔️ **«Кыргыз Монополия» 3D.** 7 областей + Бишкек VIP, 3D-кубики, аэропорты, Токтогульская ГЭС, юрты и курорты, аукционы и джекпот на джайлоо; игра с ботами или 2–4 игрока на одном экране.
@@ -162,7 +163,7 @@
 
 ```text
 edu-platform/
-├── apps/                        # 10 Django-приложений
+├── apps/                        # 12 Django-приложений
 │   ├── accounts/                # пользователи, роли, JWT, админ-API, аудит, привязка родителей
 │   ├── assessments/             # тесты, античит, автогенерация, Школьная Мафия Live (WS)
 │   ├── board/                   # сохранение и рендер 2D/3D досок
@@ -171,7 +172,9 @@ edu-platform/
 │   ├── code/                    # запуск кода (HTTP + WebSocket ws/run), SQL-задачи
 │   ├── content/                 # файлы, PDF/DOCX/Excel-превью, презентации, MediaBlob
 │   ├── lessons/                 # уроки-конструктор
+│   ├── lingua/                  # BilimLingua: LPC-фонетика, Кыргызтест A1–C1, IELTS Academic A1–C2
 │   ├── notes/                   # заметки с напоминаниями
+│   ├── portfolio/               # портфолио достижений и языковых сертификатов
 │   ├── school/                  # Э-Күндөлүк: журнал, четвертные, СОУ-отчёты, БОП, HomeworkCheck
 │   └── word/                    # мини-Word: документы, импорт/экспорт .docx
 ├── backend/                     # settings.py, asgi.py (HTTP + WS роутинг), urls.py
@@ -182,16 +185,17 @@ edu-platform/
 │       ├── components/          # Layout, AboutVisuals, PdfViewer, InlineFileReader, sql/
 │       ├── components/games/    # БАГ = ФИЧА (генератор/движок), Кыргыз Монополия, 3D-кубики
 │       ├── components/kundoluk/ # JournalTab, QuartersTab, AnalyticsTab, HomeroomTab, StudentDiaryView
+│       ├── components/lingua/   # IeltsSection (Кыргызтест + IELTS Academic, диктовка, TRF)
 │       ├── components/vscode/   # Pyodide-рантайм и шимы tkinter / turtle / pygame
 │       ├── context/             # LangContext + autoTranslate (RU/KG/EN), UIContext
-│       ├── pages/               # About, Dashboard, LessonBuilder, ClassroomDetail, Board,
-│       │                        # SqlLab, VSCodeEditor, BugIsFeature, KyrgyzMonopoly,
+│       ├── pages/               # About, Dashboard, BilimLingua, LessonBuilder, ClassroomDetail,
+│       │                        # Board, SqlLab, VSCodeEditor, BugIsFeature, KyrgyzMonopoly,
 │       │                        # AdminPanel, MafiaHost, MafiaPlay, Tests, Games...
 │       └── utils/               # shotGuard (анти-скриншот), sanitize, sfx
 ├── docker-compose.yml           # PostgreSQL + Redis + PgBouncer + Piston + backend
 ├── Dockerfile                   # production-образ бэкенда (migrate + daphne)
 ├── render.yaml                  # конфигурация деплоя на Render
-└── start-backend.ps1 / start-frontend.ps1
+└── LICENSE                      # MIT License
 ```
 
 ---
@@ -209,8 +213,13 @@ Copy-Item .env.example .env
 # 2. Запусти PostgreSQL + Redis (опционально; без них работает USE_SQLITE=1)
 docker compose up -d db redis
 
-# 3. Запусти бэкенд (миграции + Daphne HTTP/WebSocket на :8001)
-powershell -ExecutionPolicy Bypass -File start-backend.ps1
+# 3. Установи зависимости Python и примени миграции
+pip install -r requirements.txt
+$env:USE_SQLITE = "1"
+python manage.py migrate
+
+# 4. Запусти бэкенд (Daphne HTTP/WebSocket на :8001)
+daphne -b 127.0.0.1 -p 8001 backend.asgi:application
 ```
 
 В новом окне терминала подними фронтенд:
