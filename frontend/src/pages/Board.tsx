@@ -876,7 +876,7 @@ export default function Board({ embedded = false }: { embedded?: boolean } = {})
         <input
           value={title}
           onChange={e => setTitle(e.target.value)}
-          className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-sm font-semibold w-[140px] sm:w-[175px] focus:outline-none focus:border-indigo-500"
+          className={`px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-xs sm:text-sm font-semibold shrink-0 focus:outline-none focus:border-indigo-500 ${embedded ? 'w-[110px] sm:w-[130px]' : 'w-[140px] sm:w-[175px]'}`}
         />
         {draft && (
           <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-bold" title={t('board_draft_hint')}>
@@ -908,15 +908,15 @@ export default function Board({ embedded = false }: { embedded?: boolean } = {})
             <div className="w-px h-6 bg-slate-200 dark:bg-slate-700 hidden sm:block" />
 
             {/* Компактный выбор фона доски */}
-            <div className="relative" ref={bgMenuRef}>
+            <div className="relative shrink-0" ref={bgMenuRef}>
               <button
                 type="button"
                 onClick={() => setBgMenuOpen(v => !v)}
-                className="px-3 py-1.5 min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5"
+                className="px-2.5 py-1.5 min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
-                <Grid3X3 size={14} />
-                <span>Фон: {currentBgLabel}</span>
-                <ChevronDown size={13} className="opacity-60" />
+                <Grid3X3 size={14} className="shrink-0" />
+                <span>{embedded ? currentBgLabel : `Фон: ${currentBgLabel}`}</span>
+                <ChevronDown size={13} className="opacity-60 shrink-0" />
               </button>
               {bgMenuOpen && (
                 <div className="absolute left-0 top-full mt-1.5 z-[600] w-44 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl p-1 space-y-0.5">
@@ -941,9 +941,9 @@ export default function Board({ embedded = false }: { embedded?: boolean } = {})
             <button
               type="button"
               onClick={() => setGraphOpen(true)}
-              className="px-3 py-1.5 min-h-[36px] rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1.5 transition"
+              className="px-2.5 py-1.5 min-h-[36px] rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
             >
-              <TrendingUp size={14} /> График и оси
+              <TrendingUp size={14} className="shrink-0" /> {embedded ? 'График' : 'График и оси'}
             </button>
 
             <input
@@ -956,44 +956,44 @@ export default function Board({ embedded = false }: { embedded?: boolean } = {})
             <button
               type="button"
               onClick={() => imgInputRef.current?.click()}
-              className="px-3 py-1.5 min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition"
+              className="px-2.5 py-1.5 min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
             >
-              <ImageIcon size={14} /> Картинка
+              <ImageIcon size={14} className="shrink-0" /> Картинка
             </button>
 
             <button
               type="button"
               onClick={toggleLaserTool}
-              className={`px-3 py-1.5 min-h-[36px] rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition ${laserOn
+              className={`px-2.5 py-1.5 min-h-[36px] rounded-xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${laserOn
                 ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
                 : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50'
                 }`}
             >
-              <Sparkles size={14} /> Указка
+              <Sparkles size={14} className="shrink-0" /> Указка
             </button>
           </>
         )}
 
         {/* Правые действия */}
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex items-center gap-1.5 shrink-0">
           <button
             onClick={newBoard}
             title={t('board_new')}
-            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center"
+            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0"
           >
             <Plus size={16} />
           </button>
           <button
             onClick={download}
             title={t('board_download')}
-            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center"
+            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0"
           >
             <Download size={16} />
           </button>
           <button
             onClick={clearPage}
             title={t('board_clear_sheet')}
-            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 flex items-center justify-center"
+            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 flex items-center justify-center shrink-0"
           >
             <Trash2 size={16} />
           </button>
@@ -1001,24 +1001,25 @@ export default function Board({ embedded = false }: { embedded?: boolean } = {})
             <button
               onClick={() => { flushDraft(); setIsFullscreen(true) }}
               title={t('board_fullscreen_btn')}
-              className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center"
+              className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0"
             >
               <Maximize2 size={15} />
             </button>
           )}
           <button
             onClick={() => setShowBoards(v => !v)}
-            className="px-3 py-1.5 min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5"
+            title={t('board_mine')}
+            className="px-2.5 py-1.5 min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
-            <FolderOpen size={14} />
-            <span className="hidden xl:inline">{t('board_mine')}</span>
+            <FolderOpen size={14} className="shrink-0" />
+            {!embedded && <span className="hidden xl:inline">{t('board_mine')}</span>}
             <span className="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold">{boards.length}</span>
           </button>
           <button
             onClick={save}
-            className="px-3.5 py-1.5 min-h-[36px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition"
+            className="px-3 py-1.5 min-h-[36px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm whitespace-nowrap shrink-0 transition"
           >
-            <Save size={14} /> {t('save')}
+            <Save size={14} className="shrink-0" /> {t('save')}
           </button>
         </div>
       </div>

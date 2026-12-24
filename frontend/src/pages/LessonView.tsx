@@ -295,34 +295,75 @@ json.dumps({'out': _buf.getvalue(), 'err': _err})
   )
 }
 
-function getBlockMeta(block: any, related: any, idx: number) {
+function getBlockMeta(block: any, related: any, sameTypeIdx: number, sameTypeTotal: number) {
+  const numSuffix = sameTypeTotal > 1 ? ` ${sameTypeIdx + 1}` : ''
   switch (block.type) {
     case 'text':
-      return { icon: Type, short: block.data?.title?.trim()?.slice(0, 14) || `Текст ${idx + 1}`, color: 'text-indigo-600 dark:text-indigo-400' }
+      return {
+        icon: Type,
+        short: `Текст${numSuffix}`,
+        fullTitle: block.data?.title?.trim() || `Текст${numSuffix}`,
+        color: 'text-indigo-600 dark:text-indigo-400',
+      }
     case 'presentation': {
       const p = related.pres.find((x: any) => String(x.id) === String(block.data?.presentation_id))
-      return { icon: Presentation, short: p?.title?.slice(0, 14) || 'Презентация', color: 'text-orange-600 dark:text-orange-400' }
+      return {
+        icon: Presentation,
+        short: `Презентация${numSuffix}`,
+        fullTitle: p?.title || `Презентация${numSuffix}`,
+        color: 'text-orange-600 dark:text-orange-400',
+      }
     }
     case 'video':
-      return { icon: Video, short: 'Видео', color: 'text-purple-600 dark:text-purple-400' }
+      return {
+        icon: Video,
+        short: `Видео${numSuffix}`,
+        fullTitle: block.data?.title?.trim() || `Видео${numSuffix}`,
+        color: 'text-purple-600 dark:text-purple-400',
+      }
     case 'board':
-      return { icon: PenTool, short: 'Доска', color: 'text-emerald-600 dark:text-emerald-400' }
+      return {
+        icon: PenTool,
+        short: `Доска${numSuffix}`,
+        fullTitle: `Интерактивная доска 2D/3D${numSuffix}`,
+        color: 'text-emerald-600 dark:text-emerald-400',
+      }
     case 'word': {
       const w = (related.words || []).find((x: any) => String(x.id) === String(block.data?.word_id))
-      return { icon: FileText, short: w?.title?.slice(0, 13) || block.data?.title?.slice(0, 13) || 'Word', color: 'text-blue-600 dark:text-blue-400' }
+      return {
+        icon: FileText,
+        short: `Word${numSuffix}`,
+        fullTitle: w?.title || block.data?.title || `Word-документ${numSuffix}`,
+        color: 'text-blue-600 dark:text-blue-400',
+      }
     }
     case 'file': {
       const f = related.files.find((x: any) => String(x.id) === String(block.data?.file_id))
-      return { icon: Upload, short: f?.title?.slice(0, 13) || 'Файл', color: 'text-sky-600 dark:text-sky-400' }
+      return {
+        icon: Upload,
+        short: `Файл${numSuffix}`,
+        fullTitle: f?.title || `Файл${numSuffix}`,
+        color: 'text-sky-600 dark:text-sky-400',
+      }
     }
     case 'test': {
       const tst = related.tests.find((x: any) => String(x.id) === String(block.data?.test_id))
-      return { icon: FlaskConical, short: tst?.title?.slice(0, 13) || 'Тест', color: 'text-rose-600 dark:text-rose-400' }
+      return {
+        icon: FlaskConical,
+        short: `Тест${numSuffix}`,
+        fullTitle: tst?.title || `Тест${numSuffix}`,
+        color: 'text-rose-600 dark:text-rose-400',
+      }
     }
     case 'code':
-      return { icon: Code2, short: block.data?.title?.slice(0, 13) || 'Код', color: 'text-emerald-600 dark:text-emerald-400' }
+      return {
+        icon: Code2,
+        short: `Код${numSuffix}`,
+        fullTitle: block.data?.title?.trim() || `Код${numSuffix}`,
+        color: 'text-emerald-600 dark:text-emerald-400',
+      }
     default:
-      return { icon: FileText, short: block.type, color: 'text-slate-600' }
+      return { icon: FileText, short: block.type, fullTitle: block.type, color: 'text-slate-600' }
   }
 }
 
@@ -441,16 +482,23 @@ export default function LessonView() {
   const showQuickBoardInDock = canTeach() && !hasExplicitBoard
 
   const dockItems = useMemo(() => {
-    const items = blocks.map((b, i) => ({
-      key: String(i),
-      block: b,
-      meta: getBlockMeta(b, related, i),
-    }))
+    const totals: Record<string, number> = {}
+    blocks.forEach((b) => { totals[b.type] = (totals[b.type] || 0) + 1 })
+    const seen: Record<string, number> = {}
+    const items = blocks.map((b, i) => {
+      const stIdx = seen[b.type] || 0
+      seen[b.type] = stIdx + 1
+      return {
+        key: String(i),
+        block: b,
+        meta: getBlockMeta(b, related, stIdx, totals[b.type] || 1),
+      }
+    })
     if (showQuickBoardInDock) {
       items.push({
         key: QUICK_BOARD_KEY,
         block: { id: QUICK_BOARD_KEY, type: 'board', data: {} },
-        meta: { icon: PenTool, short: 'Доска', color: 'text-emerald-600 dark:text-emerald-400' },
+        meta: { icon: PenTool, short: 'Доска', fullTitle: 'Быстрая доска 2D/3D', color: 'text-emerald-600 dark:text-emerald-400' },
       })
     }
     return items
@@ -913,6 +961,7 @@ export default function LessonView() {
                 <button
                   key={it.key}
                   type="button"
+                  title={it.meta.fullTitle}
                   data-testid={`lesson-dock-${it.block.type}-${idx}`}
                   onClick={() => selectStageTab(it.key)}
                   className={`px-2.5 sm:px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
