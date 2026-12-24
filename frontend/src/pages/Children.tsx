@@ -112,7 +112,7 @@ export default function Children() {
   useEffect(() => {
     if (!diary) { setJrOpen({}); return }
     const o: Record<number, boolean> = {}
-    ;(diary.classes || []).slice(0, 2).forEach((c: any) => { o[c.classroom_id] = true })
+      ; (diary.classes || []).slice(0, 2).forEach((c: any) => { o[c.classroom_id] = true })
     setJrOpen(o)
   }, [diary])
 
@@ -187,7 +187,7 @@ export default function Children() {
   const scheduleByDay = useMemo(() => {
     const map: Record<number, ChildOverview['schedule']> = {}
     for (const sl of overview?.schedule || []) {
-      ;(map[sl.weekday] ||= []).push(sl)
+      ; (map[sl.weekday] ||= []).push(sl)
     }
     return map
   }, [overview])
@@ -278,11 +278,10 @@ export default function Children() {
           <div key={k.id} className="inline-flex items-center">
             <button
               onClick={() => { setSel(k.username); setFilter(null) }}
-              className={`px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold border transition flex items-center gap-2 ${
-                sel === k.username
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
-                  : 'bg-white dark:bg-slate-900 dark:text-white border-slate-200 dark:border-slate-700 hover:border-indigo-300'
-              }`}
+              className={`px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold border transition flex items-center gap-2 ${sel === k.username
+                ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
+                : 'bg-white dark:bg-slate-900 dark:text-white border-slate-200 dark:border-slate-700 hover:border-indigo-300'
+                }`}
             >
               <span>{k.first_name || k.username}</span>
               {k.avg != null && (
@@ -291,7 +290,7 @@ export default function Children() {
                 </span>
               )}
             </button>
-            {sel === k.username && (
+            {sel === k.username && kids.length > 1 && (
               <button
                 type="button"
                 onClick={() => handleUnlink(k.username, k.first_name || k.username)}
@@ -311,13 +310,12 @@ export default function Children() {
           {overview.alerts.map((al, idx) => (
             <div
               key={idx}
-              className={`rounded-2xl border p-3.5 flex items-start gap-3 ${
-                al.level === 'danger'
-                  ? 'bg-red-50 dark:bg-red-950/35 border-red-200 dark:border-red-800/70 text-red-800 dark:text-red-200'
-                  : al.level === 'warn'
+              className={`rounded-2xl border p-3.5 flex items-start gap-3 ${al.level === 'danger'
+                ? 'bg-red-50 dark:bg-red-950/35 border-red-200 dark:border-red-800/70 text-red-800 dark:text-red-200'
+                : al.level === 'warn'
                   ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-200'
                   : 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-200'
-              }`}
+                }`}
             >
               {al.level === 'ok' ? <CheckCircle2 size={18} className="shrink-0 mt-0.5" /> : <AlertTriangle size={18} className="shrink-0 mt-0.5" />}
               <div className="text-sm">
@@ -375,11 +373,10 @@ export default function Children() {
             key={tb.id}
             type="button"
             onClick={() => setTab(tb.id as any)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
-              tab === tb.id
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-300'
-            }`}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${tab === tb.id
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-300'
+              }`}
           >
             {tb.label}
           </button>
@@ -405,11 +402,10 @@ export default function Children() {
                 {overview.pending_tasks.map(task => (
                   <div
                     key={task.id}
-                    className={`p-3 rounded-xl border flex flex-wrap items-center gap-3 ${
-                      task.is_overdue
-                        ? 'bg-red-50/70 dark:bg-red-950/25 border-red-200 dark:border-red-900/70'
-                        : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
-                    }`}
+                    className={`p-3 rounded-xl border flex flex-wrap items-center gap-3 ${task.is_overdue
+                      ? 'bg-red-50/70 dark:bg-red-950/25 border-red-200 dark:border-red-900/70'
+                      : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
+                      }`}
                   >
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: task.classroom_color || '#6366f1' }} />
                     <div className="flex-1 min-w-[200px]">
@@ -424,11 +420,10 @@ export default function Children() {
                         )}
                       </div>
                     </div>
-                    <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                      task.is_overdue
-                        ? 'bg-red-600 text-white'
-                        : 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200'
-                    }`}>
+                    <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${task.is_overdue
+                      ? 'bg-red-600 text-white'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200'
+                      }`}>
                       {task.is_overdue ? 'Просрочено' : 'Ожидает сдачи'}
                     </span>
                   </div>
@@ -571,7 +566,7 @@ export default function Children() {
             <h2 className="font-bold flex items-center gap-2 dark:text-white">
               <FlaskConical size={17} className="text-violet-600" /> История прохождения тестов
             </h2>
-            <Link to={sel ? `/portfolio?user=${encodeURIComponent(sel)}` : '/portfolio'} className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+            <Link to="/portfolio" className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
               Портфолио достижений →
             </Link>
           </div>
@@ -631,12 +626,11 @@ export default function Children() {
                     <div key={i} className="flex items-center gap-2 text-xs dark:text-slate-300 py-1 border-b border-slate-100 dark:border-slate-800 last:border-0">
                       <span className="font-semibold w-20">{r.date}</span>
                       <span className="text-slate-500 flex-1 truncate">{r.classroom_title}</span>
-                      <span className={`px-2 py-0.5 rounded-md font-bold ${
-                        r.status === 'present' ? 'bg-emerald-100 text-emerald-700'
+                      <span className={`px-2 py-0.5 rounded-md font-bold ${r.status === 'present' ? 'bg-emerald-100 text-emerald-700'
                         : r.status === 'absent' ? 'bg-red-100 text-red-700'
-                        : r.status === 'late' ? 'bg-amber-100 text-amber-700'
-                        : 'bg-slate-200 text-slate-600'
-                      }`}>
+                          : r.status === 'late' ? 'bg-amber-100 text-amber-700'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}>
                         {r.status === 'present' ? 'Был' : r.status === 'absent' ? 'Не был' : r.status === 'late' ? 'Опоздал' : 'Освобождён'}
                       </span>
                     </div>

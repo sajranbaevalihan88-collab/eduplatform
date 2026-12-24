@@ -59,7 +59,7 @@ export default function MafiaHost() {
 
   useEffect(() => () => {
     if (pingRef.current) window.clearInterval(pingRef.current)
-    try { wsRef.current?.close() } catch {}
+    try { wsRef.current?.close() } catch { }
   }, [])
 
   // Плавный локальный тик таймера обсуждения (реагирует на каждое обновление state, включая «+30 сек»)
@@ -81,7 +81,7 @@ export default function MafiaHost() {
   }, [state?.phase, state?.discuss_paused, localDiscussRem > 0])
 
   const send = (payload: Record<string, any>) => {
-    try { wsRef.current?.send(JSON.stringify(payload)) } catch {}
+    try { wsRef.current?.send(JSON.stringify(payload)) } catch { }
   }
 
   const createRoom = async () => {
@@ -100,14 +100,14 @@ export default function MafiaHost() {
       setQrUrl(d.qr_data_url || '')
 
       if (pingRef.current) { window.clearInterval(pingRef.current); pingRef.current = null }
-      try { wsRef.current?.close() } catch {}
+      try { wsRef.current?.close() } catch { }
       const ws = new WebSocket(`${WS_BASE}/ws/mafia/${d.pin}/`)
       wsRef.current = ws
       ws.onopen = () => {
         ws.send(JSON.stringify({ type: 'host_join', secret: d.host_secret }))
         pingRef.current = window.setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) {
-            try { ws.send(JSON.stringify({ type: 'ping' })) } catch {}
+            try { ws.send(JSON.stringify({ type: 'ping' })) } catch { }
           }
         }, 25000)
       }
@@ -166,12 +166,12 @@ export default function MafiaHost() {
       setCopied(true)
       toast('Ссылка для входа скопирована', 'success')
       setTimeout(() => setCopied(false), 2000)
-    }).catch(() => {})
+    }).catch(() => { })
   }
 
   const closeRoom = () => {
     send({ type: 'close_room' })
-    try { wsRef.current?.close() } catch {}
+    try { wsRef.current?.close() } catch { }
     wsRef.current = null
     setPin('')
     setState(null)
@@ -327,13 +327,12 @@ export default function MafiaHost() {
   const canStart = players.length >= 4 && totalSpecial <= players.length && mafiaTotal >= 1 && mafiaTotal < (players.length - mafiaTotal)
 
   return (
-    <div className={`min-h-[calc(100vh-80px)] rounded-3xl p-4 sm:p-6 space-y-5 transition-colors duration-500 ${
-      isNight
-        ? 'bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-950 text-white'
-        : isFinished
-          ? 'bg-gradient-to-br from-slate-900 via-indigo-950 to-emerald-950 text-white'
-          : 'bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white'
-    }`}>
+    <div className={`min-h-[calc(100vh-80px)] rounded-3xl p-4 sm:p-6 space-y-5 transition-colors duration-500 ${isNight
+      ? 'bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-950 text-white'
+      : isFinished
+        ? 'bg-gradient-to-br from-slate-900 via-indigo-950 to-emerald-950 text-white'
+        : 'bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white'
+      }`}>
       {/* Верхняя строка управления */}
       <div className="flex flex-wrap items-center gap-2.5 justify-between border-b border-white/10 pb-3.5">
         <div className="flex items-center gap-3 min-w-0">
@@ -357,11 +356,10 @@ export default function MafiaHost() {
             <button
               type="button"
               onClick={() => setProjectorMode(v => !v)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition ${
-                projectorMode
-                  ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
-                  : 'bg-amber-500/20 border-amber-400/50 text-amber-200'
-              }`}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition ${projectorMode
+                ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
+                : 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                }`}
               title="В режиме проектора тайные роли и ночные цели скрыты от класса"
             >
               {projectorMode ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -548,15 +546,14 @@ export default function MafiaHost() {
           {/* Левая колонка: Главный экран фазы + Кнопки ведущего */}
           <div className="lg:col-span-7 space-y-4">
             {/* Карточка текущей фазы */}
-            <div className={`rounded-2xl p-5 sm:p-6 border shadow-xl space-y-4 ${
-              isNight
-                ? 'bg-indigo-950/70 border-indigo-500/35'
-                : isFinished
-                  ? state.winner === 'town'
-                    ? 'bg-emerald-950/70 border-emerald-400/40'
-                    : 'bg-rose-950/70 border-rose-400/40'
-                  : 'bg-white/10 border-white/15'
-            }`}>
+            <div className={`rounded-2xl p-5 sm:p-6 border shadow-xl space-y-4 ${isNight
+              ? 'bg-indigo-950/70 border-indigo-500/35'
+              : isFinished
+                ? state.winner === 'town'
+                  ? 'bg-emerald-950/70 border-emerald-400/40'
+                  : 'bg-rose-950/70 border-rose-400/40'
+                : 'bg-white/10 border-white/15'
+              }`}>
               {phase === 'role_reveal' && (
                 <>
                   <div className="text-xs font-bold uppercase tracking-widest text-indigo-300">Знакомство с ролями</div>
@@ -587,29 +584,25 @@ export default function MafiaHost() {
 
                   {/* Статус готовности ролей (безопасно для проектора!) */}
                   <div className="flex flex-wrap gap-2">
-                    <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
-                      np.mafia_done > 0 ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/5 border-white/15 text-slate-300'
-                    }`}>
+                    <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${np.mafia_done > 0 ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/5 border-white/15 text-slate-300'
+                      }`}>
                       🕶️ Мафия: {np.mafia_done || 0}/{np.mafia_total || 0} {np.mafia_done > 0 && <CheckCircle2 size={13} />}
                     </span>
                     {np.don_total > 0 && (
-                      <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
-                        np.don_done > 0 ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/5 border-white/15 text-slate-300'
-                      }`}>
+                      <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${np.don_done > 0 ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/5 border-white/15 text-slate-300'
+                        }`}>
                         🎩 Дон: {np.don_done || 0}/{np.don_total}
                       </span>
                     )}
                     {np.doctor_total > 0 && (
-                      <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
-                        np.doctor_done >= np.doctor_total ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/5 border-white/15 text-slate-300'
-                      }`}>
+                      <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${np.doctor_done >= np.doctor_total ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/5 border-white/15 text-slate-300'
+                        }`}>
                         🩺 Доктор: {np.doctor_done || 0}/{np.doctor_total}
                       </span>
                     )}
                     {np.sheriff_total > 0 && (
-                      <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
-                        np.sheriff_done >= np.sheriff_total ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/5 border-white/15 text-slate-300'
-                      }`}>
+                      <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${np.sheriff_done >= np.sheriff_total ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/5 border-white/15 text-slate-300'
+                        }`}>
                         ⭐ Шериф: {np.sheriff_done || 0}/{np.sheriff_total}
                       </span>
                     )}
@@ -640,11 +633,10 @@ export default function MafiaHost() {
                   <button
                     type="button"
                     onClick={() => send({ type: 'end_night' })}
-                    className={`w-full sm:w-auto px-6 py-3.5 rounded-2xl font-display font-bold text-base flex items-center justify-center gap-2 shadow-lg transition ${
-                      np.all_key_ready
-                        ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                        : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
-                    }`}
+                    className={`w-full sm:w-auto px-6 py-3.5 rounded-2xl font-display font-bold text-base flex items-center justify-center gap-2 shadow-lg transition ${np.all_key_ready
+                      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                      : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
+                      }`}
                   >
                     <Sun size={18} /> {np.all_key_ready ? 'Все походили — Объявить Утро!' : 'Завершить ночь (Утро)'}
                   </button>
@@ -686,9 +678,8 @@ export default function MafiaHost() {
                       <h2 className="font-display font-extrabold text-2xl sm:text-3xl">💬 Кто в городе Мафия?</h2>
                       <p className="text-slate-300 text-sm mt-1">Игроки обсуждают аргументы, алиби и подозрения вслух.</p>
                     </div>
-                    <div className={`px-5 py-3 rounded-2xl font-mono font-black text-3xl sm:text-4xl border ${
-                      localDiscussRem <= 10 ? 'bg-rose-500/25 border-rose-400/50 text-rose-200' : 'bg-white/10 border-white/15 text-white'
-                    }`}>
+                    <div className={`px-5 py-3 rounded-2xl font-mono font-black text-3xl sm:text-4xl border ${localDiscussRem <= 10 ? 'bg-rose-500/25 border-rose-400/50 text-rose-200' : 'bg-white/10 border-white/15 text-white'
+                      }`}>
                       {fmtTime(localDiscussRem)}
                     </div>
                   </div>
@@ -836,11 +827,10 @@ export default function MafiaHost() {
                 return (
                   <div
                     key={p.id}
-                    className={`p-2.5 rounded-xl border flex items-center gap-2.5 transition ${
-                      p.alive
-                        ? 'bg-slate-950/60 border-white/10'
-                        : 'bg-slate-950/30 border-white/5 opacity-55 grayscale'
-                    }`}
+                    className={`p-2.5 rounded-xl border flex items-center gap-2.5 transition ${p.alive
+                      ? 'bg-slate-950/60 border-white/10'
+                      : 'bg-slate-950/30 border-white/5 opacity-55 grayscale'
+                      }`}
                   >
                     <LiveAvatar code={p.avatar} size="sm" />
                     <div className="min-w-0 flex-1">

@@ -143,7 +143,7 @@ export default function MyLessons() {
                 {!l.is_public && (
                   <button onClick={() => publishLesson(l.id)} disabled={busy === 'l' + l.id} className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50">{busy === 'l' + l.id ? '...' : t('my_lessons_publish')}</button>
                 )}
-                <button onClick={e=>del(e,'lessons',l.id)} className="ml-auto p-1.5 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/50"><Trash2 size={14}/></button>
+                <button onClick={e => del(e, 'lessons', l.id)} className="ml-auto p-1.5 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/50"><Trash2 size={14} /></button>
               </div>
             </div>
           ))}
@@ -162,7 +162,7 @@ export default function MyLessons() {
           {filteredPres.map(p => (
             <div key={p.id} className="bg-white dark:bg-slate-900 dark:border dark:border-slate-800 rounded-2xl border p-4 hover:shadow-md transition">
               <div className="flex items-start gap-2">
-                <span className="p-2 rounded-xl bg-orange-50 dark:bg-orange-950/50 text-orange-500 dark:text-orange-400 shrink-0"><PresIcon size={16}/></span>
+                <span className="p-2 rounded-xl bg-orange-50 dark:bg-orange-950/50 text-orange-500 dark:text-orange-400 shrink-0"><PresIcon size={16} /></span>
                 <h3 className="font-bold line-clamp-2 flex-1 dark:text-white">{p.title}</h3>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
@@ -185,7 +185,7 @@ export default function MyLessons() {
                 {!p.is_public && (
                   <button onClick={() => publishPres(p.id)} disabled={busy === 'p' + p.id} className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50">{busy === 'p' + p.id ? '...' : t('my_lessons_publish')}</button>
                 )}
-                <button onClick={e=>del(e,'presentations',p.id)} className="ml-auto p-1.5 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/50"><Trash2 size={14}/></button>
+                <button onClick={e => del(e, 'presentations', p.id)} className="ml-auto p-1.5 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/50"><Trash2 size={14} /></button>
               </div>
             </div>
           ))}

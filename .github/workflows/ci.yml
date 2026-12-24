@@ -27,8 +27,8 @@ jobs:
         run: python manage.py check
       - name: Check pending migrations
         run: python manage.py makemigrations --check --dry-run
-      - name: Run full backend test suites (Security, Kundoluk, BilimLingua, E2E, Word, Content)
-        run: python manage.py test apps.tests_security apps.school.tests_kundoluk apps.lingua.tests apps.tests_production_e2e apps.word.tests apps.content.tests --verbosity=2
+      - name: Run full backend test suites (Security, Kundoluk, BilimLingua, Duolingo, E2E, Word, Content)
+        run: python manage.py test apps.tests_security apps.school.tests_kundoluk apps.lingua.tests apps.duolingo.tests apps.tests_production_e2e apps.word.tests apps.content.tests --verbosity=2
 
   frontend-typecheck-and-build:
     runs-on: ubuntu-latest

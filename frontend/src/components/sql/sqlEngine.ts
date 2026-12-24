@@ -36,7 +36,7 @@ function terminateSharedWorker(markFailed: boolean, reason: string) {
   }
   pendingRpc.clear()
   if (w) {
-    try { w.terminate() } catch {}
+    try { w.terminate() } catch { }
   }
 }
 
@@ -175,7 +175,7 @@ export class SqlLabSession {
       try {
         await fallbackPg.exec('DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;')
       } catch {
-        try { await fallbackPg?.close() } catch {}
+        try { await fallbackPg?.close() } catch { }
         fallbackPg = null
         await this.ensureFallbackPg()
       }
@@ -263,7 +263,7 @@ export class SqlLabSession {
         const notices: SqlCommandNote[] = []
         if (results.length === 0) {
           let mod = 0
-          try { mod = this.sqliteDb!.getRowsModified() } catch {}
+          try { mod = this.sqliteDb!.getRowsModified() } catch { }
           notices.push({ command: 'OK', rowCount: mod })
         }
         return {
@@ -362,7 +362,7 @@ export class SqlLabSession {
             const safeIdent = name.replace(/"/g, '""')
             const cnt = await fallbackPg.query(`SELECT COUNT(*)::int AS c FROM "public"."${safeIdent}"`)
             rowCount = Number(cnt.rows?.[0]?.c || 0)
-          } catch {}
+          } catch { }
           out.push({ name, kind, rowCount, columns: colsByTable.get(name) || [] })
         }
         return out
@@ -389,7 +389,7 @@ export class SqlLabSession {
                 fkMap.set(String(fk[3]), { table: String(fk[2]), column: String(fk[4] || 'id') })
               }
             }
-          } catch {}
+          } catch { }
           const columns: TableColumnInfo[] = []
           try {
             const cols = this.sqliteDb.exec(`PRAGMA table_info("${safe}")`)
@@ -406,12 +406,12 @@ export class SqlLabSession {
                 })
               }
             }
-          } catch {}
+          } catch { }
           let rowCount = 0
           try {
             const cnt = this.sqliteDb.exec(`SELECT COUNT(*) FROM "${safe}"`)
             rowCount = Number(cnt?.[0]?.values?.[0]?.[0] || 0)
-          } catch {}
+          } catch { }
           out.push({ name, kind, rowCount, columns })
         }
         return out
@@ -423,7 +423,7 @@ export class SqlLabSession {
 
   private async closeSqlite() {
     if (this.sqliteDb) {
-      try { this.sqliteDb.close() } catch {}
+      try { this.sqliteDb.close() } catch { }
       this.sqliteDb = null
     }
   }

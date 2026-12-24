@@ -89,5 +89,6 @@ urlpatterns = [
     path('live-mafia/create/', MafiaCreateView.as_view(), name='live-mafia-create'),
     path('live-mafia/check/<str:pin>/', MafiaCheckView.as_view(), name='live-mafia-check'),
     path('lingua/', include('apps.lingua.urls')),
+    path('duo/', include('apps.duolingo.urls')),
     path('', include(router.urls)),
 ]

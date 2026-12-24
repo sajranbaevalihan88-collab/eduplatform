@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     'apps.notes',
     'apps.word',
     'apps.lingua',
+    'apps.duolingo',
 ]
 
 MIDDLEWARE = [

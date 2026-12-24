@@ -69,6 +69,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     return ()=>{ document.removeEventListener('mousedown', onDoc); window.removeEventListener('keydown', onEsc) }
   },[showLang])
   const isGameFull = /^\/games\/.+/.test(loc.pathname)
+  const isLab3DFull = /^\/labs-3d\/.+/.test(loc.pathname)
+  const isFullViewport = isGameFull || isLab3DFull
   // Подходящая фоновая музыка для каждой игры (SoundMemory — слуховая игра, без фона)
   const gameTrack: BgMusicStyle | null =
     loc.pathname.startsWith('/games/arkan') ? 'arkan'
@@ -100,13 +102,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   // Админ-аккаунт: админские фичи + предметы/уроки/тесты/книжки + классы + игры.
   const isAdminUser = !!me && (me.role === 'admin' || me.is_staff || me.is_superuser)
   const adminLimited = me?.role === 'admin'
-  const ADMIN_ALLOWED = new Set(['/', '/dashboard', '/admin-panel', '/subjects', '/tests', '/classes', '/kundoluk', '/my-lessons', '/games', '/about', '/programs', '/messages', '/portfolio', '/ai-assistant'])
-  const PARENT_ALLOWED = new Set(['/', '/children', '/kundoluk', '/games', '/about', '/messages', '/portfolio'])
+  const ADMIN_ALLOWED = new Set(['/', '/dashboard', '/admin-panel', '/subjects', '/duo-courses', '/labs-3d', '/tests', '/classes', '/kundoluk', '/my-lessons', '/games', '/about', '/programs', '/messages', '/portfolio', '/ai-assistant'])
+  const PARENT_ALLOWED = new Set(['/', '/children', '/kundoluk', '/labs-3d', '/games', '/about', '/messages', '/portfolio'])
   const items = [
     ...(!me ? [{ to: '/', label: t('home'), icon: Sparkles }] : []),
     { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
     ...(isAdminUser ? [{ to: '/admin-panel', label: 'Админ-панель', icon: ShieldCheck }] : []),
     { to: '/subjects', label: t('subjects'), icon: BookOpen },
+    { to: '/duo-courses', label: lang === 'kg' ? 'Курстар (A1–C2)' : lang === 'en' ? 'Courses (A1–C2)' : 'Курсы (A1–C2)', icon: Sparkles },
+    { to: '/labs-3d', label: lang === 'kg' ? '3D-лабораториялар' : lang === 'en' ? '3D Labs' : '3D-лаборатории', icon: FlaskConical },
     // Мои уроки — приватные уроки учителя (у ученика раздела нет)
     ...(!student && !isParent ? [{ to: '/my-lessons', label: t('my_lessons'), icon: FolderLock }] : []),
     { to: '/presentations', label: t('presentations'), icon: Presentation },
@@ -322,7 +326,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       >{t('skip_navigation')}</a>
       <div aria-live="assertive" aria-atomic="true" role="status" className="sr-only">{announce}</div>
       {/* Sidebar desktop */}
-      {(!isGameFull && !hideSidebar) ? (
+      {(!isFullViewport && !hideSidebar) ? (
       <aside aria-label={t('main_navigation')} className="hidden lg:flex print:hidden w-[280px] bg-white/95 dark:bg-slate-900/95 border-r border-slate-200/80 dark:border-slate-800 flex-col sticky top-0 h-screen shadow-sm">
         <div className="h-[64px] flex items-center gap-3 px-6 border-b border-slate-100 dark:border-slate-700">
           <img src="/logo.svg" alt="EduPlatform" className="w-10 h-10 shrink-0 drop-shadow-md" />
@@ -366,7 +370,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           )}
         </div>
       </aside>
-      ) : (!isGameFull ? (
+      ) : (!isFullViewport ? (
         <button onClick={toggleSidebar} className="hidden lg:flex fixed left-4 top-4 z-30 p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 shadow-lg btn-hover" title={t('show_tabs')}><PanelLeft size={18}/></button>
       ) : null)}
 
@@ -412,8 +416,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <div className={`flex-1 min-w-0 ${loc.pathname.startsWith('/board') ? 'flex flex-col h-screen' : ''}`}>
-        {!loc.pathname.startsWith('/board') && !isGameFull && (
+      <div className={`flex-1 min-w-0 ${loc.pathname.startsWith('/board') || isLab3DFull ? 'flex flex-col h-[100dvh] overflow-hidden' : ''}`}>
+        {!loc.pathname.startsWith('/board') && !isFullViewport && (
         <header className="print:hidden min-h-[calc(64px+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-1.5 sm:gap-2 px-2 sm:px-4 lg:px-8 sticky top-0 z-40 shadow-sm">
           <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
             <button className="lg:hidden shrink-0 w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-white hover:bg-white dark:hover:bg-slate-700 hover:shadow-md transition-all flex items-center justify-center" onClick={()=>setOpen(true)} aria-label={t('open_menu')} aria-expanded={open} aria-controls="mobile-drawer"><Menu size={18}/></button>
@@ -481,8 +485,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         )}
-        <main id="main-content" tabIndex={-1} key={loc.pathname} className={loc.pathname.startsWith('/board') ? 'flex-1 min-h-0 w-full page-enter' : isGameFull ? 'w-full min-h-screen pb-24 lg:pb-0 page-enter relative' : 'p-4 pb-28 lg:p-8 max-w-[1400px] mx-auto page-enter overflow-x-clip print:p-0 print:pb-0 print:max-w-none print:overflow-visible'}>{children}</main>
-        {!loc.pathname.startsWith('/board') && !isGameFull && (
+        <main id="main-content" tabIndex={-1} key={loc.pathname} className={loc.pathname.startsWith('/board') || isLab3DFull ? 'flex-1 min-h-0 w-full h-full overflow-hidden' : isGameFull ? 'w-full min-h-screen pb-24 lg:pb-0 page-enter relative' : 'p-4 pb-28 lg:p-8 max-w-[1400px] mx-auto page-enter overflow-x-clip print:p-0 print:pb-0 print:max-w-none print:overflow-visible'}>{children}</main>
+        {!loc.pathname.startsWith('/board') && !isFullViewport && (
           <nav id="bottom-navigation" aria-label={t('mobile_navigation')} className="lg:hidden print:hidden fixed bottom-0 inset-x-0 z-30 flex items-stretch justify-around gap-1 px-1.5 pt-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 pb-[calc(4px+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
             {bottomItems.map(it => (
               <Link key={it.to} to={it.to} aria-current={isActive(it.to) ? 'page' : undefined}

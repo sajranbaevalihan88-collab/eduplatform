@@ -112,10 +112,27 @@ const ConnectFour = lazy(() => import('./pages/ConnectFour'))
 const Blocade = lazy(() => import('./pages/Blocade'))
 const BugIsFeature = lazy(() => import('./pages/BugIsFeature'))
 const KyrgyzMonopoly = lazy(() => import('./pages/KyrgyzMonopoly'))
+const PresidentSimGame = lazy(() => import('./pages/games/presidentSim/PresidentSimGame'))
 const LiveQuizHost = lazy(() => import('./pages/LiveQuizHost'))
 const LiveQuizPlay = lazy(() => import('./pages/LiveQuizPlay'))
 const MafiaHost = lazy(() => import('./pages/MafiaHost'))
 const MafiaPlay = lazy(() => import('./pages/MafiaPlay'))
+const DuoCoursesHome = lazy(() => import('./pages/duolingo/DuoCoursesHome'))
+const DuoCoursePathPage = lazy(() => import('./pages/duolingo/DuoCoursePathPage'))
+const DuoLessonPlayer = lazy(() => import('./pages/duolingo/DuoLessonPlayer'))
+const DuoCertificatePage = lazy(() => import('./pages/duolingo/DuoCertificatePage'))
+const DuoStudioPage = lazy(() => import('./pages/duolingo/DuoStudioPage'))
+const Labs3DCatalog = lazy(() => import('./pages/labs3d/Labs3DCatalog'))
+const PhysicsLab3D = lazy(() => import('./pages/labs3d/PhysicsLab3D'))
+const CircuitLab3D = lazy(() => import('./pages/labs3d/CircuitLab3D'))
+const ChemistryLab3D = lazy(() => import('./pages/labs3d/ChemistryLab3D'))
+const SolarSystemLab3D = lazy(() => import('./pages/labs3d/SolarSystemLab3D'))
+const MathLab3D = lazy(() => import('./pages/labs3d/MathLab3D'))
+const TreeLab3D = lazy(() => import('./pages/labs3d/TreeLab3D'))
+const ComputerLab3D = lazy(() => import('./pages/labs3d/ComputerLab3D'))
+const CellLab3D = lazy(() => import('./pages/labs3d/CellLab3D'))
+const EarthVolcanoLab3D = lazy(() => import('./pages/labs3d/EarthVolcanoLab3D'))
+const StateSimLab3D = lazy(() => import('./pages/labs3d/StateSimLab3D'))
 
 export default function App() {
   return (
@@ -158,6 +175,23 @@ export default function App() {
                 <Route path="/diary" element={<PrivateRoute><Diary /></PrivateRoute>} />
                 <Route path="/kundoluk" element={<PrivateRoute><Kundoluk /></PrivateRoute>} />
                 <Route path="/bilimlingua" element={<PrivateRoute><BilimLingua /></PrivateRoute>} />
+                <Route path="/duo-courses" element={<PrivateRoute><DuoCoursesHome /></PrivateRoute>} />
+                <Route path="/duo-courses/:slug" element={<PrivateRoute><DuoCoursePathPage /></PrivateRoute>} />
+                <Route path="/duo-courses/:slug/level/:levelNum" element={<PrivateRoute><DuoLessonPlayer /></PrivateRoute>} />
+                <Route path="/duo-courses/placement/:slug" element={<PrivateRoute><DuoLessonPlayer isPlacement /></PrivateRoute>} />
+                <Route path="/duo-studio" element={<TeacherRoute><DuoStudioPage /></TeacherRoute>} />
+                <Route path="/duo-verify/:code" element={<DuoCertificatePage />} />
+                <Route path="/labs-3d" element={<Labs3DCatalog />} />
+                <Route path="/labs-3d/physics" element={<PhysicsLab3D />} />
+                <Route path="/labs-3d/circuit" element={<CircuitLab3D />} />
+                <Route path="/labs-3d/chemistry" element={<ChemistryLab3D />} />
+                <Route path="/labs-3d/solar" element={<SolarSystemLab3D />} />
+                <Route path="/labs-3d/math" element={<MathLab3D />} />
+                <Route path="/labs-3d/tree" element={<TreeLab3D />} />
+                <Route path="/labs-3d/computer" element={<ComputerLab3D />} />
+                <Route path="/labs-3d/cell" element={<CellLab3D />} />
+                <Route path="/labs-3d/earth" element={<EarthVolcanoLab3D />} />
+                <Route path="/labs-3d/economy" element={<StateSimLab3D />} />
 
                 <Route path="/children" element={<PrivateRoute><Children /></PrivateRoute>} />
                 <Route path="/admin-panel" element={<PrivateRoute><AdminPanel /></PrivateRoute>} />
@@ -179,6 +213,7 @@ export default function App() {
                 <Route path="/games/blocade" element={<Blocade />} />
                 <Route path="/games/bug-feature" element={<BugIsFeature />} />
                 <Route path="/games/kyrgyz-monopoly" element={<KyrgyzMonopoly />} />
+                <Route path="/games/president-sim" element={<PresidentSimGame />} />
                 <Route path="/live" element={<LiveQuizPlay />} />
                 <Route path="/live/host" element={<TeacherRoute><LiveQuizHost /></TeacherRoute>} />
                 <Route path="/mafia" element={<MafiaPlay />} />

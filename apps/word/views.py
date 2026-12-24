@@ -128,37 +128,19 @@ class _Sanitizer(HTMLParser):
                 # Валидируем и пересобираем JSON-метаданные макета по строгому белому списку (защита от CSS-инъекций)
                 try:
                     import json as _wjson
-                    from urllib.parse import unquote as _unquote
-                    decoded_meta = _unquote(meta_val)
-                    raw_m = _wjson.loads(decoded_meta)
+                    raw_m = _wjson.loads(meta_val)
                     if isinstance(raw_m, dict):
                         safe_m = {}
                         if raw_m.get('ps') in ('A3', 'A4', 'A5'):
                             safe_m['ps'] = raw_m['ps']
-                        ori = raw_m.get('ori') or raw_m.get('o')
-                        if ori in ('portrait', 'landscape'):
-                            safe_m['ori'] = ori
-                        if raw_m.get('pb') in ('none', 'thin', 'solid', 'double', 'shadow', 'dashed', 'gold', 'frame'):
+                        if raw_m.get('o') in ('portrait', 'landscape'):
+                            safe_m['o'] = raw_m['o']
+                        if raw_m.get('pb') in ('none', 'thin', 'double', 'frame'):
                             safe_m['pb'] = raw_m['pb']
                         pbc = str(raw_m.get('pbc') or '').strip()
                         if re.fullmatch(r'#[0-9a-fA-F]{6}', pbc):
                             safe_m['pbc'] = pbc
-                        if 'pbw' in raw_m:
-                            try:
-                                safe_m['pbw'] = max(1, min(4, int(raw_m['pbw'])))
-                            except (TypeError, ValueError):
-                                pass
-                        cols = raw_m.get('cols', raw_m.get('c'))
-                        if cols is not None:
-                            try:
-                                safe_m['cols'] = max(1, min(3, int(cols)))
-                            except (TypeError, ValueError):
-                                pass
-                        if raw_m.get('mm') in ('normal', 'narrow', 'wide'):
-                            safe_m['mm'] = raw_m['mm']
-                        if raw_m.get('pt') in ('white', 'cream', 'sepia'):
-                            safe_m['pt'] = raw_m['pt']
-                        for knum, lo, hi in (('mt', 5, 60), ('mb', 5, 60), ('ml', 5, 60), ('mr', 5, 60)):
+                        for knum, lo, hi in (('mt', 5, 60), ('mb', 5, 60), ('ml', 5, 60), ('mr', 5, 60), ('c', 1, 3)):
                             if knum in raw_m:
                                 try:
                                     safe_m[knum] = max(lo, min(hi, int(raw_m[knum])))
@@ -170,14 +152,11 @@ class _Sanitizer(HTMLParser):
                                     safe_m[kflt] = round(max(lo, min(hi, float(raw_m[kflt]))), 2)
                                 except (TypeError, ValueError):
                                     pass
-                        ht_val = raw_m.get('ht') if isinstance(raw_m.get('ht'), str) else raw_m.get('hd')
-                        if isinstance(ht_val, str):
-                            safe_m['ht'] = re.sub(r'[<>"]', '', ht_val)[:120]
-                        for kstr in ('ft', 'wm'):
+                        for kstr in ('hd', 'ft', 'wm'):
                             if isinstance(raw_m.get(kstr), str):
                                 safe_m[kstr] = re.sub(r'[<>"]', '', raw_m[kstr])[:120]
                         if 'pn' in raw_m:
-                            safe_m['pn'] = 0 if raw_m['pn'] in (0, False, '0', 'false') else 1
+                            safe_m['pn'] = bool(raw_m['pn'])
                         clean_meta = _wjson.dumps(safe_m, ensure_ascii=False)
                         self.out.append(f'<div class="word-meta" data-word-meta="{escape(clean_meta, quote=True)}" style="display: none">')
                         self.div_stack.append(True)

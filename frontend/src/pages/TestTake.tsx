@@ -102,7 +102,7 @@ export default function TestTake() {
         const perQ = cached.time_per_question || 0
         if (perQ > 0) {
           const m: Record<string, number> = {}
-          ; (cached.questions || []).forEach((q: any) => { m[String(q.id)] = perQ })
+            ; (cached.questions || []).forEach((q: any) => { m[String(q.id)] = perQ })
           setLeftMap(m)
         }
       } else {

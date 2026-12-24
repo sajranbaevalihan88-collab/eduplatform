@@ -495,16 +495,16 @@ export default function TeacherAI() {
                       {stu.grades.map(g => (
                         <span key={g.assignment_id}
                           className={`text-xs px-2.5 py-1 rounded-lg border font-medium ${g.score != null
-                              ? (g.pct != null && g.pct >= 70
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-900/25 dark:border-emerald-800 dark:text-emerald-200'
-                                : g.pct != null && g.pct >= 50
-                                  ? 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-900/25 dark:border-amber-800 dark:text-amber-200'
-                                  : 'bg-red-50 border-red-200 text-red-700 dark:bg-red-900/25 dark:border-red-800 dark:text-red-300')
-                              : g.mark
-                                ? 'bg-slate-100 border-slate-300 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                                : g.status === 'overdue'
-                                  ? 'bg-red-50 border-red-200 text-red-600 dark:bg-red-900/20'
-                                  : 'bg-slate-50 border-slate-200 text-slate-400 dark:bg-slate-800/50 dark:border-slate-700'
+                            ? (g.pct != null && g.pct >= 70
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-900/25 dark:border-emerald-800 dark:text-emerald-200'
+                              : g.pct != null && g.pct >= 50
+                                ? 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-900/25 dark:border-amber-800 dark:text-amber-200'
+                                : 'bg-red-50 border-red-200 text-red-700 dark:bg-red-900/25 dark:border-red-800 dark:text-red-300')
+                            : g.mark
+                              ? 'bg-slate-100 border-slate-300 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                              : g.status === 'overdue'
+                                ? 'bg-red-50 border-red-200 text-red-600 dark:bg-red-900/20'
+                                : 'bg-slate-50 border-slate-200 text-slate-400 dark:bg-slate-800/50 dark:border-slate-700'
                             }`}>
                           {g.title}:{' '}
                           <b>
@@ -794,7 +794,7 @@ export default function TeacherAI() {
               isAdmin={getRole() === 'admin'}
               compact
               onRestored={() => {
-                client.get('/classrooms/school_analytics/').then(r => setSchoolStats(r.data)).catch(() => {})
+                client.get('/classrooms/school_analytics/').then(r => setSchoolStats(r.data)).catch(() => { })
               }}
             />
           </div>

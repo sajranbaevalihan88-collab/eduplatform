@@ -38,7 +38,7 @@ function loadCustomPacks(): CustomKahootPack[] {
 }
 
 function saveCustomPacks(list: CustomKahootPack[]) {
-  try { localStorage.setItem(CUSTOM_PACKS_KEY, JSON.stringify(list)) } catch {}
+  try { localStorage.setItem(CUSTOM_PACKS_KEY, JSON.stringify(list)) } catch { }
 }
 
 const OPT_STYLES = [
@@ -191,14 +191,14 @@ export default function LiveQuizHost() {
       const list = Array.isArray(r.data) ? r.data : (r.data?.results || [])
       setDbTests(list)
       if (!selTestId && list.length) setSelTestId(String(list[0].id))
-    }).catch(() => {})
+    }).catch(() => { })
   }
 
   useEffect(() => {
     loadDbTests()
     return () => {
       stopBgMusic()
-      try { wsRef.current?.close() } catch {}
+      try { wsRef.current?.close() } catch { }
     }
   }, [])
 
@@ -226,7 +226,7 @@ export default function LiveQuizHost() {
   }
 
   const sendWs = (obj: any) => {
-    try { wsRef.current?.send(JSON.stringify(obj)) } catch {}
+    try { wsRef.current?.send(JSON.stringify(obj)) } catch { }
   }
 
   // ── Операции Конструктора Кахут ──
@@ -499,7 +499,7 @@ export default function LiveQuizHost() {
       const r = await client.post('/live-quiz/create/', payload)
       setRoomInfo(r.data)
 
-      try { wsRef.current?.close() } catch {}
+      try { wsRef.current?.close() } catch { }
       const ws = new WebSocket(`${WS_BASE}/ws/quiz/${r.data.pin}/`)
       wsRef.current = ws
       let pingIv: number | null = null
@@ -507,7 +507,7 @@ export default function LiveQuizHost() {
         ws.send(JSON.stringify({ type: 'host_join', secret: r.data.host_secret }))
         pingIv = window.setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) {
-            try { ws.send(JSON.stringify({ type: 'ping' })) } catch {}
+            try { ws.send(JSON.stringify({ type: 'ping' })) } catch { }
           }
         }, 25000)
       }
@@ -614,7 +614,7 @@ export default function LiveQuizHost() {
   const resetToSetup = () => {
     stopBgMusic()
     setMusicOn(false)
-    try { wsRef.current?.close() } catch {}
+    try { wsRef.current?.close() } catch { }
     wsRef.current = null
     setRoomInfo(null); setPlayers([]); setCurQ(null); setRevealData(null); setPodiumData(null); setGoldEvents([]); setLiveLeaderboard([])
     setPhase('setup')
@@ -683,9 +683,8 @@ export default function LiveQuizHost() {
           <div className="flex items-center gap-2">
             {phase !== 'setup' && (
               <button type="button" onClick={toggleMusic}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border ${
-                  musicOn ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
-                }`}>
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border ${musicOn ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-white/10 text-white border-white/15 hover:bg-white/20'
+                  }`}>
                 {musicOn ? <Volume2 size={14} /> : <VolumeX size={14} />} {musicOn ? 'Музыка ВКЛ' : '🎵 Музыка лобби'}
               </button>
             )}
@@ -719,9 +718,8 @@ export default function LiveQuizHost() {
                   ] as [QuizMode, string, string, any][]).map(([k, title, sub]) => (
                     <button key={k} type="button" onClick={() => { setMode(k); sfx('ui.click') }}
                       data-testid={`lq-mode-${k}`}
-                      className={`p-3.5 rounded-2xl border-2 text-left transition relative ${
-                        mode === k ? 'bg-indigo-600 border-amber-400 shadow-lg' : 'bg-white/5 border-white/10 hover:bg-white/10'
-                      }`}>
+                      className={`p-3.5 rounded-2xl border-2 text-left transition relative ${mode === k ? 'bg-indigo-600 border-amber-400 shadow-lg' : 'bg-white/5 border-white/10 hover:bg-white/10'
+                        }`}>
                       {k === 'gold' && (
                         <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase">
                           Хит Blooket
@@ -740,9 +738,8 @@ export default function LiveQuizHost() {
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => { setSourceKind('builder'); sfx('ui.click') }}
                     data-testid="lq-tab-builder"
-                    className={`px-4 py-2.5 rounded-xl text-xs font-black border flex items-center gap-1.5 transition ${
-                      sourceKind === 'builder' ? 'bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 border-amber-300 shadow-lg' : 'bg-amber-500/15 text-amber-200 border-amber-400/30 hover:bg-amber-500/25'
-                    }`}>
+                    className={`px-4 py-2.5 rounded-xl text-xs font-black border flex items-center gap-1.5 transition ${sourceKind === 'builder' ? 'bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 border-amber-300 shadow-lg' : 'bg-amber-500/15 text-amber-200 border-amber-400/30 hover:bg-amber-500/25'
+                      }`}>
                     <Plus size={15} /> 🛠️ Создать свой Кахут (Конструктор)
                   </button>
                   {customPacks.length > 0 && (
@@ -841,9 +838,8 @@ export default function LiveQuizHost() {
                           key={idx}
                           type="button"
                           onClick={() => { setBCurIdx(idx); sfx('ui.click') }}
-                          className={`px-3 py-2 rounded-xl text-xs font-black shrink-0 border flex items-center gap-1.5 transition ${
-                            bCurIdx === idx ? 'bg-amber-400 text-slate-950 border-amber-300 shadow' : 'bg-slate-900 text-slate-300 border-white/10 hover:bg-white/10'
-                          }`}
+                          className={`px-3 py-2 rounded-xl text-xs font-black shrink-0 border flex items-center gap-1.5 transition ${bCurIdx === idx ? 'bg-amber-400 text-slate-950 border-amber-300 shadow' : 'bg-slate-900 text-slate-300 border-white/10 hover:bg-white/10'
+                            }`}
                         >
                           <span>#{idx + 1}</span>
                           <span className="max-w-[90px] truncate font-medium opacity-80">{q.text || 'Новый'}</span>
@@ -904,9 +900,8 @@ export default function LiveQuizHost() {
                                 onClick={() => { sfx('ui.click'); updateCurOpt(oIdx, { is_correct: !o.is_correct }) }}
                                 data-testid={`lq-opt-correct-${oIdx}`}
                                 title={o.is_correct ? 'Правильный ответ' : 'Отметить как правильный'}
-                                className={`w-9 h-9 rounded-xl flex items-center justify-center font-black transition shrink-0 ${
-                                  o.is_correct ? 'bg-white text-emerald-700 shadow' : 'bg-black/25 text-white/50 hover:text-white'
-                                }`}
+                                className={`w-9 h-9 rounded-xl flex items-center justify-center font-black transition shrink-0 ${o.is_correct ? 'bg-white text-emerald-700 shadow' : 'bg-black/25 text-white/50 hover:text-white'
+                                  }`}
                               >
                                 <CheckCircle2 size={20} />
                               </button>
@@ -942,9 +937,8 @@ export default function LiveQuizHost() {
                   <div className="grid sm:grid-cols-2 gap-2.5">
                     {customPacks.map(pk => (
                       <div key={pk.id} onClick={() => setSelCustomId(pk.id)}
-                        className={`p-3.5 rounded-2xl border text-left cursor-pointer transition flex items-start justify-between gap-2 ${
-                          selCustomId === pk.id ? 'bg-emerald-500/20 border-emerald-400' : 'bg-white/5 border-white/10 hover:bg-white/10'
-                        }`}>
+                        className={`p-3.5 rounded-2xl border text-left cursor-pointer transition flex items-start justify-between gap-2 ${selCustomId === pk.id ? 'bg-emerald-500/20 border-emerald-400' : 'bg-white/5 border-white/10 hover:bg-white/10'
+                          }`}>
                         <div className="min-w-0">
                           <div className="font-extrabold text-sm truncate">⭐ {pk.title}</div>
                           <div className="text-xs text-white/70 mt-0.5">{pk.questions.length} вопросов · {pk.createdAt}</div>
@@ -967,9 +961,8 @@ export default function LiveQuizHost() {
                   <div className="grid sm:grid-cols-2 gap-2">
                     {BUILTIN_PACKS.map(pk => (
                       <button key={pk.id} type="button" onClick={() => setBuiltinId(pk.id)}
-                        className={`p-3 rounded-xl border text-left transition ${
-                          builtinId === pk.id ? 'bg-emerald-500/20 border-emerald-400' : 'bg-white/5 border-white/10 hover:bg-white/10'
-                        }`}>
+                        className={`p-3 rounded-xl border text-left transition ${builtinId === pk.id ? 'bg-emerald-500/20 border-emerald-400' : 'bg-white/5 border-white/10 hover:bg-white/10'
+                          }`}>
                         <div className="font-bold text-sm">{pk.icon} {pk.title} <span className="text-xs opacity-70">({pk.questions.length} вопр.)</span></div>
                         <div className="text-xs text-white/70 mt-0.5">{pk.desc}</div>
                       </button>
@@ -1022,8 +1015,8 @@ export default function LiveQuizHost() {
                 {creating
                   ? 'Создаём комнату…'
                   : sourceKind === 'builder'
-                  ? `СОХРАНИТЬ «${bTitle.slice(0, 24)}» И ЗАПУСТИТЬ LIVE (PIN)`
-                  : 'СОЗДАТЬ LIVE-КОМНАТУ И ПОЛУЧИТЬ PIN'}
+                    ? `СОХРАНИТЬ «${bTitle.slice(0, 24)}» И ЗАПУСТИТЬ LIVE (PIN)`
+                    : 'СОЗДАТЬ LIVE-КОМНАТУ И ПОЛУЧИТЬ PIN'}
               </button>
             </div>
           </div>
@@ -1130,9 +1123,8 @@ export default function LiveQuizHost() {
                   <span className="px-3 py-1.5 rounded-xl bg-white/10 font-bold text-sm">
                     Ответили: <b className="text-amber-300">{answeredCnt.answered}</b> / {answeredCnt.total}
                   </span>
-                  <span className={`w-14 h-14 rounded-2xl flex items-center justify-center font-mono font-black text-2xl border-2 transition ${
-                    remSec <= 5 ? 'bg-rose-600 border-rose-300 animate-pulse scale-105' : 'bg-indigo-600 border-indigo-300'
-                  }`}>
+                  <span className={`w-14 h-14 rounded-2xl flex items-center justify-center font-mono font-black text-2xl border-2 transition ${remSec <= 5 ? 'bg-rose-600 border-rose-300 animate-pulse scale-105' : 'bg-indigo-600 border-indigo-300'
+                    }`}>
                     {remSec}
                   </span>
                   <button type="button" onClick={() => sendWs({ type: 'reveal' })}
@@ -1144,9 +1136,8 @@ export default function LiveQuizHost() {
               {/* Плавная шкала таймера */}
               <div className="h-2 bg-slate-950 w-full">
                 <div
-                  className={`h-full transition-all duration-1000 ease-linear ${
-                    remSec <= 5 ? 'bg-gradient-to-r from-rose-500 to-amber-400' : 'bg-gradient-to-r from-indigo-500 via-sky-400 to-emerald-400'
-                  }`}
+                  className={`h-full transition-all duration-1000 ease-linear ${remSec <= 5 ? 'bg-gradient-to-r from-rose-500 to-amber-400' : 'bg-gradient-to-r from-indigo-500 via-sky-400 to-emerald-400'
+                    }`}
                   style={{ width: `${qTimePct}%` }}
                 />
               </div>
@@ -1338,16 +1329,14 @@ export default function LiveQuizHost() {
                 </div>
                 {(revealData.leaderboard || []).slice(0, 6).map((p: any) => (
                   <div key={p.id} className="flex items-center gap-3 p-2.5 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition">
-                    <span className={`w-8 h-8 rounded-xl font-black text-sm flex items-center justify-center shrink-0 ${
-                      p.rank === 1 ? 'bg-amber-400 text-slate-950 shadow' : p.rank === 2 ? 'bg-slate-300 text-slate-900' : p.rank === 3 ? 'bg-orange-400 text-slate-950' : 'bg-white/10'
-                    }`}>{p.rank}</span>
+                    <span className={`w-8 h-8 rounded-xl font-black text-sm flex items-center justify-center shrink-0 ${p.rank === 1 ? 'bg-amber-400 text-slate-950 shadow' : p.rank === 2 ? 'bg-slate-300 text-slate-900' : p.rank === 3 ? 'bg-orange-400 text-slate-950' : 'bg-white/10'
+                      }`}>{p.rank}</span>
                     <LiveAvatar code={p.avatar} size="sm" streak={p.streak} />
                     <span className="font-bold flex-1 truncate">{p.name}</span>
                     {p.streak >= 2 && <span className="text-xs px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-bold flex items-center gap-0.5"><Flame size={11} /> ×{p.streak}</span>}
                     {p.last_points !== 0 && (
-                      <span className={`text-xs font-black px-2 py-0.5 rounded-lg ${
-                        p.last_points > 0 ? 'text-emerald-400 bg-emerald-500/15' : 'text-rose-300 bg-rose-500/15'
-                      }`}>
+                      <span className={`text-xs font-black px-2 py-0.5 rounded-lg ${p.last_points > 0 ? 'text-emerald-400 bg-emerald-500/15' : 'text-rose-300 bg-rose-500/15'
+                        }`}>
                         {p.last_points > 0 ? `+${p.last_points}` : p.last_points}{mode === 'gold' ? ' 🪙' : ''}
                       </span>
                     )}
@@ -1414,9 +1403,8 @@ export default function LiveQuizHost() {
                   return (
                     <div
                       key={p.id}
-                      className={`text-center space-y-2 transition-all duration-700 ${
-                        visible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-10 scale-90'
-                      }`}
+                      className={`text-center space-y-2 transition-all duration-700 ${visible ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 translate-y-10 scale-90'
+                        }`}
                     >
                       <div className="flex flex-col items-center gap-1">
                         {idx === 0 && <span className="text-3xl animate-bounce">👑</span>}
@@ -1453,9 +1441,8 @@ export default function LiveQuizHost() {
                 </div>
                 {podiumData.weak_questions.map((wq: any) => (
                   <div key={wq.q_index} className="flex items-center gap-3 p-2.5 rounded-xl bg-white/5 text-sm">
-                    <span className={`px-2.5 py-1 rounded-lg font-black text-xs ${
-                      wq.accuracy_pct < 50 ? 'bg-rose-500/30 text-rose-200' : wq.accuracy_pct < 80 ? 'bg-amber-500/30 text-amber-200' : 'bg-emerald-500/30 text-emerald-200'
-                    }`}>{wq.accuracy_pct}%</span>
+                    <span className={`px-2.5 py-1 rounded-lg font-black text-xs ${wq.accuracy_pct < 50 ? 'bg-rose-500/30 text-rose-200' : wq.accuracy_pct < 80 ? 'bg-amber-500/30 text-amber-200' : 'bg-emerald-500/30 text-emerald-200'
+                      }`}>{wq.accuracy_pct}%</span>
                     <span className="flex-1 truncate">№{wq.q_index}. {wq.text}</span>
                     <span className="text-xs text-slate-400">{wq.correct_count}/{wq.answered} верно</span>
                   </div>

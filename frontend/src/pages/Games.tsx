@@ -43,9 +43,23 @@ export default function Games() {
   const blocadeBest = best('edu-blocade-best')
   const bugBest = best('edu-bugfeature-best')
   const monopolyBest = best('edu-monopoly-best')
+  const es4Best = best('edu-es4-best')
   const isHost = canTeach()
 
   const cards = [
+    {
+      to: '/games/president-sim',
+      icon: '🏛️',
+      title: gLang === 'en' ? 'ES: President Simulator' : gLang === 'kg' ? 'ЭС: Президент Симулятору' : 'ЭС: Симулятор Президента',
+      desc:
+        gLang === 'en'
+          ? 'Full geopolitical & economic strategy game (16 countries, interactive world map, prices & taxes causal analyzer, construction, trade, diplomacy, army, laws & Sandbox mode).'
+          : gLang === 'kg'
+          ? 'Толук геосаясий жана экономикалык стратегия: 16 өлкө, дүйнөлүк карта, баалардын таасири, курулуш, соода, дипломатия, армия, мыйзамдар жана Кумкоргон (Песочница) режими!'
+          : 'Полноценная геополитическая и экономическая стратегия в духе ЭС 4: 16 стран, интерактивная карта, детальное влияние цен и налогов, стройка, биржа, дипломатия, армия, законы и Песочница!',
+      best: es4Best ? `🏆 ${es4Best}` : 'NEW · 16 стран · Карта · Песочница',
+      ready: true,
+    },
     {
       to: '/games/kyrgyz-monopoly',
       icon: '🏔️',

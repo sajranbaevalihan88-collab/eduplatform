@@ -63,21 +63,21 @@ const PUBLIC_OFFLINE_PREFIXES = ['/subjects', '/lessons', '/presentations', '/co
 
 export function clearLocalSession() {
   ;['access', 'refresh', 'token', 'user', 'lesson-draft', 'edu-word-draft', 'edu-word-docs-v1'].forEach(k => {
-    try { localStorage.removeItem(k) } catch {}
+    try { localStorage.removeItem(k) } catch { }
   })
   try {
     Object.keys(localStorage).forEach(k => {
       if (k.startsWith('offline_cache:')) localStorage.removeItem(k)
     })
-  } catch {}
+  } catch { }
   try {
     clearOfflineStore()
-  } catch {}
+  } catch { }
   try {
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
       navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_API_CACHE' })
     }
-  } catch {}
+  } catch { }
 }
 
 function cacheKeyFor(cfg: any): string | null {
@@ -98,7 +98,7 @@ client.interceptors.response.use(
         const raw = JSON.stringify(res.data)
         if (raw.length < 120000) localStorage.setItem(k, raw)
       }
-    } catch {}
+    } catch { }
     return res
   },
   async err => {
@@ -119,7 +119,7 @@ client.interceptors.response.use(
             }
           }
         }
-      } catch {}
+      } catch { }
     }
     const status = err.response?.status
     const detail = err.response?.data?.detail || err.response?.data?.code || ''
@@ -186,6 +186,6 @@ export const mediaSrc = (path?: string) => {
     if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
       return parsed.pathname + parsed.search
     }
-  } catch {}
+  } catch { }
   return u
 }
