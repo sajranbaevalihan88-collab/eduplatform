@@ -1,0 +1,52 @@
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	request_body {
+		max_size 100MB
+	}
+
+	header {
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Django REST API, Admin & Media
+	@backend_paths {
+		path /api/* /admin/* /media/* /ws/*
+	}
+	handle @backend_paths {
+		reverse_proxy backend:8000 {
+			header_up Host {host}
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	# Django collected static files (admin CSS/JS, DRF)
+	handle_path /static/* {
+		root * /srv/staticfiles
+		header Cache-Control "public, max-age=2592000, immutable"
+		file_server
+	}
+
+	# React SPA (built Vite dist/)
+	handle {
+		root * /srv/frontend
+		header Permissions-Policy "camera=(), microphone=(self), geolocation=(), payment=(), usb=()"
+
+		@immutable {
+			path /assets/* /models/* /fonts/* /about/*
+		}
+		header @immutable Cache-Control "public, max-age=2592000, immutable"
+
+		@nocache {
+			path / /index.html /sw.js /manifest.webmanifest
+		}
+		header @nocache Cache-Control "no-cache, no-store, must-revalidate"
+
+		try_files {path} /index.html
+		file_server
+	}
+}

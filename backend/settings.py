@@ -112,8 +112,9 @@ USE_SQLITE = os.environ.get('USE_SQLITE', '0') == '1'
 USE_MARIADB = os.environ.get('USE_MARIADB', '0') == '1'
 
 if DATABASE_URL:
-    # Топ: Render/Supabase/Neon Postgres 16 + pgvector + PostGIS
-    DATABASES = {'default': dj_database_url.parse(DATABASE_URL, conn_max_age=600, ssl_require=True, conn_health_checks=True)}
+    # Топ: Render/Supabase/Neon Postgres 16 + pgvector + PostGIS (DB_SSL_REQUIRE=0 для локального Docker Postgres)
+    _db_ssl = os.environ.get('DB_SSL_REQUIRE', '1').strip().lower() not in ('0', 'false', 'no')
+    DATABASES = {'default': dj_database_url.parse(DATABASE_URL, conn_max_age=600, ssl_require=_db_ssl, conn_health_checks=True)}
     DATABASES['default']['ATOMIC_REQUESTS'] = True
     DATABASES['default']['CONN_MAX_AGE'] = 600
 elif USE_SQLITE:
@@ -339,6 +340,11 @@ SIMPLE_JWT = {
 CORS_ALLOW_ALL_ORIGINS = False
 _default_cors = 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:4173,http://127.0.0.1:4173,http://localhost:3000'
 CORS_ALLOWED_ORIGINS = [o.strip() for o in os.environ.get('CORS_ALLOWED_ORIGINS', _default_cors).split(',') if o.strip()]
+CSRF_TRUSTED_ORIGINS = [
+    o.strip()
+    for o in os.environ.get('CSRF_TRUSTED_ORIGINS', ','.join(CORS_ALLOWED_ORIGINS)).split(',')
+    if o.strip()
+]
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_HEADERS = [
     'authorization',

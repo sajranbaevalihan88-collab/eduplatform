@@ -1,0 +1,132 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-eduplatform}
+      POSTGRES_USER: ${POSTGRES_USER:-edu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edu} -d ${POSTGRES_DB:-eduplatform}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    mem_limit: 900m
+    command: >
+      postgres
+      -c shared_preload_libraries=vector
+      -c max_connections=150
+      -c shared_buffers=256MB
+      -c effective_cache_size=640MB
+      -c work_mem=8MB
+      -c random_page_cost=1.1
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+    mem_limit: 256m
+    command: redis-server --maxmemory 192mb --maxmemory-policy allkeys-lru --save 60 1
+
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.23.1-p1
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_USER:-edu}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DB_NAME: ${POSTGRES_DB:-eduplatform}
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 250
+      DEFAULT_POOL_SIZE: 25
+      IGNORE_STARTUP_PARAMETERS: extra_float_digits
+    mem_limit: 128m
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: >
+      bash -c "set -e;
+      python manage.py migrate --noinput;
+      python manage.py collectstatic --noinput;
+      exec python -m daphne -b 0.0.0.0 -p 8000 backend.asgi:application"
+    volumes:
+      - media_data:/app/media
+      - static_data:/app/staticfiles
+    expose:
+      - "8000"
+    environment:
+      DEBUG: "False"
+      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-edu}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@pgbouncer:5432/${POSTGRES_DB:-eduplatform}"
+      DB_SSL_REQUIRE: "0"
+      USE_PGBOUNCER: "1"
+      PG_CONN_MAX_AGE: "0"
+      REDIS_URL: "redis://redis:6379/1"
+      ALLOWED_HOSTS: "${ALLOWED_HOSTS:?Set ALLOWED_HOSTS in .env}"
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS in .env}"
+      CSRF_TRUSTED_ORIGINS: "${CSRF_TRUSTED_ORIGINS:-}"
+      NUM_PROXIES: "1"
+      CODE_MAX_CONCURRENT_RUNS: "6"
+      LIBREOFFICE_MAX_CONCURRENT: "2"
+      CODE_USE_PISTON_ONLY: "False"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.5-flash}"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; assert urllib.request.urlopen('http://127.0.0.1:8000/api/health/', timeout=4).status == 200\""]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    mem_limit: 1536m
+    depends_on:
+      db:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_started
+      redis:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: "${SITE_DOMAIN:?Set SITE_DOMAIN in .env}"
+      ACME_EMAIL: "${ACME_EMAIL:-admin@eduplatform.local}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../frontend/dist:/srv/frontend:ro
+      - static_data:/srv/staticfiles:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 256m
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:
+  media_data:
+  static_data:
+  caddy_data:
+  caddy_config:
