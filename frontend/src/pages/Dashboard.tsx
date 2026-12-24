@@ -24,7 +24,7 @@ import { BookOpen, Layers, PenTool, Presentation as PresIcon, FlaskConical, Arro
 import { useLang } from '../context/LangContext'
 
 export default function Dashboard() {
-  const { t } = useLang()
+  const { lang, t } = useLang()
   const [stats, setStats] = useState({ subjects: 0, lessons: 0, presentations: 0, tests: 0, boards: 0, classes: 0 })
   const [me, setMe] = useState<any>(null)
   const [parentChildren, setParentChildren] = useState<any[]>([])
@@ -81,13 +81,22 @@ export default function Dashboard() {
     { label: t('classes'), value: stats.classes, icon: GraduationCap, color: 'bg-violet-600', to: '/classes' },
     { label: t('dash_boards'), value: stats.boards, icon: Cuboid, color: 'bg-emerald-600', to: '/board' },
   ].filter(c => !adminLimited || ['/subjects', '/lessons', '/tests', '/classes'].includes(c.to))
+  const roleLabel = (role?: string) => {
+    const map: Record<string, Record<string, string>> = {
+      teacher: { ru: 'учитель', kg: 'мугалим', en: 'teacher' },
+      student: { ru: 'ученик', kg: 'окуучу', en: 'student' },
+      parent: { ru: 'родитель', kg: 'ата-эне', en: 'parent' },
+      admin: { ru: 'администратор', kg: 'администратор', en: 'admin' },
+    }
+    return map[role || '']?.[lang] || role || ''
+  }
   return (
     <div className="space-y-6 page-enter">
       <div className="rounded-2xl sm:rounded-[24px] bg-gradient-to-br from-blue-600 via-blue-700 to-blue-900 p-5 sm:p-8 text-white relative overflow-hidden">
         <div className="relative">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-medium mb-3">{t('dash_new_board')}</div>
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-display font-extrabold animate-fadeIn dark:text-white break-words" style={{ animationDelay: '0.1s' }}>{me ? `${t('dash_hello')} ${me.username}` : t('welcome')}</h1>
-          <p className="text-white/80 text-sm sm:text-base mt-2 max-w-2xl animate-fadeIn" style={{ animationDelay: '0.2s' }}>{me ? `${t('dash_role_prefix')} ${me.role} ${t('dash_role_suffix')}` : t('dash_guest')}</p>
+          <p className="text-white/80 text-sm sm:text-base mt-2 max-w-2xl animate-fadeIn" style={{ animationDelay: '0.2s' }}>{me ? `${t('dash_role_prefix')} ${roleLabel(me.role)} ${t('dash_role_suffix')}` : t('dash_guest')}</p>
           <div className="flex flex-wrap gap-2.5 sm:gap-3 mt-5 sm:mt-6 animate-fadeIn" style={{ animationDelay: '0.3s' }}>
             {!student && !isParent ? (
               <>

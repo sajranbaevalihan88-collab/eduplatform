@@ -3,7 +3,7 @@ import { getRole } from './utils/role'
 import Layout from './components/Layout'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { ThemeProvider, AccessibilityProvider, ToastContainer } from './context/UIContext'
-import { LangProvider } from './context/LangContext'
+import { LangProvider, useLang } from './context/LangContext'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -43,6 +43,29 @@ function ErrorFallback() {
     <div className="p-8 text-center">
       <h2 className="text-xl font-bold">Что-то пошло не так</h2>
       <a href="/" className="text-indigo-600 underline">На главную</a>
+    </div>
+  )
+}
+
+function NotFoundPage() {
+  const { lang } = useLang()
+  const title = lang === 'kg' ? 'Барак табылган жок' : lang === 'en' ? 'Page not found' : 'Страница не найдена'
+  const desc = lang === 'kg'
+    ? 'Бул дарек боюнча барак жок же башка бөлүмгө жылдырылган.'
+    : lang === 'en'
+      ? 'This URL does not exist or has been moved to another section.'
+      : 'Такого адреса нет на платформе или раздел был перенесён.'
+  const homeLbl = lang === 'kg' ? 'Башкы бетке' : lang === 'en' ? 'Go home' : 'На главную'
+  const dashLbl = lang === 'kg' ? 'Дашборд' : lang === 'en' ? 'Dashboard' : 'Дашборд'
+  return (
+    <div className="max-w-lg mx-auto my-10 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 text-center space-y-4 shadow-sm">
+      <div className="text-5xl font-display font-extrabold text-indigo-600 dark:text-indigo-400">404</div>
+      <h1 className="text-xl sm:text-2xl font-display font-extrabold text-slate-900 dark:text-white">{title}</h1>
+      <p className="text-sm text-slate-500 dark:text-slate-400">{desc}</p>
+      <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+        <Link to="/" className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">{homeLbl}</Link>
+        <Link to="/dashboard" className="px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold">{dashLbl}</Link>
+      </div>
     </div>
   )
 }
@@ -225,7 +248,9 @@ export default function App() {
                 <Route path="/sql" element={<SqlLab />} />
                 <Route path="/board" element={<TeacherRoute><Board /></TeacherRoute>} />
                 <Route path="/board/:id" element={<TeacherRoute><Board /></TeacherRoute>} />
-                <Route path="*" element={<ErrorFallback/>} />
+                <Route path="/classrooms" element={<Navigate to="/classes" replace />} />
+                <Route path="/classrooms/*" element={<Navigate to="/classes" replace />} />
+                <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </Suspense>
             </ErrorBoundary>

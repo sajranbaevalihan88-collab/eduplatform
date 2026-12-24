@@ -235,7 +235,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       }catch{}
     }, 120)
     return ()=>clearTimeout(timer)
-  },[loc.pathname, lang])
+  },[loc.pathname, lang, t])
   const logout = async () => {
     const refresh = localStorage.getItem('refresh')
     if (refresh) {

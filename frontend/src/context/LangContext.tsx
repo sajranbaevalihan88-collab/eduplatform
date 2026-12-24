@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useCallback, useContext, useState, useEffect } from 'react'
 import { setDomTranslateLang } from './autoTranslate'
 import ruDict from '../locales/ru.json'
 
@@ -77,7 +77,7 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
     }
   }, [lang])
 
-  const t = (k: string) => messages[k] || ruMessages[k] || k
+  const t = useCallback((k: string) => messages[k] || ruMessages[k] || k, [messages])
   return <Ctx.Provider value={{ lang, t, setLang }}>{children}</Ctx.Provider>
 }
 
