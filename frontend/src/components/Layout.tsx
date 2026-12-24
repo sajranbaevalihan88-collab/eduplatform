@@ -70,6 +70,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   },[showLang])
   const isGameFull = /^\/games\/.+/.test(loc.pathname)
   const isLab3DFull = /^\/labs-3d\/.+/.test(loc.pathname)
+  const isSelfContainedFull = isLab3DFull || loc.pathname === '/games/president-sim'
   const isFullViewport = isGameFull || isLab3DFull
   // Подходящая фоновая музыка для каждой игры (SoundMemory — слуховая игра, без фона)
   const gameTrack: BgMusicStyle | null =
@@ -135,32 +136,35 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     { to: '/sql', label: t('sql_lab'), icon: Database },
     { to: '/about', label: t('ab_menu'), icon: Info },
   ].filter(it => adminLimited? ADMIN_ALLOWED.has(it.to) : isParent? PARENT_ALLOWED.has(it.to) : true)
-  // Нижняя навигация телефона: 4–5 самых нужных разделов крупным тапом (ученику — быстрый доступ к дневнику и классам)
+  // Нижняя навигация телефона: 5 самых нужных разделов крупным тапом (включая 3D-Лабы и Курсы в 1 клик)
   const bottomItems = isParent
     ? [
         { to: '/children', label: t('children_nav'), icon: UsersRound },
         { to: '/kundoluk', label: t('kundoluk_nav'), icon: BookOpenCheck },
+        { to: '/labs-3d', label: '3D-Лабы', icon: FlaskConical },
         { to: '/messages', label: t('msg_t'), icon: MessageSquare },
         { to: '/portfolio', label: t('pf_title'), icon: Medal },
       ]
     : student
     ? [
         { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
-        { to: '/classes', label: t('classes'), icon: GraduationCap },
+        { to: '/duo-courses', label: lang === 'kg' ? 'Курстар' : lang === 'en' ? 'Courses' : 'Курсы', icon: Sparkles },
+        { to: '/labs-3d', label: '3D-Лабы', icon: FlaskConical },
         { to: '/kundoluk', label: t('kundoluk_nav'), icon: BookOpenCheck },
-        { to: '/tests', label: t('tests'), icon: FlaskConical },
         { to: '/games', label: lang === 'kg' ? 'Оюндар' : lang === 'en' ? 'Games' : 'Игры', icon: Gamepad2 },
       ]
     : isAdminUser
     ? [
         { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
         { to: '/admin-panel', label: 'Админ', icon: ShieldCheck },
+        { to: '/labs-3d', label: '3D-Лабы', icon: FlaskConical },
         { to: '/kundoluk', label: t('kundoluk_nav'), icon: BookOpenCheck },
         { to: '/classes', label: t('classes'), icon: GraduationCap },
       ]
     : [
         { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
         { to: '/classes', label: t('classes'), icon: GraduationCap },
+        { to: '/labs-3d', label: '3D-Лабы', icon: FlaskConical },
         { to: '/kundoluk', label: t('kundoluk_nav'), icon: BookOpenCheck },
         { to: '/games', label: lang === 'kg' ? 'Оюндар' : lang === 'en' ? 'Games' : 'Игры', icon: Gamepad2 },
       ]
@@ -416,7 +420,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <div className={`flex-1 min-w-0 ${loc.pathname.startsWith('/board') || isLab3DFull ? 'flex flex-col h-[100dvh] overflow-hidden' : ''}`}>
+      <div className={`flex-1 min-w-0 ${loc.pathname.startsWith('/board') || isSelfContainedFull ? 'flex flex-col h-[100dvh] overflow-hidden' : ''}`}>
         {!loc.pathname.startsWith('/board') && !isFullViewport && (
         <header className="print:hidden min-h-[calc(64px+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-1.5 sm:gap-2 px-2 sm:px-4 lg:px-8 sticky top-0 z-40 shadow-sm">
           <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
@@ -485,7 +489,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         )}
-        <main id="main-content" tabIndex={-1} key={loc.pathname} className={loc.pathname.startsWith('/board') || isLab3DFull ? 'flex-1 min-h-0 w-full h-full overflow-hidden' : isGameFull ? 'w-full min-h-screen pb-24 lg:pb-0 page-enter relative' : 'p-4 pb-28 lg:p-8 max-w-[1400px] mx-auto page-enter overflow-x-clip print:p-0 print:pb-0 print:max-w-none print:overflow-visible'}>{children}</main>
+        <main id="main-content" tabIndex={-1} key={loc.pathname} className={loc.pathname.startsWith('/board') || isSelfContainedFull ? 'flex-1 min-h-0 w-full h-full overflow-hidden' : isGameFull ? 'w-full min-h-screen pb-24 lg:pb-0 page-enter relative' : 'p-4 pb-28 lg:p-8 max-w-[1400px] mx-auto page-enter overflow-x-clip print:p-0 print:pb-0 print:max-w-none print:overflow-visible'}>{children}</main>
         {!loc.pathname.startsWith('/board') && !isFullViewport && (
           <nav id="bottom-navigation" aria-label={t('mobile_navigation')} className="lg:hidden print:hidden fixed bottom-0 inset-x-0 z-30 flex items-stretch justify-around gap-1 px-1.5 pt-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 pb-[calc(4px+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
             {bottomItems.map(it => (
@@ -497,7 +501,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
         )}
-        {isGameFull && (
+        {isGameFull && !isSelfContainedFull && (
           <>
             <button onClick={() => { stopBgMusic(); nav('/games') }} aria-label={t('games')}
               className="fixed left-3 bottom-3 z-30 p-3 rounded-full bg-slate-900/85 dark:bg-white/90 text-white dark:text-slate-900 shadow-xl hover:scale-105 active:scale-95 transition-transform">

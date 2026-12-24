@@ -121,10 +121,10 @@ export function WorldMapSVG({ playerCountryId, countries, selectedId, onSelect }
   return (
     <div className="relative w-full h-full bg-[#06101f] overflow-hidden select-none flex flex-col">
       {/* Top-Left Map Mode Switcher */}
-      <div className="absolute top-2.5 left-2.5 z-20 flex flex-wrap gap-1 bg-slate-900/90 border border-slate-700/80 p-1 rounded-xl backdrop-blur">
+      <div className="absolute top-1.5 sm:top-2.5 left-1.5 sm:left-2.5 z-20 flex gap-0.5 sm:gap-1 bg-slate-900/90 border border-slate-700/80 p-0.5 sm:p-1 rounded-xl backdrop-blur max-w-[calc(100%-12px)] overflow-x-auto">
         {([
           ['political', '🗺️ Полит.'],
-          ['relations', '🤝 Отношения'],
+          ['relations', '🤝 Отнош.'],
           ['gdp', '💰 ВВП'],
           ['army', '⚔️ Армия'],
         ] as const).map(([id, lbl]) => (
@@ -132,7 +132,7 @@ export function WorldMapSVG({ playerCountryId, countries, selectedId, onSelect }
             key={id}
             type="button"
             onClick={() => setMapMode(id)}
-            className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition ${
+            className={`px-1.5 sm:px-2 py-1 rounded-lg text-[9px] sm:text-[10px] font-extrabold whitespace-nowrap transition ${
               mapMode === id ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -141,13 +141,13 @@ export function WorldMapSVG({ playerCountryId, countries, selectedId, onSelect }
         ))}
       </div>
 
-      {/* Top-Right Zoom & Region Focus Controls */}
-      <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 bg-slate-900/90 border border-slate-700/80 p-1 rounded-xl backdrop-blur">
+      {/* Zoom & Region Focus Controls (bottom-right on mobile so zero overlap with Mode Switcher, top-right on desktop) */}
+      <div className="absolute bottom-1.5 right-1.5 sm:bottom-auto sm:top-2.5 sm:right-2.5 z-20 flex items-center gap-0.5 sm:gap-1 bg-slate-900/90 border border-slate-700/80 p-0.5 sm:p-1 rounded-xl backdrop-blur">
         <button
           type="button"
           data-testid="map-focus-world"
           onClick={() => setVb(WORLD_VIEW)}
-          className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition ${
+          className={`px-1.5 sm:px-2 py-1 rounded-lg text-[9px] sm:text-[10px] font-extrabold whitespace-nowrap transition ${
             !isZoomed ? 'bg-sky-600 text-white' : 'text-slate-300 hover:text-white'
           }`}
         >
@@ -157,11 +157,11 @@ export function WorldMapSVG({ playerCountryId, countries, selectedId, onSelect }
           type="button"
           data-testid="map-focus-ca"
           onClick={() => setVb(CA_VIEW)}
-          className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition ${
+          className={`px-1.5 sm:px-2 py-1 rounded-lg text-[9px] sm:text-[10px] font-extrabold whitespace-nowrap transition ${
             isZoomed ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
           }`}
         >
-          🏔️ Фокус ЦА
+          🏔️ <span className="hidden sm:inline">Фокус </span>ЦА
         </button>
         <button
           type="button"
@@ -363,8 +363,8 @@ export function WorldMapSVG({ playerCountryId, countries, selectedId, onSelect }
         })}
       </svg>
 
-      {/* Bottom Legend */}
-      <div className="absolute bottom-2 left-2.5 z-10 flex flex-wrap gap-2 px-2.5 py-1 rounded-xl bg-slate-900/85 border border-slate-800 text-[10px] text-slate-300 pointer-events-none">
+      {/* Bottom Legend (desktop/tablet; hidden on compact mobile so map stays unobstructed) */}
+      <div className="hidden sm:flex absolute bottom-2 left-2.5 z-10 flex-wrap gap-2 px-2.5 py-1 rounded-xl bg-slate-900/85 border border-slate-800 text-[10px] text-slate-300 pointer-events-none">
         <span>🟡 Ваша страна</span>
         <span>--- <b className="text-amber-400">Торговля</b></span>
         <span>--- <b className="text-sky-400">Союз</b></span>

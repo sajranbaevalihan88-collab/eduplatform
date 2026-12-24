@@ -232,9 +232,9 @@ export default function PresidentSimGame() {
     const pickedSeed = WORLD_COUNTRIES.find((c) => c.id === pickCountry) ?? WORLD_COUNTRIES[0]
     return (
       <div className="h-[100dvh] w-full bg-[#060d1a] text-white flex flex-col overflow-hidden">
-        <header className="shrink-0 px-4 py-3 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between gap-2">
-          <Link to="/games" className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-indigo-600 text-xs font-extrabold inline-flex items-center gap-1.5">
-            <ArrowLeft size={14} /> Все игры
+        <header className="shrink-0 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between gap-2">
+          <Link to="/games" className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-indigo-600 text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+            <ArrowLeft size={14} /> <span className="hidden xs:inline sm:inline">Все игры</span><span className="sm:hidden">Игры</span>
           </Link>
           <div className="text-center">
             <h1 className="text-base sm:text-xl font-extrabold tracking-tight flex items-center justify-center gap-2">
@@ -365,38 +365,38 @@ export default function PresidentSimGame() {
   return (
     <div className="h-[100dvh] w-full bg-[#060d1a] text-white flex flex-col overflow-hidden">
       {/* Streamlined Top HUD */}
-      <header className="shrink-0 px-2.5 py-2 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 z-30">
-        <div className="flex items-center gap-2 min-w-0">
+      <header className="shrink-0 px-2 sm:px-2.5 py-1.5 sm:py-2 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 z-30">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <button
             type="button"
             onClick={() => {
               setAutoPlay(false)
               setStarted(false)
             }}
-            className="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0"
+            className="px-2 py-1 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
           >
             <ArrowLeft size={13} /> Меню
           </button>
-          <div className="text-xs sm:text-sm font-extrabold truncate flex items-center gap-1.5">
+          <div className="text-xs sm:text-sm font-extrabold truncate flex items-center gap-1">
             <span>{playerCountry?.flag}</span>
-            <span>{playerCountry?.name}</span>
-            <span className="px-1.5 py-0.5 rounded-md bg-slate-800 text-[10px] text-amber-300">{formatGameDate(game.year, game.month)}</span>
+            <span className="truncate">{playerCountry?.name}</span>
+            <span className="px-1.5 py-0.5 rounded-md bg-slate-800 text-[10px] text-amber-300 shrink-0">{formatGameDate(game.year, game.month)}</span>
           </div>
         </div>
 
         {/* 4 Clean Core KPIs */}
-        <div data-testid="es4-hud-stats" className="flex items-center gap-1.5 overflow-x-auto max-w-full">
+        <div data-testid="es4-hud-stats" className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto max-w-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {[
             { lbl: 'Казна', val: `$${game.treasury.toFixed(0)}M`, sub: `${game.monthlyBalance >= 0 ? '+' : ''}${game.monthlyBalance.toFixed(0)}/м`, ok: game.monthlyBalance >= 0 },
             { lbl: 'ВВП', val: `$${game.gdp.toFixed(1)}B`, sub: `${game.gdpGrowth >= 0 ? '+' : ''}${game.gdpGrowth}%`, ok: game.gdpGrowth >= 1 },
-            { lbl: 'Одобрение', val: `${game.approval}%`, sub: `Стаб. ${game.stability}%`, ok: game.approval >= 45 },
-            { lbl: 'Инфляция', val: `${game.inflation}%`, sub: `${game.exchangeRate} с/$`, ok: game.inflation <= 9 },
+            { lbl: 'Одобр.', val: `${game.approval}%`, sub: `Ст.${game.stability}%`, ok: game.approval >= 45 },
+            { lbl: 'Инфл.', val: `${game.inflation}%`, sub: `${game.exchangeRate}с`, ok: game.inflation <= 9 },
           ].map((k) => (
-            <div key={k.lbl} className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 shrink-0">
-              <div className="text-[9px] text-slate-400 uppercase font-bold leading-none">{k.lbl}</div>
+            <div key={k.lbl} className="px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl bg-slate-900 border border-slate-800 shrink-0">
+              <div className="text-[8px] sm:text-[9px] text-slate-400 uppercase font-bold leading-none">{k.lbl}</div>
               <div className="flex items-baseline gap-1 mt-0.5">
-                <span className="text-[11px] font-extrabold">{k.val}</span>
-                <span className={`text-[9px] font-bold ${k.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{k.sub}</span>
+                <span className="text-[10px] sm:text-[11px] font-extrabold">{k.val}</span>
+                <span className={`text-[8px] sm:text-[9px] font-bold ${k.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{k.sub}</span>
               </div>
             </div>
           ))}
@@ -408,16 +408,16 @@ export default function PresidentSimGame() {
             type="button"
             data-testid="es4-tour-btn"
             onClick={openTour}
-            className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1"
+            className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
             title="Интерактивная экскурсия по игре"
           >
-            <Compass size={13} /> Экскурсия
+            <Compass size={13} /> <span className="hidden xs:inline sm:inline">Экскурсия</span><span className="sm:hidden">Гид</span>
           </button>
           <button
             type="button"
             data-testid="es4-next-month"
             onClick={doNextMonth}
-            className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-extrabold inline-flex items-center gap-1"
+            className="px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
           >
             <FastForward size={13} /> +1 мес
           </button>
@@ -1151,14 +1151,14 @@ export default function PresidentSimGame() {
         )}
       </main>
 
-      {/* Simplified 5-Tab Bottom Navigation */}
-      <nav className="shrink-0 bg-slate-950 border-t border-slate-800 px-2 py-1.5 grid grid-cols-5 gap-1.5 z-30">
+      {/* Simplified 5-Tab Bottom Navigation (crisp 1-word labels on mobile, full on tablet/desktop) */}
+      <nav className="shrink-0 bg-slate-950 border-t border-slate-800 px-1.5 sm:px-2 py-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] grid grid-cols-5 gap-1 sm:gap-1.5 z-30">
         {([
-          { id: 'map', label: 'Карта', icon: Globe2 },
-          { id: 'economy', label: 'Цены', icon: Coins },
-          { id: 'build', label: 'Стройка и Биржа', icon: Factory },
-          { id: 'politics', label: 'Законы и Армия', icon: Scale },
-          { id: 'world', label: 'Мир и Песочница', icon: Trophy },
+          { id: 'map', short: 'Карта', label: 'Карта', icon: Globe2 },
+          { id: 'economy', short: 'Цены', label: 'Цены', icon: Coins },
+          { id: 'build', short: 'Стройка', label: 'Стройка и Биржа', icon: Factory },
+          { id: 'politics', short: 'Законы', label: 'Законы и Армия', icon: Scale },
+          { id: 'world', short: 'Мир', label: 'Мир и Песочница', icon: Trophy },
         ] as const).map((item) => {
           const Icon = item.icon
           const active = tab === item.id
@@ -1168,12 +1168,13 @@ export default function PresidentSimGame() {
               type="button"
               data-testid={`es4-tab-${item.id}`}
               onClick={() => setTab(item.id)}
-              className={`py-2 px-1.5 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-1 text-[10px] sm:text-xs font-extrabold transition ${
+              className={`min-w-0 py-1.5 sm:py-2 px-1 sm:px-1.5 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 text-[10px] sm:text-xs font-extrabold transition ${
                 active ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-900'
               }`}
             >
-              <Icon size={15} />
-              <span className="truncate">{item.label}</span>
+              <Icon size={15} className="shrink-0" />
+              <span className="sm:hidden truncate max-w-full">{item.short}</span>
+              <span className="hidden sm:inline truncate">{item.label}</span>
             </button>
           )
         })}

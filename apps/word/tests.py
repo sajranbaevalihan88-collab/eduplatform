@@ -54,3 +54,34 @@ class WordExportTests(SimpleTestCase):
             '<table><tr><td>А &amp; Б</td></tr></table>'
         )))
         self.assertEqual(doc.tables[0].cell(0, 0).text, 'А & Б')
+
+    def test_sanitize_preserves_url_encoded_word_meta_layout(self):
+        from urllib.parse import quote
+        import json
+
+        meta = {
+            'pb': 'double',
+            'pbc': '#2b579a',
+            'pbw': 3,
+            'wm': 'ЧЕРНОВИК',
+            'cols': 2,
+            'ori': 'landscape',
+            'mm': 'narrow',
+            'pt': 'cream',
+            'ht': 'Шапка ГОСТ',
+            'ft': 'Страница',
+            'pn': 0,
+            'evil': '<script>alert(1)</script>',
+        }
+        encoded = quote(json.dumps(meta, ensure_ascii=False))
+        source = f'<div class="word-meta" data-word-meta="{encoded}" style="display:none"></div><p>Текст</p>'
+        clean = sanitize_html(source)
+        self.assertIn('class="word-meta"', clean)
+        self.assertIn('data-word-meta="', clean)
+        self.assertIn('landscape', clean)
+        self.assertIn('double', clean)
+        self.assertIn('narrow', clean)
+        self.assertIn('cream', clean)
+        self.assertIn('Шапка ГОСТ', clean)
+        self.assertNotIn('evil', clean)
+        self.assertNotIn('<script', clean)

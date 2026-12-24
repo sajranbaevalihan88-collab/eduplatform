@@ -175,6 +175,8 @@ export default function App() {
                 <Route path="/diary" element={<PrivateRoute><Diary /></PrivateRoute>} />
                 <Route path="/kundoluk" element={<PrivateRoute><Kundoluk /></PrivateRoute>} />
                 <Route path="/bilimlingua" element={<PrivateRoute><BilimLingua /></PrivateRoute>} />
+                <Route path="/lingua" element={<Navigate to="/bilimlingua" replace />} />
+                <Route path="/courses" element={<Navigate to="/duo-courses" replace />} />
                 <Route path="/duo-courses" element={<PrivateRoute><DuoCoursesHome /></PrivateRoute>} />
                 <Route path="/duo-courses/:slug" element={<PrivateRoute><DuoCoursePathPage /></PrivateRoute>} />
                 <Route path="/duo-courses/:slug/level/:levelNum" element={<PrivateRoute><DuoLessonPlayer /></PrivateRoute>} />

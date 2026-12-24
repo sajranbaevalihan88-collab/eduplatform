@@ -167,22 +167,22 @@ export default function Labs3DCatalog() {
       </div>
 
       {/* How to control strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         {[
-          { icon: Rotate3d, title: 'Вращайте', desc: 'Тяните мышкой или пальцем' },
-          { icon: ZoomIn, title: 'Приближайте', desc: 'Колёсико или сведение пальцев' },
-          { icon: MousePointerClick, title: 'Нажимайте', desc: 'Кликайте по деталям в 3D' },
+          { icon: Rotate3d, title: 'Вращайте', desc: 'Тяните пальцем или мышкой' },
+          { icon: ZoomIn, title: 'Зум 3D', desc: 'Щипок или колёсико мыши' },
+          { icon: MousePointerClick, title: 'Нажимайте', desc: 'Тап по деталям в 3D' },
           { icon: Compass, title: 'Экскурсия', desc: 'Пошаговый тур с камерой' },
         ].map((item, i) => {
           const Icon = item.icon
           return (
-            <div key={i} className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
-                <Icon size={18} />
+            <div key={i} className="p-2.5 sm:p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-start sm:items-center gap-2 sm:gap-2.5">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                <Icon size={16} />
               </div>
               <div className="min-w-0">
-                <div className="font-extrabold text-xs dark:text-white">{item.title}</div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{item.desc}</div>
+                <div className="font-extrabold text-[11px] sm:text-xs dark:text-white leading-tight">{item.title}</div>
+                <div className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">{item.desc}</div>
               </div>
             </div>
           )

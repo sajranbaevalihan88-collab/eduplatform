@@ -5,6 +5,7 @@ import os
 import re
 from html import escape, unescape
 from html.parser import HTMLParser
+from urllib.parse import unquote
 
 from django.http import FileResponse
 from rest_framework import permissions, throttling, viewsets
@@ -118,7 +119,7 @@ class _Sanitizer(HTMLParser):
                 if k == 'class' and isinstance(v, str):
                     cls = v
                 elif k == 'data-word-meta' and isinstance(v, str):
-                    meta_val = v[:600]
+                    meta_val = unquote(v[:1200])[:1200]
                 elif k == 'data-frame' and isinstance(v, str):
                     frame_val = re.sub(r'[^a-z0-9_-]', '', v.lower())[:32]
             if 'page-break' in cls:
@@ -135,12 +136,23 @@ class _Sanitizer(HTMLParser):
                             safe_m['ps'] = raw_m['ps']
                         if raw_m.get('o') in ('portrait', 'landscape'):
                             safe_m['o'] = raw_m['o']
-                        if raw_m.get('pb') in ('none', 'thin', 'double', 'frame'):
+                        if raw_m.get('ori') in ('portrait', 'landscape'):
+                            safe_m['ori'] = raw_m['ori']
+                        if raw_m.get('pb') in ('none', 'thin', 'solid', 'double', 'shadow', 'dashed', 'gold', 'frame'):
                             safe_m['pb'] = raw_m['pb']
                         pbc = str(raw_m.get('pbc') or '').strip()
                         if re.fullmatch(r'#[0-9a-fA-F]{6}', pbc):
                             safe_m['pbc'] = pbc
-                        for knum, lo, hi in (('mt', 5, 60), ('mb', 5, 60), ('ml', 5, 60), ('mr', 5, 60), ('c', 1, 3)):
+                        if 'pbw' in raw_m:
+                            try:
+                                safe_m['pbw'] = max(1, min(4, int(raw_m['pbw'])))
+                            except (TypeError, ValueError):
+                                pass
+                        if raw_m.get('mm') in ('normal', 'narrow', 'wide'):
+                            safe_m['mm'] = raw_m['mm']
+                        if raw_m.get('pt') in ('white', 'cream', 'sepia'):
+                            safe_m['pt'] = raw_m['pt']
+                        for knum, lo, hi in (('mt', 5, 60), ('mb', 5, 60), ('ml', 5, 60), ('mr', 5, 60), ('c', 1, 3), ('cols', 1, 3)):
                             if knum in raw_m:
                                 try:
                                     safe_m[knum] = max(lo, min(hi, int(raw_m[knum])))
@@ -152,11 +164,11 @@ class _Sanitizer(HTMLParser):
                                     safe_m[kflt] = round(max(lo, min(hi, float(raw_m[kflt]))), 2)
                                 except (TypeError, ValueError):
                                     pass
-                        for kstr in ('hd', 'ft', 'wm'):
+                        for kstr in ('hd', 'ht', 'ft', 'wm'):
                             if isinstance(raw_m.get(kstr), str):
                                 safe_m[kstr] = re.sub(r'[<>"]', '', raw_m[kstr])[:120]
                         if 'pn' in raw_m:
-                            safe_m['pn'] = bool(raw_m['pn'])
+                            safe_m['pn'] = 0 if raw_m['pn'] in (0, False, '0') else 1
                         clean_meta = _wjson.dumps(safe_m, ensure_ascii=False)
                         self.out.append(f'<div class="word-meta" data-word-meta="{escape(clean_meta, quote=True)}" style="display: none">')
                         self.div_stack.append(True)

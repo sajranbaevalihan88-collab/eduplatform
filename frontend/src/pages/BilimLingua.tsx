@@ -361,13 +361,13 @@ export default function BilimLingua() {
   return (
     <div className="max-w-6xl mx-auto space-y-5 page-enter">
       {/* Шапка BilimLingua */}
-      <div className="rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-700 to-indigo-800 p-5 sm:p-6 text-white shadow-lg">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-700 to-indigo-800 p-4 sm:p-6 text-white shadow-lg overflow-hidden">
+        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-xs font-bold mb-2">
               <Sparkles size={13} /> BilimLingua · Кыргыз тили & Кыргызтест
             </div>
-            <h1 className="text-2xl sm:text-3xl font-display font-extrabold">
+            <h1 className="text-xl sm:text-3xl font-display font-extrabold leading-tight">
               BilimLingua: Кыргызтест & English IELTS Academic
             </h1>
             <p className="text-white/85 text-xs sm:text-sm mt-1 max-w-2xl">
@@ -375,17 +375,19 @@ export default function BilimLingua() {
             </p>
           </div>
           {progress && (
-            <div className="grid grid-cols-3 gap-2 bg-white/10 backdrop-blur rounded-2xl p-3 text-center shrink-0">
-              <div>
-                <div className="text-lg font-extrabold">{progress.cefr_level}</div>
+            <div className="w-full md:w-auto grid grid-cols-3 gap-2 bg-white/10 backdrop-blur rounded-2xl p-3 text-center shrink-0">
+              <div className="min-w-0">
+                <div className="text-base sm:text-lg font-extrabold truncate" title={String(progress.cefr_level || '')}>
+                  {String(progress.cefr_level || 'A1').split(' ')[0]}
+                </div>
                 <div className="text-[10px] text-white/80">CEFR</div>
               </div>
-              <div>
-                <div className="text-lg font-extrabold">{progress.lessons_completed ?? 0}</div>
+              <div className="min-w-0">
+                <div className="text-base sm:text-lg font-extrabold">{progress.lessons_completed ?? 0}</div>
                 <div className="text-[10px] text-white/80">Уроков</div>
               </div>
-              <div>
-                <div className="text-lg font-extrabold">{progress.essays_evaluated ?? 0}</div>
+              <div className="min-w-0">
+                <div className="text-base sm:text-lg font-extrabold">{progress.essays_evaluated ?? 0}</div>
                 <div className="text-[10px] text-white/80">Эссе</div>
               </div>
             </div>

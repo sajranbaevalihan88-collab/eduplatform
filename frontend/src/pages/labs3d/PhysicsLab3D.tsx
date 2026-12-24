@@ -1005,12 +1005,12 @@ export default function PhysicsLab3D() {
           </div>
 
           {exp !== 'optics' && (
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-white/95 backdrop-blur px-3 py-2 rounded-2xl shadow-lg border border-slate-200">
+            <div className="absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 sm:gap-2 bg-white/95 backdrop-blur px-2 sm:px-3 py-1.5 sm:py-2 rounded-2xl shadow-lg border border-slate-200 max-w-[94%]">
               <button
                 type="button"
                 data-testid="physics-start-btn"
                 onClick={handleStartToggle}
-                className="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                className="px-3 sm:px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] sm:text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
               >
                 {exp === 'ballistics' ? (
                   <>
@@ -1029,14 +1029,14 @@ export default function PhysicsLab3D() {
               <button
                 type="button"
                 onClick={resetExp}
-                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1"
+                className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap"
               >
                 <RotateCcw size={13} /> Сброс
               </button>
               <button
                 type="button"
                 onClick={() => setSlowMo((m) => !m)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+                className={`px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold border whitespace-nowrap ${
                   slowMo ? 'bg-amber-100 border-amber-400 text-amber-900' : 'bg-white border-slate-200 text-slate-600'
                 }`}
               >
