@@ -28,7 +28,8 @@ export default function LessonBuilder(){
   const [subjectsLoading,setSubjectsLoading]=useState(true)
   const [subjectsError,setSubjectsError]=useState<string|null>(null)
   const [blocks,setBlocks]=useState<Block[]>([{id:'1',type:'text',data:{title:'Введение',content:''}}])
-  const [options,setOptions]=useState({files:[],presentations:[],tests:[],codes:[]} as any)
+  const [options,setOptions]=useState({files:[],presentations:[],tests:[],codes:[],words:[]} as any)
+  const [quickWordTitle,setQuickWordTitle]=useState('')
   const [preview,setPreview]=useState(false)
   const [saving,setSaving]=useState(false)
   const [inlineSubjectName,setInlineSubjectName]=useState('')
@@ -69,6 +70,7 @@ export default function LessonBuilder(){
       fetchAll('/presentations/').then(a=>setOptions((o:any)=>({...o,presentations:a}))).catch(()=>{}),
       fetchAll('/tests/').then(a=>setOptions((o:any)=>({...o,tests:a}))).catch(()=>{}),
       fetchAll('/code-tasks/').then(a=>setOptions((o:any)=>({...o,codes:a}))).catch(()=>{}),
+      fetchAll('/word-docs/').then(a=>setOptions((o:any)=>({...o,words:a}))).catch(()=>{}),
     ]).finally(()=>setOptsLoading(false))
   }
 
@@ -215,7 +217,19 @@ export default function LessonBuilder(){
       fetchAll('/tests/').then(a=>setOptions((o:any)=>({...o,tests:a}))),
       fetchAll('/files/').then(a=>setOptions((o:any)=>({...o,files:a}))),
       fetchAll('/code-tasks/').then(a=>setOptions((o:any)=>({...o,codes:a}))),
+      fetchAll('/word-docs/').then(a=>setOptions((o:any)=>({...o,words:a}))).catch(()=>{}),
     ]).then(()=>toast('Списки обновлены','success')).catch(()=>toast('Не удалось обновить списки','error')).finally(()=>setOptsLoading(false))
+  }
+
+  const handleQuickCreateWord=async(blockId:string)=>{
+    const wTitle = quickWordTitle.trim() || `Документ урока`
+    try{
+      const r=await client.post('/word-docs/', {title: wTitle, page_size: 'A4', body_html: `<h2>${wTitle}</h2><p>Введите текст документа…</p>`})
+      setOptions((o:any)=>({...o, words:[r.data, ...(o.words||[])]}))
+      updateBlock(blockId, {word_id: r.data.id, title: r.data.title})
+      setQuickWordTitle('')
+      toast(`Word-документ «${r.data.title}» создан ✓`,'success')
+    }catch(e:any){ toast(e?.response?.data?.detail||'Не удалось создать Word-документ','error') }
   }
 
   const createInlineSubject=async()=>{
@@ -236,9 +250,10 @@ export default function LessonBuilder(){
     const dataMap:any={
       text:{title:'',content:''},
       file:{file_id:options.files[0]?.id},
+      word:{word_id:options.words?.[0]?.id},
       presentation:{presentation_id:presForBlock},
       test:{test_id:options.tests[0]?.id},
-      code:{code_id:options.codes[0]?.id},
+      code:{title:'Пример на Python', language:'python', code:'for i in range(1, 6):\n    print("Шаг", i)\n'},
       board:{},
       video:{url:''}
     }
@@ -372,7 +387,15 @@ export default function LessonBuilder(){
       if(!f) return <div className="text-sm text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-xl p-3 mt-1">{t('lb_file_missing_a')}{String(b.data.file_id)}{t('lb_file_missing_b')}</div>
       return <div className="mt-2"><InlineFileReader file={f} defaultOpen={true} /></div>
     }
+    if(b.type==='word'){
+      const w=(options.words||[]).find((x:any)=>String(x.id)===String(b.data.word_id))
+      if(!b.data.word_id) return <div className="text-sm text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 rounded-xl p-3 mt-1">Word-документ не выбран</div>
+      return <div className="mt-1 p-4 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 flex items-center gap-2 font-semibold"><FileText size={18}/> Word: {w?.title || b.data.title || `#${b.data.word_id}`}</div>
+    }
     if(b.type==='code'){
+      if(b.data.code?.trim()){
+        return <div className="mt-1 p-4 rounded-xl bg-slate-900 text-emerald-300 font-mono text-xs whitespace-pre-wrap"><div className="text-white font-sans font-bold mb-1.5 flex items-center gap-1.5"><Code2 size={16}/>{b.data.title || 'Код'} ({b.data.language || 'python'})</div>{b.data.code}</div>
+      }
       const c=options.codes.find((x:any)=>String(x.id)===String(b.data.code_id))
       if(!b.data.code_id) return <div className="text-sm text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl p-3 mt-1">{t('lb_code_not_picked')}</div>
       if(!c) return <div className="text-sm text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 rounded-xl p-3 mt-1">{t('lb_code_missing_a')}{String(b.data.code_id)}{t('lb_code_missing_b')}</div>
@@ -401,7 +424,7 @@ export default function LessonBuilder(){
     let firstBad=''
     for(let i=0;i<blocks.length;i++){
       const b=blocks[i]
-      if((b.type==='presentation' && !b.data.presentation_id) || (b.type==='test' && !b.data.test_id) || (b.type==='file' && !b.data.file_id) || (b.type==='code' && !b.data.code_id)){
+      if((b.type==='presentation' && !b.data.presentation_id) || (b.type==='test' && !b.data.test_id) || (b.type==='file' && !b.data.file_id) || (b.type==='word' && !b.data.word_id) || (b.type==='code' && !b.data.code_id && !b.data.code?.trim())){
         blockErrs[b.id] = `${t('lb_block_a')}${i+1} (${b.type})${t('lb_block_pick_b')}`
         if(!firstBad) firstBad=`${t('lb_block_a')}${i+1} (${b.type})`
       }
@@ -576,13 +599,15 @@ export default function LessonBuilder(){
               <span className="text-xs px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold">{blocks.length} блоков</span>
             </div>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">Каждый блок — часть урока. Файлы, презентации и тесты можно загрузить и создать прямо здесь.</p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mt-4">
-              <button type="button" onClick={()=>addBlock('text')} className="p-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex flex-col items-center gap-1 text-sm font-bold shadow-sm transition"><Type size={20}/> Текст</button>
-              <button type="button" onClick={()=>addBlock('file')} className="p-3.5 rounded-xl bg-sky-50 dark:bg-sky-900/30 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/50 flex flex-col items-center gap-1 text-sm font-bold transition"><FileText size={20}/> Файл (PDF, Word, Excel, Фото)</button>
-              <button type="button" onClick={()=>addBlock('presentation')} className="p-3.5 rounded-xl bg-orange-50 dark:bg-orange-900/30 border border-orange-200 dark:border-orange-800 text-orange-700 dark:text-orange-200 hover:bg-orange-100 dark:hover:bg-orange-900/50 flex flex-col items-center gap-1 text-sm font-bold transition"><Presentation size={20}/> Презентация</button>
-              <button type="button" onClick={()=>addBlock('test')} className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/50 flex flex-col items-center gap-1 text-sm font-bold transition"><FlaskConical size={20}/> Тест</button>
-              <button type="button" onClick={()=>addBlock('video')} className="p-3.5 rounded-xl bg-purple-50 dark:bg-purple-900/30 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-200 hover:bg-purple-100 dark:hover:bg-purple-900/50 flex flex-col items-center gap-1 text-sm font-bold transition"><Video size={20}/> Видео (YouTube)</button>
-              <button type="button" onClick={()=>addBlock('board')} className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 flex flex-col items-center gap-1 text-sm font-bold transition"><PenTool size={20}/> Доска 2D/3D</button>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
+              <button type="button" data-testid="lb-add-text" onClick={()=>addBlock('text')} className="p-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex flex-col items-center gap-1 text-xs sm:text-sm font-bold shadow-sm transition"><Type size={19}/> Текст</button>
+              <button type="button" data-testid="lb-add-presentation" onClick={()=>addBlock('presentation')} className="p-3 rounded-xl bg-orange-50 dark:bg-orange-900/30 border border-orange-200 dark:border-orange-800 text-orange-700 dark:text-orange-200 hover:bg-orange-100 dark:hover:bg-orange-900/50 flex flex-col items-center gap-1 text-xs sm:text-sm font-bold transition"><Presentation size={19}/> Презентация</button>
+              <button type="button" data-testid="lb-add-video" onClick={()=>addBlock('video')} className="p-3 rounded-xl bg-purple-50 dark:bg-purple-900/30 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-200 hover:bg-purple-100 dark:hover:bg-purple-900/50 flex flex-col items-center gap-1 text-xs sm:text-sm font-bold transition"><Video size={19}/> Видео</button>
+              <button type="button" data-testid="lb-add-board" onClick={()=>addBlock('board')} className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 flex flex-col items-center gap-1 text-xs sm:text-sm font-bold transition"><PenTool size={19}/> Доска 2D/3D</button>
+              <button type="button" data-testid="lb-add-word" onClick={()=>addBlock('word')} className="p-3 rounded-xl bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-900/50 flex flex-col items-center gap-1 text-xs sm:text-sm font-bold transition"><FileText size={19}/> Word-документ</button>
+              <button type="button" data-testid="lb-add-file" onClick={()=>addBlock('file')} className="p-3 rounded-xl bg-sky-50 dark:bg-sky-900/30 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/50 flex flex-col items-center gap-1 text-xs sm:text-sm font-bold transition"><Upload size={19}/> Файл (PDF/Excel)</button>
+              <button type="button" data-testid="lb-add-test" onClick={()=>addBlock('test')} className="p-3 rounded-xl bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/50 flex flex-col items-center gap-1 text-xs sm:text-sm font-bold transition"><FlaskConical size={19}/> Тест</button>
+              <button type="button" data-testid="lb-add-code" onClick={()=>addBlock('code')} className="p-3 rounded-xl bg-slate-900 dark:bg-slate-800 border border-slate-700 text-emerald-300 hover:bg-slate-800 dark:hover:bg-slate-700 flex flex-col items-center gap-1 text-xs sm:text-sm font-bold transition"><Code2 size={19}/> Код (Python/JS)</button>
             </div>
           </div>
 
@@ -911,12 +936,91 @@ export default function LessonBuilder(){
                     )}
                   </div>
                 )}
+                {b.type==='word' && (
+                  <div className="space-y-3">
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <select
+                        value={b.data.word_id || ''}
+                        onChange={e => {
+                          const wid = e.target.value ? Number(e.target.value) : null
+                          const found = (options.words || []).find((w: any) => String(w.id) === String(wid))
+                          updateBlock(b.id, { word_id: wid, title: found?.title || '' })
+                          if (errors.blocks?.[b.id]) setErrors(prev => ({ ...prev, blocks: { ...prev.blocks!, [b.id]: '' } }))
+                        }}
+                        className={`w-full sm:flex-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm ${errors.blocks?.[b.id] ? 'border-red-400' : ''}`}
+                      >
+                        <option value="">— выбери документ из мини-Word —</option>
+                        {(options.words || []).map((w: any) => (
+                          <option key={w.id} value={w.id}>{w.title} ({w.page_size || 'A4'})</option>
+                        ))}
+                      </select>
+                      <Link to="/word" target="_blank" className="px-3 py-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-xs font-bold inline-flex items-center justify-center whitespace-nowrap">
+                        Открыть Word ↗
+                      </Link>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2 p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-800/60">
+                      <input
+                        value={quickWordTitle}
+                        onChange={e => setQuickWordTitle(e.target.value)}
+                        placeholder="Или быстро создать новый Word-документ (название)…"
+                        className="w-full sm:flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleQuickCreateWord(b.id)}
+                        className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0"
+                      >
+                        + Создать Word
+                      </button>
+                    </div>
+                    {errors.blocks?.[b.id] && <div className="text-xs text-red-600 dark:text-red-400">⚠ {errors.blocks?.[b.id]}</div>}
+                  </div>
+                )}
                 {b.type==='code' && (
-                  <div className="space-y-2">
-                    <select value={b.data.code_id||''} onChange={e=>{updateBlock(b.id,{code_id:e.target.value?Number(e.target.value):null}); if(errors.blocks?.[b.id]) setErrors(prev=>({...prev, blocks:{...prev.blocks!, [b.id]:''}}))}} className={`w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white ${errors.blocks?.[b.id] ? 'border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-950/40' : ''}`}>
-                      <option value="">Выбери задачу</option>
-                      {options.codes.map((c:any)=><option key={c.id} value={c.id}>{c.title} ({c.language})</option>)}
-                    </select>
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <input
+                        value={b.data.title || ''}
+                        onChange={e => updateBlock(b.id, { title: e.target.value })}
+                        placeholder="Заголовок кода, напр. «Цикл for»"
+                        className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold"
+                      />
+                      <select
+                        value={b.data.language || 'python'}
+                        onChange={e => updateBlock(b.id, { language: e.target.value })}
+                        className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-bold"
+                      >
+                        <option value="python">Python (запуск в браузере)</option>
+                        <option value="javascript">JavaScript</option>
+                      </select>
+                    </div>
+                    <textarea
+                      value={b.data.code || ''}
+                      onChange={e => {
+                        updateBlock(b.id, { code: e.target.value })
+                        if (errors.blocks?.[b.id]) setErrors(prev => ({ ...prev, blocks: { ...prev.blocks!, [b.id]: '' } }))
+                      }}
+                      rows={5}
+                      spellCheck={false}
+                      placeholder={'for i in range(1, 6):\n    print(f"Шаг {i}")'}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-emerald-300 font-mono text-xs sm:text-sm focus:outline-none focus:border-emerald-500"
+                    />
+                    {options.codes.length > 0 && (
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-xs text-slate-500">
+                        <span className="shrink-0">Или выбери готовую задачу из базы:</span>
+                        <select
+                          value={b.data.code_id || ''}
+                          onChange={e => {
+                            updateBlock(b.id, { code_id: e.target.value ? Number(e.target.value) : null })
+                            if (errors.blocks?.[b.id]) setErrors(prev => ({ ...prev, blocks: { ...prev.blocks!, [b.id]: '' } }))
+                          }}
+                          className="w-full sm:flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs"
+                        >
+                          <option value="">— использовать код выше —</option>
+                          {options.codes.map((c: any) => <option key={c.id} value={c.id}>{c.title} ({c.language})</option>)}
+                        </select>
+                      </div>
+                    )}
                     {errors.blocks?.[b.id] && <div className="text-xs text-red-600 dark:text-red-400">⚠ {errors.blocks?.[b.id]}</div>}
                   </div>
                 )}

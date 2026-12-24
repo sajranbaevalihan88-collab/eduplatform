@@ -21,8 +21,9 @@ function formatPoints(n: number, lang: Lang): string {
   return `${num} баллов`
 }
 
-export default function TestTake() {
-  const { id } = useParams()
+export default function TestTake({ embeddedId }: { embeddedId?: string | number } = {}) {
+  const params = useParams()
+  const id = embeddedId != null ? String(embeddedId) : params.id
   const { t, lang } = useLang()
   const [test, setTest] = useState<any>(null)
   const [answers, setAnswers] = useState<Record<string, any>>({})
@@ -71,7 +72,7 @@ export default function TestTake() {
     }, {
       warnTitle: t('tt_shot_warn_title'), warnMsg: t('tt_shot_warn_msg'),
       blurTitle: t('tt_shot_blur_title'), blurMsg: t('tt_shot_blur_msg'),
-      requireFullscreen: supportsFullscreen(),
+      requireFullscreen: !embeddedId && supportsFullscreen(),
       maxViolations: MAX_TEST_VIOLATIONS,
     })
     return () => { off(); if (document.fullscreenElement) document.exitFullscreen?.().catch(() => { }) }

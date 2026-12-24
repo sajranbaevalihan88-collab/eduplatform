@@ -62,7 +62,7 @@ function readDraft2(): { snap: any; title: string } | null {
   return null
 }
 
-export default function Board() {
+export default function Board({ embedded = false }: { embedded?: boolean } = {}) {
   const { t, lang } = useLang()
   const nav = useNavigate()
   const [boards, setBoards] = useState<any[]>([])
@@ -77,6 +77,7 @@ export default function Board() {
   const [resetKey, setResetKey] = useState(0)
   const [mode, setMode] = useState<'2d' | '3d'>('2d')
   const [isFullscreen, setIsFullscreen] = useState(() => {
+    if (embedded) return false
     try { return window.matchMedia('(max-width: 639px)').matches } catch { return false }
   })
   const [hideSidebarLocal, setHideSidebarLocal] = useState(false)
@@ -850,23 +851,27 @@ export default function Board() {
   return (
     <div className="h-full flex flex-col bg-slate-50 dark:bg-slate-950 relative overflow-hidden">
       {/* Единая чистая верхняя панель без лишнего нагромождения */}
-      <div className="shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200/70 dark:border-slate-800">
-        <button
-          onClick={() => nav('/')}
-          aria-label={t('home')}
-          title={t('home')}
-          className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center shrink-0"
-        >
-          <Home size={16} />
-        </button>
+      <div className={`shrink-0 flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200/70 dark:border-slate-800 ${embedded ? 'flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : 'flex-wrap'}`}>
+        {!embedded && (
+          <>
+            <button
+              onClick={() => nav('/')}
+              aria-label={t('home')}
+              title={t('home')}
+              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center shrink-0"
+            >
+              <Home size={16} />
+            </button>
 
-        <button
-          onClick={() => { setHideSidebarLocal(v => !v); window.dispatchEvent(new CustomEvent('toggle-sidebar')) }}
-          className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center shrink-0"
-          title={hideSidebarLocal ? t('board_show_menu') : t('board_hide_tabs')}
-        >
-          <PanelLeft size={16} />
-        </button>
+            <button
+              onClick={() => { setHideSidebarLocal(v => !v); window.dispatchEvent(new CustomEvent('toggle-sidebar')) }}
+              className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center shrink-0"
+              title={hideSidebarLocal ? t('board_show_menu') : t('board_hide_tabs')}
+            >
+              <PanelLeft size={16} />
+            </button>
+          </>
+        )}
 
         <input
           value={title}
@@ -992,13 +997,15 @@ export default function Board() {
           >
             <Trash2 size={16} />
           </button>
-          <button
-            onClick={() => { flushDraft(); setIsFullscreen(true) }}
-            title={t('board_fullscreen_btn')}
-            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center"
-          >
-            <Maximize2 size={15} />
-          </button>
+          {!embedded && (
+            <button
+              onClick={() => { flushDraft(); setIsFullscreen(true) }}
+              title={t('board_fullscreen_btn')}
+              className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center"
+            >
+              <Maximize2 size={15} />
+            </button>
+          )}
           <button
             onClick={() => setShowBoards(v => !v)}
             className="px-3 py-1.5 min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5"

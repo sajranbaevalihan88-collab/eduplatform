@@ -85,3 +85,73 @@ class WordExportTests(SimpleTestCase):
         self.assertIn('Шапка ГОСТ', clean)
         self.assertNotIn('evil', clean)
         self.assertNotIn('<script', clean)
+
+
+from django.test import TestCase as _DjangoTestCase
+
+
+class LessonWordCodeBlocksAPITests(_DjangoTestCase):
+    def test_word_and_code_blocks_save_and_prevent_idor(self):
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+        from apps.catalog.models import Subject
+        from apps.word.models import WordDocument
+
+        User = get_user_model()
+        t1 = User.objects.create_user(username='t_stage_1', password='Password123!', role='teacher')
+        t2 = User.objects.create_user(username='t_stage_2', password='Password123!', role='teacher')
+        stu = User.objects.create_user(username='s_stage_1', password='Password123!', role='student')
+        subj = Subject.objects.create(name='Stage IT', slug='stage-it')
+        doc1 = WordDocument.objects.create(
+            owner=t1,
+            title='Секретный конспект учителя 1',
+            page_size='A4',
+            body_html='<p>Привет, ученики!</p>',
+        )
+
+        c1 = APIClient()
+        c1.force_authenticate(user=t1)
+        res = c1.post(
+            '/api/lessons/',
+            {
+                'title': 'Урок в одном окне',
+                'description': 'Сцена',
+                'subject': subj.id,
+                'is_published': True,
+                'is_public': True,
+                'blocks': [
+                    {'id': 'b1', 'type': 'text', 'data': {'title': 'Введение', 'content': 'Текст'}},
+                    {'id': 'b2', 'type': 'word', 'data': {'word_id': doc1.id, 'title': doc1.title}},
+                    {'id': 'b3', 'type': 'code', 'data': {'title': 'Python', 'language': 'python', 'code': 'print(42)'}},
+                    {'id': 'b4', 'type': 'board', 'data': {}},
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, 201, res.data)
+        lesson_id = res.data['id']
+        self.assertEqual(len(res.data['embedded_words']), 1)
+        self.assertEqual(res.data['embedded_words'][0]['title'], doc1.title)
+
+        # Student sees teacher 1's embedded Word document cleanly
+        cs = APIClient()
+        cs.force_authenticate(user=stu)
+        rs = cs.get(f'/api/lessons/{lesson_id}/')
+        self.assertEqual(rs.status_code, 200)
+        self.assertEqual(len(rs.data['embedded_words']), 1)
+        self.assertIn('Привет, ученики!', rs.data['embedded_words'][0]['body_html'])
+
+        # IDOR protection: Teacher 2 cannot attach Teacher 1's private Word doc
+        c2 = APIClient()
+        c2.force_authenticate(user=t2)
+        r_idor = c2.post(
+            '/api/lessons/',
+            {
+                'title': 'Чужой урок',
+                'subject': subj.id,
+                'blocks': [{'id': 'x1', 'type': 'word', 'data': {'word_id': doc1.id}}],
+            },
+            format='json',
+        )
+        self.assertEqual(r_idor.status_code, 201)
+        self.assertEqual(r_idor.data['embedded_words'], [])

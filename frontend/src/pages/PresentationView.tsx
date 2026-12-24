@@ -153,9 +153,11 @@ const parseCssGradient = (css: string) => {
 }
 
 
-export default function PresentationView(){
+export default function PresentationView({ embeddedId }: { embeddedId?: string | number } = {}){
   const {t}=useLang()
-  const {id}=useParams()
+  const params=useParams()
+  const id = embeddedId != null ? String(embeddedId) : params.id
+  const embedded = embeddedId != null
   const nav=useNavigate()
   const [pres,setPres]=useState<any>(null)
   const [searchParams]=useSearchParams()
@@ -472,39 +474,43 @@ export default function PresentationView(){
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      <div className="flex items-center gap-2 text-sm text-slate-500">
-        {fromPath ? (
-          <Link to={fromPath} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-600">{t('tt_back_lesson')}</Link>
-        ) : pres.lesson ? (
-          <Link to={`/lessons/${pres.lesson}`} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-600">{t('pv_to_lesson')}</Link>
-        ) : (
-          <Link to="/subjects" className="hover:text-indigo-600 dark:hover:text-indigo-400">{t('subjects')}</Link>
-        )}
-        <span>›</span>
-        <span className="text-slate-900 dark:text-slate-100 font-medium truncate">{pres.title}</span>
-      </div>
-
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-display font-bold text-slate-900 dark:text-white break-words">{pres.title}</h1>
-          <p className="text-slate-500 dark:text-slate-400 mt-1">{pres.description||t('pres_no_desc')}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 dark:text-slate-300">{slides.length} {t('pres_slides')}</span>
-            <span>• {new Date(pres.updated_at).toLocaleDateString()}</span>
-            {pres.is_public ? <span className="px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">{t('pv_public')}</span> : pres.is_lesson_private ? <span className="px-2 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200" title={t('pv_lesson_only_hint')}>{t('pv_lesson_only')}</span> : <span className="px-2 py-1 rounded-full bg-amber-50 text-amber-700">{t('pv_private')}</span>}
+    <div className={embedded ? "w-full max-w-5xl mx-auto space-y-3 p-2 sm:p-4" : "max-w-5xl mx-auto space-y-6"}>
+      {!embedded && (
+        <>
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            {fromPath ? (
+              <Link to={fromPath} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-600">{t('tt_back_lesson')}</Link>
+            ) : pres.lesson ? (
+              <Link to={`/lessons/${pres.lesson}`} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-600">{t('pv_to_lesson')}</Link>
+            ) : (
+              <Link to="/subjects" className="hover:text-indigo-600 dark:hover:text-indigo-400">{t('subjects')}</Link>
+            )}
+            <span>›</span>
+            <span className="text-slate-900 dark:text-slate-100 font-medium truncate">{pres.title}</span>
           </div>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex">
-          <button onClick={()=>setSlideshow(true)} className="px-4 py-2.5 min-h-[44px] rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-2 text-sm"><Play size={16}/> {t('pv_slideshow')}</button>
-          {isOwner ? (
-            <Link to={`/presentations/${id}/edit`} className="px-4 py-2.5 min-h-[44px] rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-2 text-sm"><Edit size={16}/> {t('edit')}</Link>
-          ) : (
-            <span className="px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-100 text-slate-400 text-sm flex items-center justify-center" title={t('lessons_edit_lock')}>{t('pv_readonly')}</span>
-          )}
-          {isOwner && <button onClick={handleDelete} className="col-span-2 sm:col-span-1 px-4 py-2.5 min-h-[44px] rounded-xl bg-red-50 text-red-600 border border-red-200 flex items-center justify-center gap-2 text-sm hover:bg-red-100" title={t('pv_del_title')}><Trash2 size={16}/>{t('delete')}</button>}
-        </div>
-      </div>
+
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-display font-bold text-slate-900 dark:text-white break-words">{pres.title}</h1>
+              <p className="text-slate-500 dark:text-slate-400 mt-1">{pres.description||t('pres_no_desc')}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span className="px-2 py-1 rounded-full bg-slate-100 dark:bg-slate-800 dark:text-slate-300">{slides.length} {t('pres_slides')}</span>
+                <span>• {new Date(pres.updated_at).toLocaleDateString()}</span>
+                {pres.is_public ? <span className="px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">{t('pv_public')}</span> : pres.is_lesson_private ? <span className="px-2 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200" title={t('pv_lesson_only_hint')}>{t('pv_lesson_only')}</span> : <span className="px-2 py-1 rounded-full bg-amber-50 text-amber-700">{t('pv_private')}</span>}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex">
+              <button onClick={()=>setSlideshow(true)} className="px-4 py-2.5 min-h-[44px] rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-2 text-sm"><Play size={16}/> {t('pv_slideshow')}</button>
+              {isOwner ? (
+                <Link to={`/presentations/${id}/edit`} className="px-4 py-2.5 min-h-[44px] rounded-xl bg-indigo-600 text-white flex items-center justify-center gap-2 text-sm"><Edit size={16}/> {t('edit')}</Link>
+              ) : (
+                <span className="px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-100 text-slate-400 text-sm flex items-center justify-center" title={t('lessons_edit_lock')}>{t('pv_readonly')}</span>
+              )}
+              {isOwner && <button onClick={handleDelete} className="col-span-2 sm:col-span-1 px-4 py-2.5 min-h-[44px] rounded-xl bg-red-50 text-red-600 border border-red-200 flex items-center justify-center gap-2 text-sm hover:bg-red-100" title={t('pv_del_title')}><Trash2 size={16}/>{t('delete')}</button>}
+            </div>
+          </div>
+        </>
+      )}
 
       <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-800 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">

@@ -11,6 +11,7 @@ from apps.accounts.models import ParentLink
 from apps.assessments.models import AnswerOption, Question, Test
 from apps.catalog.models import Subject
 from apps.classroom.models import Announcement, Assignment, Classroom, Enrollment, Submission
+from apps.content.models import Presentation, Slide
 from apps.duolingo.seed_data import seed_all_courses
 from apps.lessons.models import Lesson
 from apps.messages.models import Message
@@ -329,12 +330,15 @@ class Command(BaseCommand):
             )
 
         # 6. Sample Word document with preserved layout metadata
-        if not WordDocument.objects.filter(owner=demo_teacher, title='Конспект урока: Алгоритмы Python (9 класс)').exists():
+        word_doc = WordDocument.objects.filter(
+            owner=demo_teacher, title='Конспект урока: Алгоритмы Python (9 класс)'
+        ).first()
+        if not word_doc:
             meta_encoded = quote(
                 json.dumps({'pb': 'double', 'pbc': '#2b579a', 'pbw': 2, 'ori': 'portrait', 'ht': 'EduPlatform · 9-А класс'}, ensure_ascii=False),
                 safe='',
             )
-            WordDocument.objects.create(
+            word_doc = WordDocument.objects.create(
                 owner=demo_teacher,
                 title='Конспект урока: Алгоритмы Python (9 класс)',
                 page_size='A4',
@@ -345,6 +349,96 @@ class Command(BaseCommand):
                     '<p><b>Домашнее задание:</b> написать программу, которая выводит квадраты чисел от 1 до 10.</p>'
                 ),
             )
+
+        # 6b. Sample 3-slide Presentation & rich multi-block demo Lesson #1
+        demo_pres, pres_created = Presentation.objects.get_or_create(
+            owner=demo_teacher,
+            title='Циклы for и while в Python',
+            defaults={
+                'description': 'Краткая презентация к уроку информатики для 8–9 классов.',
+                'subject': subj_it,
+                'is_public': True,
+            },
+        )
+        if pres_created or demo_pres.slides.count() == 0:
+            slides_data = [
+                (
+                    '#0f172a',
+                    'Циклы for и while в Python',
+                    'Как автоматизировать повторяющиеся вычисления в 3 строки кода · 8–9 класс',
+                    '#ffffff',
+                    '#93c5fd',
+                ),
+                (
+                    '#ffffff',
+                    'Цикл for + range()',
+                    'for i in range(1, 6):\n    print(i * i)\n\nВыполняет блок ровно столько раз, сколько элементов в последовательности.',
+                    '#0f172a',
+                    '#334155',
+                ),
+                (
+                    '#eff6ff',
+                    'Цикл while и условие выхода',
+                    'x = 1\nwhile x <= 5:\n    print(x)\n    x += 1\n\nНе забывайте менять переменную условия, чтобы избежать бесконечного цикла!',
+                    '#1e3a8a',
+                    '#1e293b',
+                ),
+            ]
+            for s_idx, (bg, h_txt, body_txt, h_col, b_col) in enumerate(slides_data):
+                Slide.objects.create(
+                    presentation=demo_pres,
+                    order=s_idx,
+                    background=bg,
+                    content={
+                        'blocks': [
+                            {
+                                'type': 'text',
+                                'content': h_txt,
+                                'style': {'x': 6, 'y': 12, 'w': 88, 'h': 22, 'unit': '%', 'fontSize': 34, 'bold': True, 'color': h_col},
+                            },
+                            {
+                                'type': 'text',
+                                'content': body_txt,
+                                'style': {'x': 6, 'y': 38, 'w': 88, 'h': 50, 'unit': '%', 'fontSize': 20, 'color': b_col},
+                            },
+                        ]
+                    },
+                )
+
+        # Upgrade Lesson #1 to showcase the full Single-Window Stage dock (Text, Slides, Code, Word, Test, Board)
+        if created_lessons and len(created_lessons[0].blocks or []) <= 2:
+            rich_blocks = list(created_lessons[0].blocks or [])
+            rich_blocks.insert(
+                1,
+                {
+                    'id': 'b_pres',
+                    'type': 'presentation',
+                    'order': 1,
+                    'data': {'presentation_id': demo_pres.id},
+                },
+            )
+            rich_blocks.extend([
+                {
+                    'id': 'b_word',
+                    'type': 'word',
+                    'order': 3,
+                    'data': {'word_id': word_doc.id, 'title': word_doc.title},
+                },
+                {
+                    'id': 'b_test',
+                    'type': 'test',
+                    'order': 4,
+                    'data': {'test_id': created_tests[0].id},
+                },
+                {
+                    'id': 'b_board',
+                    'type': 'board',
+                    'order': 5,
+                    'data': {},
+                },
+            ])
+            created_lessons[0].blocks = rich_blocks
+            created_lessons[0].save(update_fields=['blocks'])
 
         # 7. Ensure Duolingo 1000-level courses are seeded
         seed_all_courses()
