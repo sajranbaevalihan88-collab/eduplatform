@@ -1209,7 +1209,34 @@ export default function PresentationEditor() {
   }
 
   const updateSlide = (patch: Partial<Slide>) => {
-    setSlides(sl => sl.map((s, i) => i === active ? { ...s, ...patch } : s))
+    setSlides(sl => sl.map((s, i) => {
+      if (i !== active) return s
+      const next = { ...s, ...patch }
+      // Auto-contrast standard text colors when switching between dark and light slide backgrounds
+      if (patch.background !== undefined && patch.backgroundType !== 'image') {
+        const nextDark = isDarkColor(patch.background)
+        const DARK_DEFAULTS = new Set(['#0f172a', '#1e293b', '#334155', '#475569', '#64748b', '#000000', '#451a03', '#78350f'])
+        const LIGHT_DEFAULTS = new Set(['#ffffff', '#f8fafc', '#e2e8f0', '#cbd5e1', '#e0f2fe', '#d1fae5', '#ffedd5', '#fef9c3', '#f5d0fe'])
+        const updatedBlocks = (next.content.blocks || []).map((b: any, bi: number) => {
+          if (b.type !== 'text' || b.style?.background) return b
+          const curCol = String(b.style?.color || '#1e293b').toLowerCase()
+          const isHeading = (b.style?.fontSize || 18) >= 24 || bi === 0
+          let newCol: string | null = null
+          if (nextDark && DARK_DEFAULTS.has(curCol)) newCol = isHeading ? '#ffffff' : '#e2e8f0'
+          else if (!nextDark && LIGHT_DEFAULTS.has(curCol)) newCol = isHeading ? '#1e293b' : '#475569'
+          if (!newCol) return b
+          const paras = Array.isArray(b.paragraphs)
+            ? b.paragraphs.map((p: any) => ({
+              ...p,
+              runs: Array.isArray(p.runs) ? p.runs.map((r: any) => ({ ...r, style: { ...(r.style || {}), color: newCol } })) : p.runs,
+            }))
+            : b.paragraphs
+          return { ...b, style: { ...b.style, color: newCol }, ...(paras ? { paragraphs: paras } : {}) }
+        })
+        next.content = { ...next.content, blocks: updatedBlocks }
+      }
+      return next
+    }))
   }
 
   const applyTransitionAll = (tr: string) => {
@@ -2807,18 +2834,26 @@ export default function PresentationEditor() {
             </div>
           )}
 
-          <div className="mt-3 w-full max-w-[960px] flex items-center justify-between gap-2" onMouseDown={e => e.stopPropagation()}>
-            <div className="flex items-center gap-1.5">
-              <button onClick={() => selectSlide(Math.max(0, active - 1))} disabled={active === 0} className="px-3 py-2 rounded-lg bg-white dark:bg-slate-800 dark:text-white border dark:border-slate-700 text-sm font-semibold disabled:opacity-40">‹ Назад</button>
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-400 px-1.5 font-mono">{active + 1}/{slides.length}</span>
-              <button onClick={() => selectSlide(Math.min(slides.length - 1, active + 1))} disabled={active === slides.length - 1} className="px-3 py-2 rounded-lg bg-white dark:bg-slate-800 dark:text-white border dark:border-slate-700 text-sm font-semibold disabled:opacity-40">Вперед ›</button>
+          <div className="mt-2.5 w-full max-w-[960px] flex items-center justify-between gap-1.5 px-1 sm:px-0" onMouseDown={e => e.stopPropagation()}>
+            <div className="flex items-center gap-1">
+              <button onClick={() => selectSlide(Math.max(0, active - 1))} disabled={active === 0} aria-label="Предыдущий слайд" className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-white dark:bg-slate-800 dark:text-white border dark:border-slate-700 text-xs sm:text-sm font-semibold disabled:opacity-40 whitespace-nowrap">‹<span className="hidden sm:inline"> Назад</span></button>
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-400 px-1.5 font-mono whitespace-nowrap">{active + 1}/{slides.length}</span>
+              <button onClick={() => selectSlide(Math.min(slides.length - 1, active + 1))} disabled={active === slides.length - 1} aria-label="Следующий слайд" className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-white dark:bg-slate-800 dark:text-white border dark:border-slate-700 text-xs sm:text-sm font-semibold disabled:opacity-40 whitespace-nowrap"><span className="hidden sm:inline">Вперед </span>›</button>
             </div>
-            <div className="flex items-center gap-2 ml-auto">
-              <button onClick={() => setSlideshow(true)} className="px-3.5 py-2 rounded-lg bg-[#b7472a] hover:bg-[#9c3a20] text-white font-bold text-xs sm:text-sm flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 ml-auto">
+              <button
+                type="button"
+                onMouseDown={e => e.stopPropagation()}
+                onClick={() => { setRibbonTab('design'); setOpenMenu(m => m === 'bg' ? null : 'bg') }}
+                className="sm:hidden px-2.5 py-1.5 rounded-lg bg-purple-600 text-white font-bold text-xs flex items-center gap-1 whitespace-nowrap"
+              >
+                <Palette size={13} /> Фон
+              </button>
+              <button onClick={() => setSlideshow(true)} className="hidden sm:flex px-3.5 py-2 rounded-lg bg-[#b7472a] hover:bg-[#9c3a20] text-white font-bold text-xs sm:text-sm items-center gap-1.5 whitespace-nowrap">
                 <Play size={14} className="fill-white" /> Слайд-шоу
               </button>
-              <button onClick={() => setPropsOpen(true)} className="xl:hidden px-3 py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white font-bold text-xs flex items-center gap-1" data-testid="pe-props-open">
-                <Wand2 size={14} /> Свойства
+              <button onClick={() => setPropsOpen(true)} className="xl:hidden px-3 py-1.5 sm:py-2 rounded-lg bg-slate-900 dark:bg-indigo-600 text-white font-bold text-xs flex items-center gap-1 whitespace-nowrap" data-testid="pe-props-open">
+                <Wand2 size={13} /> Свойства
               </button>
             </div>
           </div>
