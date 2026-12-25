@@ -1842,34 +1842,42 @@ export default function PresentationEditor() {
           </div>
         )}
 
-        {/* 8 ручек масштабирования */}
-        {!locked && ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(h => (
-          <div
-            key={h}
-            className="absolute z-20"
-            style={{
-              left: h.includes('w') ? 0 : h.includes('e') ? undefined : '50%',
-              right: h.includes('e') ? 0 : undefined,
-              top: h.includes('n') ? 0 : h.includes('s') ? undefined : '50%',
-              bottom: h.includes('s') ? 0 : undefined,
-              transform: (h === 'n' || h === 's') ? 'translateX(-50%)' : (h === 'e' || h === 'w') ? 'translateY(-50%)' : undefined,
-              width: 0, height: 0,
-            }}
-          >
-            <span
-              data-resize-handle={h}
-              onMouseDown={e => e.stopPropagation()}
-              onPointerDown={e => handleResizeStart(e, b.id, h)}
-              className="absolute block w-6 h-6 touch-none"
+        {/* 8 ручек масштабирования — хитбоксы смещены наружу от текста, чтобы никогда не перехватывать двойной клик по заголовку */}
+        {!locked && editingText !== b.id && ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(h => {
+          const hitLeft = h.includes('w') ? -14 : h.includes('e') ? -2 : -10
+          const hitTop = h.includes('n') ? -14 : h.includes('s') ? -2 : -10
+          const hitW = (h === 'n' || h === 's') ? 20 : 16
+          const hitH = (h === 'e' || h === 'w') ? 20 : 16
+          const dotLeft = h.includes('w') ? 8.5 : h.includes('e') ? -3.5 : 4.5
+          const dotTop = h.includes('n') ? 8.5 : h.includes('s') ? -3.5 : 4.5
+          return (
+            <div
+              key={h}
+              className="absolute z-20"
               style={{
-                left: -12, top: -12,
-                cursor: h === 'nw' || h === 'se' ? 'nwse-resize' : h === 'ne' || h === 'sw' ? 'nesw-resize' : h === 'n' || h === 's' ? 'ns-resize' : 'ew-resize',
+                left: h.includes('w') ? 0 : h.includes('e') ? undefined : '50%',
+                right: h.includes('e') ? 0 : undefined,
+                top: h.includes('n') ? 0 : h.includes('s') ? undefined : '50%',
+                bottom: h.includes('s') ? 0 : undefined,
+                transform: (h === 'n' || h === 's') ? 'translateX(-50%)' : (h === 'e' || h === 'w') ? 'translateY(-50%)' : undefined,
+                width: 0, height: 0,
               }}
             >
-              <span className="resize-dot pointer-events-none absolute block bg-white border-2 border-[#b7472a] rounded-full shadow" style={{ width: 11, height: 11, left: 6.5, top: 6.5 }} />
-            </span>
-          </div>
-        ))}
+              <span
+                data-resize-handle={h}
+                onMouseDown={e => e.stopPropagation()}
+                onPointerDown={e => handleResizeStart(e, b.id, h)}
+                className="absolute block touch-none"
+                style={{
+                  left: hitLeft, top: hitTop, width: hitW, height: hitH,
+                  cursor: h === 'nw' || h === 'se' ? 'nwse-resize' : h === 'ne' || h === 'sw' ? 'nesw-resize' : h === 'n' || h === 's' ? 'ns-resize' : 'ew-resize',
+                }}
+              >
+                <span className="resize-dot pointer-events-none absolute block bg-white border-2 border-[#b7472a] rounded-full shadow" style={{ width: 11, height: 11, left: dotLeft, top: dotTop }} />
+              </span>
+            </div>
+          )
+        })}
 
         {/* Ручка вращения прямо на холсте (как в PowerPoint / Figma) */}
         {!locked && b.type !== 'table' && (
@@ -2559,6 +2567,7 @@ export default function PresentationEditor() {
                               key={`${b.id}-${isSelected ? animReplay : 0}`}
                               onMouseDown={(e: any) => e.stopPropagation()}
                               onPointerDown={(e: any) => { e.stopPropagation(); if (isEdit) return; handleDragStart(e, b.id) }}
+                              onDoubleClick={(e: any) => { e.stopPropagation(); startEditingText(b.id) }}
                               onContextMenu={openBlockMenu}
                               boxStyle={{
                                 ...common,
