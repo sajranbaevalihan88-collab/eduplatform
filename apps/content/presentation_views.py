@@ -2065,7 +2065,7 @@ class PresentationViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
                 order=idx,
                 background=str(item.get('background') or '#FFFFFF')[:500],
                 background_type=str(item.get('background_type') or 'solid')[:20],
-                gradient=str(item.get('gradient') or '')[:500],
+                gradient=str(item.get('gradient') or '')[:1200],
                 bg_image=raw_bg_img,
                 layout=str(item.get('layout') or 'blank')[:30],
                 transition=str(item.get('transition') or 'fade')[:30],

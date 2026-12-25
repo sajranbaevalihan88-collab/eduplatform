@@ -15,7 +15,7 @@ export function ShapePickerPopover({
 }) {
   return (
     <div
-      className="fixed sm:absolute left-2 right-2 sm:left-0 sm:right-auto top-full mt-1.5 z-50 sm:w-[340px] max-h-[70vh] overflow-y-auto rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3 space-y-3"
+      className="fixed lg:absolute left-2 right-2 bottom-[112px] lg:bottom-auto lg:left-0 lg:right-auto lg:top-full lg:mt-1.5 z-50 lg:w-[340px] max-h-[60dvh] lg:max-h-[70vh] overflow-y-auto rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3 space-y-3"
       onMouseDown={e => e.stopPropagation()}
     >
       <div className="flex items-center justify-between border-b dark:border-slate-800 pb-2">
@@ -63,7 +63,7 @@ export function TableSizePickerPopover({
 
   return (
     <div
-      className="fixed sm:absolute left-2 right-2 sm:left-0 sm:right-auto top-full mt-1.5 z-50 sm:w-[250px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3 space-y-2.5"
+      className="fixed lg:absolute left-2 right-2 bottom-[112px] lg:bottom-auto lg:left-0 lg:right-auto lg:top-full lg:mt-1.5 z-50 lg:w-[250px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3 space-y-2.5"
       onMouseDown={e => e.stopPropagation()}
     >
       <div className="flex items-center justify-between">
@@ -191,7 +191,7 @@ export function ChartPickerPopover({
 }) {
   return (
     <div
-      className="fixed sm:absolute left-2 right-2 sm:left-0 sm:right-auto top-full mt-1.5 z-50 sm:w-[270px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3 space-y-2"
+      className="fixed lg:absolute left-2 right-2 bottom-[112px] lg:bottom-auto lg:left-0 lg:right-auto lg:top-full lg:mt-1.5 z-50 lg:w-[270px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3 space-y-2"
       onMouseDown={e => e.stopPropagation()}
     >
       <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Вставить диаграмму</div>
@@ -221,6 +221,8 @@ export const TEXT_PRESETS = [
   { id: 'bullets', label: 'Список тезисов', desc: 'Пункты с маркерами', content: 'Ключевая идея 1\nКлючевая идея 2\nКлючевая идея 3', style: { fontSize: 18, bullet: true, align: 'left', color: '#1e293b', fontFamily: 'Inter', x: 10, y: 32, w: 78, h: 36 } },
   { id: 'card', label: 'Карточка-выноска', desc: 'Блок с фоном и рамкой', content: 'Важный вывод или определение для запоминания', style: { fontSize: 17, bold: true, align: 'left', color: '#1e3a8a', background: '#eff6ff', stroke: '#93c5fd', strokeWidth: 2, borderRadius: 12, fontFamily: 'Inter', x: 12, y: 34, w: 76, h: 24 } },
   { id: 'quote', label: 'Цитата', desc: 'Курсив по центру', content: '«Учение — свет, а неучение — тьма.»', style: { fontSize: 24, italic: true, align: 'center', color: '#334155', fontFamily: 'Georgia', x: 12, y: 34, w: 76, h: 24 } },
+  { id: 'kpi', label: 'KPI / Цифра', desc: 'Крупная метрика 54pt', content: '98%\nУспеваемость', style: { fontSize: 44, bold: true, align: 'center', color: '#2563eb', background: '#eff6ff', borderRadius: 14, fontFamily: 'Manrope', x: 34, y: 28, w: 32, h: 30 } },
+  { id: 'code', label: 'Код / Формула', desc: 'Моноширинный блок', content: 'for i in range(1, 6):\n    print(i * i)', style: { fontSize: 16, bold: false, align: 'left', color: '#34d399', background: '#0f172a', borderRadius: 10, fontFamily: 'Courier New', x: 14, y: 34, w: 72, h: 26 } },
 ]
 
 export function TextPresetPopover({
@@ -232,7 +234,7 @@ export function TextPresetPopover({
 }) {
   return (
     <div
-      className="fixed sm:absolute left-2 right-2 sm:left-0 sm:right-auto top-full mt-1.5 z-50 sm:w-[240px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-2 space-y-1"
+      className="fixed lg:absolute left-2 right-2 bottom-[112px] lg:bottom-auto lg:left-0 lg:right-auto lg:top-full lg:mt-1.5 z-50 lg:w-[250px] max-h-[60dvh] overflow-y-auto rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-2 space-y-1"
       onMouseDown={e => e.stopPropagation()}
     >
       {TEXT_PRESETS.map(p => (
@@ -272,7 +274,7 @@ export function SlideLayoutPopover({
 }) {
   return (
     <div
-      className="fixed sm:absolute left-2 right-2 sm:left-0 sm:right-auto bottom-full sm:bottom-auto sm:top-full mb-1.5 sm:mt-1.5 z-50 sm:w-[270px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-2.5"
+      className="fixed lg:absolute left-2 right-2 bottom-[112px] lg:bottom-auto lg:left-0 lg:right-auto lg:top-full lg:mt-1.5 z-50 lg:w-[270px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-2.5"
       onMouseDown={e => e.stopPropagation()}
     >
       <div className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200 mb-2">Выберите макет нового слайда</div>
@@ -297,6 +299,168 @@ export function SlideLayoutPopover({
             <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-200">{l.label}</span>
           </button>
         ))}
+      </div>
+    </div>
+  )
+}
+
+/* ==================== 5b. Icon / Sticker Picker Popover ==================== */
+export const SLIDE_STICKERS = [
+  '💡', '🎯', '⚡', '📚', '🧪', '🔬', '📐', '💻',
+  '📊', '🌍', '🏆', '🚀', '🇰🇬', '🔥', '✅', '❌',
+  '⭐', '📌', '🎓', '🧠', '📈', '🌱', '🧩', '✨',
+  '📝', '🔔', '⚙️', '❤️', '🏛️', '⚖️', '☀️', '🎵',
+]
+
+export function IconStickerPopover({
+  onSelect,
+  onClose,
+}: {
+  onSelect: (icon: string) => void
+  onClose: () => void
+}) {
+  return (
+    <div
+      className="fixed lg:absolute left-2 right-2 bottom-[112px] lg:bottom-auto lg:left-0 lg:right-auto lg:top-full lg:mt-1.5 z-50 lg:w-[290px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3 space-y-2"
+      onMouseDown={e => e.stopPropagation()}
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Стикеры и иконки</span>
+        <span className="text-[10px] text-slate-400">Клик — вставить</span>
+      </div>
+      <div className="grid grid-cols-8 gap-1">
+        {SLIDE_STICKERS.map(ic => (
+          <button
+            key={ic}
+            type="button"
+            onClick={() => { onSelect(ic); onClose() }}
+            className="h-9 rounded-lg hover:bg-orange-50 dark:hover:bg-slate-800 text-xl flex items-center justify-center transition hover:scale-110"
+          >
+            {ic}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/* ==================== 5c. Rich Slide Background Gallery ==================== */
+export interface SlideBgPreset {
+  id: string
+  name: string
+  bg: string
+  type: 'solid' | 'gradient'
+  grad?: string
+  dark: boolean
+}
+
+export const SLIDE_BG_PRESETS: SlideBgPreset[] = [
+  { id: 'white', name: 'Белый', bg: '#ffffff', type: 'solid', dark: false },
+  { id: 'paper', name: 'Светлый', bg: '#f8fafc', type: 'gradient', grad: 'linear-gradient(135deg, #ffffff 0%, #e2e8f0 100%)', dark: false },
+  { id: 'warm', name: 'Пергамент', bg: '#fffbeb', type: 'gradient', grad: 'linear-gradient(135deg, #fffbeb 0%, #fde68a 100%)', dark: false },
+  { id: 'sky', name: 'Небо', bg: '#e0f2fe', type: 'gradient', grad: 'linear-gradient(135deg, #f0f9ff 0%, #bae6fd 55%, #e0e7ff 100%)', dark: false },
+  { id: 'mint', name: 'Мята', bg: '#ecfdf5', type: 'gradient', grad: 'linear-gradient(135deg, #ecfdf5 0%, #a7f3d0 100%)', dark: false },
+  { id: 'lavender', name: 'Лаванда', bg: '#f3e8ff', type: 'gradient', grad: 'linear-gradient(135deg, #faf5ff 0%, #ddd6fe 55%, #fbcfe8 100%)', dark: false },
+  { id: 'chalk', name: 'Меловая', bg: '#113325', type: 'gradient', grad: 'radial-gradient(circle at 30% 25%, #1c543e 0%, #0d2b1f 100%)', dark: true },
+  { id: 'midnight', name: 'Полночь', bg: '#0f172a', type: 'gradient', grad: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%)', dark: true },
+  { id: 'ocean', name: 'Ала-Тоо', bg: '#1e3a8a', type: 'gradient', grad: 'linear-gradient(135deg, #1e3a8a 0%, #0284c7 60%, #0ea5e9 100%)', dark: true },
+  { id: 'emerald', name: 'Изумруд', bg: '#064e3b', type: 'gradient', grad: 'linear-gradient(135deg, #022c22 0%, #065f46 60%, #0d9488 100%)', dark: true },
+  { id: 'sunset', name: 'Закат', bg: '#7c2d12', type: 'gradient', grad: 'linear-gradient(135deg, #4c1d95 0%, #be123c 55%, #f97316 100%)', dark: true },
+  { id: 'kyrgyz', name: 'Кыргызстан', bg: '#991b1b', type: 'gradient', grad: 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #ca8a04 100%)', dark: true },
+  { id: 'cosmos', name: 'Космос', bg: '#090d1f', type: 'gradient', grad: 'radial-gradient(circle at 20% 20%, #3b0764 0%, #090d1f 65%, #0f172a 100%)', dark: true },
+  { id: 'graphite', name: 'Графит', bg: '#1e293b', type: 'gradient', grad: 'linear-gradient(135deg, #0f172a 0%, #334155 100%)', dark: true },
+]
+
+export function BackgroundPickerPopover({
+  curBg,
+  onApply,
+  onPickPhoto,
+  onApplyAll,
+  onClose,
+}: {
+  curBg: string
+  onApply: (patch: { background: string; backgroundType: 'solid' | 'gradient'; gradient: string; bgImage: string }) => void
+  onPickPhoto: () => void
+  onApplyAll: () => void
+  onClose: () => void
+}) {
+  const [c1, setC1] = useState('#1e3a8a')
+  const [c2, setC2] = useState('#0ea5e9')
+  const [angle, setAngle] = useState(135)
+
+  return (
+    <div
+      data-testid="pe-bg-popover"
+      className="fixed lg:absolute left-2 right-2 bottom-[112px] lg:bottom-auto lg:left-0 lg:right-auto lg:top-full lg:mt-1.5 z-50 lg:w-[340px] max-h-[62dvh] overflow-y-auto rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-3 space-y-3"
+      onMouseDown={e => e.stopPropagation()}
+    >
+      <div className="flex items-center justify-between border-b dark:border-slate-800 pb-2">
+        <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Фон слайда</span>
+        <button type="button" onClick={onClose} className="w-6 h-6 rounded hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500">
+          <X size={14} />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-4 gap-1.5">
+        {SLIDE_BG_PRESETS.map(p => (
+          <button
+            key={p.id}
+            type="button"
+            data-testid={`pe-bg-preset-${p.id}`}
+            onClick={() => onApply({ background: p.bg, backgroundType: p.type, gradient: p.grad || '', bgImage: '' })}
+            className="h-11 rounded-lg border border-slate-300/80 dark:border-slate-600 shadow-xs text-[10px] font-extrabold flex items-end justify-center pb-1 transition hover:scale-[1.03]"
+            style={{ background: p.grad || p.bg, color: p.dark ? '#ffffff' : '#0f172a' }}
+          >
+            {p.name}
+          </button>
+        ))}
+      </div>
+
+      <div className="pt-2 border-t dark:border-slate-800 space-y-2">
+        <div className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400">Свой градиент</div>
+        <div className="flex items-center gap-1.5">
+          <input type="color" value={c1} onChange={e => setC1(e.target.value)} className="w-8 h-8 rounded border cursor-pointer shrink-0" title="Цвет 1" />
+          <input type="color" value={c2} onChange={e => setC2(e.target.value)} className="w-8 h-8 rounded border cursor-pointer shrink-0" title="Цвет 2" />
+          <select value={angle} onChange={e => setAngle(Number(e.target.value))} className="px-1.5 h-8 rounded border dark:bg-slate-800 dark:border-slate-700 text-[11px] dark:text-white">
+            <option value={135}>↘ 135°</option>
+            <option value={90}>→ 90°</option>
+            <option value={180}>↓ 180°</option>
+            <option value={45}>↗ 45°</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => onApply({ background: c1, backgroundType: 'gradient', gradient: `linear-gradient(${angle}deg, ${c1} 0%, ${c2} 100%)`, bgImage: '' })}
+            className="flex-1 h-8 rounded-lg bg-[#b7472a] hover:bg-[#9c3a20] text-white text-[11px] font-bold"
+          >
+            Применить
+          </button>
+        </div>
+      </div>
+
+      <div className="pt-2 border-t dark:border-slate-800 flex items-center gap-1.5">
+        <label className="flex items-center gap-1.5 px-2.5 h-8 rounded-lg border dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-bold cursor-pointer dark:text-slate-200">
+          <input
+            type="color"
+            value={curBg?.startsWith('#') ? curBg : '#ffffff'}
+            onChange={e => onApply({ background: e.target.value, backgroundType: 'solid', gradient: '', bgImage: '' })}
+            className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent"
+          />
+          Свой цвет
+        </label>
+        <button
+          type="button"
+          onClick={() => { onPickPhoto(); onClose() }}
+          className="flex-1 h-8 rounded-lg border dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-bold dark:text-slate-200"
+        >
+          🖼 Фото фона
+        </button>
+        <button
+          type="button"
+          onClick={() => { onApplyAll(); onClose() }}
+          className="px-2.5 h-8 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
+        >
+          Ко всем
+        </button>
       </div>
     </div>
   )
@@ -500,6 +664,102 @@ export const DECK_TEMPLATES: DeckTemplate[] = [
               style: { chartType: 'area', x: 8, y: 20, w: 84, h: 68, z: 2, shadow: true, unit: '%' },
               chartData: { ...createDefaultChartData('Рост показателей'), labels: ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн'], values: [30, 42, 38, 61, 74, 92], palette: 'emerald' },
             },
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: 'grant_pitch',
+    name: 'Проект / Грант',
+    subtitle: 'Проблема, решение, архитектура, бюджет/охват и команда',
+    slideCount: 4,
+    previewBg: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%)',
+    accent: '#38bdf8',
+    buildSlides: () => [
+      {
+        order: 0, background: '#0f172a', backgroundType: 'gradient',
+        gradient: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%)',
+        layout: 'title', transition: 'fade',
+        content: {
+          blocks: [
+            { id: uid('sh'), type: 'shape', shape: 'roundRect', content: 'ИННОВАЦИОННЫЙ ПРОЕКТ', style: { fill: '#38bdf8', stroke: 'none', strokeWidth: 0, textColor: '#0f172a', textSize: 13, textBold: true, x: 35, y: 15, w: 30, h: 8, z: 1, unit: '%' } },
+            { id: uid('t'), type: 'text', content: 'Название вашего проекта', style: { fontSize: 40, bold: true, align: 'center', color: '#ffffff', fontFamily: 'Manrope', x: 6, y: 30, w: 88, h: 18, z: 2, unit: '%' } },
+            { id: uid('t'), type: 'text', content: 'Краткая миссия · Команда · Город, 2026', style: { fontSize: 18, align: 'center', color: '#cbd5e1', fontFamily: 'Inter', x: 14, y: 54, w: 72, h: 12, z: 3, unit: '%' } },
+          ],
+        },
+      },
+      {
+        order: 1, background: '#ffffff', backgroundType: 'solid', layout: 'two_col', transition: 'slide',
+        content: {
+          blocks: [
+            { id: uid('t'), type: 'text', content: 'Проблема и наше решение', style: { fontSize: 28, bold: true, color: '#0f172a', fontFamily: 'Manrope', x: 6, y: 7, w: 88, h: 12, z: 1, unit: '%' } },
+            { id: uid('t'), type: 'text', content: '❌ Проблема\n• Ограниченный доступ к качественным материалам\n• Высокая стоимость репетиторов\n• Разрыв между городом и регионами', style: { fontSize: 17, color: '#991b1b', background: '#fef2f2', stroke: '#fecaca', strokeWidth: 2, borderRadius: 12, x: 6, y: 24, w: 42, h: 60, z: 2, unit: '%' } },
+            { id: uid('t'), type: 'text', content: '✅ Наше решение\n• Бесплатная онлайн-платформа 24/7\n• Интерактивные 3D-лаборатории и тренажёры\n• Работает даже с телефона и офлайн', style: { fontSize: 17, color: '#065f46', background: '#ecfdf5', stroke: '#a7f3d0', strokeWidth: 2, borderRadius: 12, x: 52, y: 24, w: 42, h: 60, z: 3, unit: '%' } },
+          ],
+        },
+      },
+      {
+        order: 2, background: '#ffffff', backgroundType: 'solid', layout: 'chart', transition: 'slide',
+        content: {
+          blocks: [
+            { id: uid('t'), type: 'text', content: 'Ожидаемый охват проекта', style: { fontSize: 26, bold: true, color: '#0f172a', fontFamily: 'Manrope', x: 6, y: 7, w: 88, h: 11, z: 1, unit: '%' } },
+            { id: uid('ch'), type: 'chart', style: { chartType: 'bar', x: 8, y: 22, w: 84, h: 66, z: 2, shadow: true, unit: '%' }, chartData: { ...createDefaultChartData('Ученики на платформе'), labels: ['6 мес', '12 мес', '18 мес', '24 мес'], values: [500, 2000, 6000, 15000], palette: 'corporate' } },
+          ],
+        },
+      },
+      {
+        order: 3, background: '#0f172a', backgroundType: 'gradient',
+        gradient: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%)',
+        layout: 'thanks', transition: 'zoom',
+        content: {
+          blocks: [
+            { id: uid('t'), type: 'text', content: 'Спасибо за внимание!', style: { fontSize: 44, bold: true, align: 'center', color: '#ffffff', fontFamily: 'Manrope', x: 8, y: 32, w: 84, h: 18, z: 1, unit: '%' } },
+            { id: uid('t'), type: 'text', content: 'Готовы ответить на вопросы экспертов', style: { fontSize: 20, align: 'center', color: '#93c5fd', x: 14, y: 54, w: 72, h: 12, z: 2, unit: '%' } },
+          ],
+        },
+      },
+    ],
+  },
+  {
+    id: 'kyrgyz_culture',
+    name: 'Кыргызстан · Урок',
+    subtitle: 'Национальная палитра, факты, цитата и сравнение регионов',
+    slideCount: 3,
+    previewBg: 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #ca8a04 100%)',
+    accent: '#fde047',
+    buildSlides: () => [
+      {
+        order: 0, background: '#991b1b', backgroundType: 'gradient',
+        gradient: 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #ca8a04 100%)',
+        layout: 'title', transition: 'fade',
+        content: {
+          blocks: [
+            { id: uid('ic'), type: 'icon', content: '🇰🇬', style: { fontSize: 56, x: 42, y: 12, w: 16, h: 18, z: 1, unit: '%' } },
+            { id: uid('t'), type: 'text', content: 'История и культура Кыргызстана', style: { fontSize: 38, bold: true, align: 'center', color: '#ffffff', fontFamily: 'Manrope', x: 6, y: 34, w: 88, h: 18, z: 2, unit: '%' } },
+            { id: uid('t'), type: 'text', content: 'Интерактивный урок · 7 областей · Традиции и современность', style: { fontSize: 18, align: 'center', color: '#fef9c3', x: 10, y: 58, w: 80, h: 12, z: 3, unit: '%' } },
+          ],
+        },
+      },
+      {
+        order: 1, background: '#fffbeb', backgroundType: 'gradient',
+        gradient: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
+        layout: 'content', transition: 'slide',
+        content: {
+          blocks: [
+            { id: uid('t'), type: 'text', content: 'Ключевые факты', style: { fontSize: 30, bold: true, color: '#7c2d12', fontFamily: 'Manrope', x: 6, y: 8, w: 88, h: 12, z: 1, unit: '%' } },
+            { id: uid('t'), type: 'text', content: '94% территории занимают горы Тянь-Шаня и Памиро-Алая\nОзеро Иссык-Куль — второе по величине высокогорное озеро мира\nЭпос «Манас» — крупнейший героический эпос человечества', style: { fontSize: 19, bullet: true, color: '#451a03', x: 8, y: 26, w: 84, h: 56, z: 2, unit: '%' } },
+          ],
+        },
+      },
+      {
+        order: 2, background: '#113325', backgroundType: 'gradient',
+        gradient: 'radial-gradient(circle at 30% 25%, #1c543e 0%, #0d2b1f 100%)',
+        layout: 'quote', transition: 'fade',
+        content: {
+          blocks: [
+            { id: uid('t'), type: 'text', content: '«Эң кыйыны — күн сайын адам болуу.»', style: { fontSize: 32, italic: true, bold: true, align: 'center', fontFamily: 'Georgia', color: '#ffffff', x: 8, y: 30, w: 84, h: 24, z: 1, unit: '%' } },
+            { id: uid('t'), type: 'text', content: '— Чыңгыз Айтматов', style: { fontSize: 20, align: 'center', color: '#a7f3d0', x: 20, y: 58, w: 60, h: 10, z: 2, unit: '%' } },
           ],
         },
       },

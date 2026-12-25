@@ -7,7 +7,7 @@ import {
   Maximize2, ZoomIn, ZoomOut, List, ListOrdered, Highlighter, Undo2, Redo2, Shapes,
   BookOpen, Pencil, Printer, ArrowUp, ArrowDown, BringToFront, SendToBack, CheckCircle2,
   Wand2, ChevronDown, Lock, Unlock, GripHorizontal, MessageSquare, FileImage, Sparkles,
-  RotateCw, LayoutTemplate, AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, Download,
+  RotateCw, LayoutTemplate, AlignHorizontalJustifyCenter, AlignVerticalJustifyCenter, Download, Smile,
 } from 'lucide-react'
 import { PdfPage, FitBox } from '../components/pptxView'
 import {
@@ -17,6 +17,7 @@ import {
 import {
   ShapePickerPopover, TableSizePickerPopover, ChartPickerPopover,
   TextPresetPopover, SlideLayoutPopover, PresentationTemplatesModal, TEXT_PRESETS,
+  IconStickerPopover, BackgroundPickerPopover,
 } from '../components/SlideInsertMenus'
 import SlidePropsPanel from '../components/SlidePropsPanel'
 import { toast } from '../context/UIContext'
@@ -67,11 +68,47 @@ const PPT_THEMES = [
   { id: 'midnight', name: 'Полночь', bg: '#0f172a', type: 'gradient' as const, grad: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%)', titleColor: '#f8fafc', bodyColor: '#cbd5e1', accent: '#38bdf8' },
   { id: 'alatoo', name: 'Ала-Тоо', bg: '#1e3a8a', type: 'gradient' as const, grad: 'linear-gradient(135deg, #1e3a8a 0%, #0284c7 60%, #0ea5e9 100%)', titleColor: '#ffffff', bodyColor: '#e0f2fe', accent: '#facc15' },
   { id: 'emerald', name: 'Изумруд', bg: '#064e3b', type: 'gradient' as const, grad: 'linear-gradient(135deg, #022c22 0%, #065f46 60%, #0d9488 100%)', titleColor: '#ffffff', bodyColor: '#d1fae5', accent: '#34d399' },
+  { id: 'chalk', name: 'Меловая', bg: '#113325', type: 'gradient' as const, grad: 'radial-gradient(circle at 30% 25%, #1c543e 0%, #0d2b1f 100%)', titleColor: '#ffffff', bodyColor: '#d1fae5', accent: '#fde047' },
   { id: 'sunset', name: 'Закат', bg: '#7c2d12', type: 'gradient' as const, grad: 'linear-gradient(135deg, #4c1d95 0%, #be123c 55%, #f97316 100%)', titleColor: '#ffffff', bodyColor: '#ffedd5', accent: '#fde047' },
-  { id: 'academy', name: 'Академия', bg: '#fdf8ee', type: 'solid' as const, grad: '', titleColor: '#451a03', bodyColor: '#78350f', accent: '#b45309' },
-  { id: 'cyber', name: 'Неон', bg: '#090d1f', type: 'gradient' as const, grad: 'linear-gradient(135deg, #090d1f 0%, #2e1065 50%, #831843 100%)', titleColor: '#f8fafc', bodyColor: '#f5d0fe', accent: '#22d3ee' },
+  { id: 'kyrgyz', name: 'Кыргыз', bg: '#991b1b', type: 'gradient' as const, grad: 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #ca8a04 100%)', titleColor: '#ffffff', bodyColor: '#fef9c3', accent: '#facc15' },
+  { id: 'academy', name: 'Академия', bg: '#fdf8ee', type: 'gradient' as const, grad: 'linear-gradient(135deg, #fffbeb 0%, #fde68a 100%)', titleColor: '#451a03', bodyColor: '#78350f', accent: '#b45309' },
+  { id: 'lavender', name: 'Лаванда', bg: '#f3e8ff', type: 'gradient' as const, grad: 'linear-gradient(135deg, #faf5ff 0%, #ddd6fe 55%, #fbcfe8 100%)', titleColor: '#3b0764', bodyColor: '#581c87', accent: '#9333ea' },
+  { id: 'sky', name: 'Небо', bg: '#e0f2fe', type: 'gradient' as const, grad: 'linear-gradient(135deg, #f0f9ff 0%, #bae6fd 55%, #e0e7ff 100%)', titleColor: '#0c4a6e', bodyColor: '#0369a1', accent: '#0284c7' },
+  { id: 'cyber', name: 'Космос', bg: '#090d1f', type: 'gradient' as const, grad: 'radial-gradient(circle at 20% 20%, #3b0764 0%, #090d1f 65%, #0f172a 100%)', titleColor: '#f8fafc', bodyColor: '#f5d0fe', accent: '#22d3ee' },
   { id: 'minimal', name: 'Минимал', bg: '#f1f5f9', type: 'solid' as const, grad: '', titleColor: '#0f172a', bodyColor: '#334155', accent: '#0f172a' },
 ]
+
+/** Compress large phone/desktop photos cleanly on client canvas so bgImage & images never exceed 500KB backend limit */
+function compressImageToDataUrl(file: File, maxW = 1440, maxH = 900, quality = 0.82): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('read_error'))
+    reader.onload = () => {
+      const rawUrl = String(reader.result || '')
+      if (rawUrl.length <= 360_000) { resolve(rawUrl); return }
+      const img = new Image()
+      img.onerror = () => resolve(rawUrl)
+      img.onload = () => {
+        try {
+          const ratio = Math.min(1, maxW / (img.width || maxW), maxH / (img.height || maxH))
+          const w = Math.max(1, Math.round(img.width * ratio))
+          const h = Math.max(1, Math.round(img.height * ratio))
+          const cv = document.createElement('canvas')
+          cv.width = w; cv.height = h
+          const ctx = cv.getContext('2d')
+          if (!ctx) { resolve(rawUrl); return }
+          ctx.drawImage(img, 0, 0, w, h)
+          const compressed = cv.toDataURL('image/jpeg', quality)
+          resolve(compressed.length < rawUrl.length ? compressed : rawUrl)
+        } catch {
+          resolve(rawUrl)
+        }
+      }
+      img.src = rawUrl
+    }
+    reader.readAsDataURL(file)
+  })
+}
 
 function isDarkColor(hex: string) {
   try {
@@ -133,13 +170,15 @@ function videoEmbedUrl(src: string) {
 }
 
 function getSlideBgStyle(s: Slide): React.CSSProperties {
-  const g = (s as any).gradient || (s as any).bg_image || (s as any).bgImage
-  const bg = (s as any).background
-  const imgUrl = s.bgImage || (s as any).bg_image
-  if (g && (g.startsWith('linear-gradient') || g.startsWith('radial-gradient'))) return { background: g }
-  if (s.backgroundType === 'gradient' && s.gradient) return { background: s.gradient }
-  if (s.backgroundType === 'image' && imgUrl) return { backgroundImage: `url(${resolveSrc(imgUrl)})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-  if (imgUrl && (imgUrl.startsWith('data:image') || imgUrl.startsWith('http') || imgUrl.startsWith('/'))) return { backgroundImage: `url(${resolveSrc(imgUrl)})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+  const bt = s.backgroundType || (s as any).background_type
+  const bg = (s as any).background || '#ffffff'
+  const grad = (s as any).gradient || ''
+  const imgUrl = s.bgImage || (s as any).bg_image || ''
+  if (bt === 'solid') return { background: bg }
+  if (bt === 'gradient' && grad) return { background: grad }
+  if (bt === 'image' && imgUrl) return { backgroundImage: `url(${resolveSrc(imgUrl)})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundColor: bg }
+  if (grad && (grad.startsWith('linear-gradient') || grad.startsWith('radial-gradient'))) return { background: grad }
+  if (imgUrl && (imgUrl.startsWith('data:image') || imgUrl.startsWith('http') || imgUrl.startsWith('/'))) return { backgroundImage: `url(${resolveSrc(imgUrl)})`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundColor: bg }
   if (bg && (bg.startsWith('linear-gradient') || bg.startsWith('radial-gradient') || bg.startsWith('url('))) return { background: bg }
   return { background: bg || '#ffffff' }
 }
@@ -303,11 +342,11 @@ const SlideThumbItem = memo(function SlideThumbItem({
       tabIndex={0}
       onClick={() => onSelect(index)}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(index) } }}
-      className={`text-left rounded-lg border-2 overflow-hidden bg-white dark:bg-slate-800 relative cursor-pointer group w-[118px] shrink-0 lg:w-auto ${isActive ? 'border-[#d24726] shadow-md' : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'}`}
+      className={`text-left rounded-lg border-2 overflow-hidden bg-white dark:bg-slate-800 relative cursor-pointer group w-[84px] sm:w-[108px] shrink-0 lg:w-auto ${isActive ? 'border-[#d24726] shadow-md' : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'}`}
     >
       <div className="aspect-video shrink-0 overflow-hidden relative" style={{ ...getSlideBgStyle(slide), ...slideAspectStyle(slide) }}>
         {hasG ? (
-          <div className="absolute inset-0 pointer-events-none" style={{ width: 960, height: 540, transform: 'scale(0.19)', transformOrigin: 'top left' }}>
+          <div className="absolute inset-0 pointer-events-none origin-top-left scale-[0.088] sm:scale-[0.112] lg:scale-[0.19]" style={{ width: 960, height: 540 }}>
             {slide.content.blocks.slice(0, 12).map((b: any) => renderStaticBlock(b, `th-${index}`, 1))}
           </div>
         ) : (
@@ -395,7 +434,10 @@ export default function PresentationEditor() {
 
   const [loadFailed, setLoadFailed] = useState(false)
   const [ribbonTab, setRibbonTab] = useState<'home' | 'insert' | 'design' | 'transitions' | 'animations'>('home')
-  const [openMenu, setOpenMenu] = useState<null | 'text' | 'shapes' | 'table' | 'chart' | 'layout'>(null)
+  const [openMenu, setOpenMenu] = useState<null | 'text' | 'shapes' | 'table' | 'chart' | 'layout' | 'bg' | 'icons'>(null)
+  const [transitionReplay, setTransitionReplay] = useState(0)
+  const [animReplay, setAnimReplay] = useState(0)
+  const [showSlideNumbers, setShowSlideNumbers] = useState(false)
   const [history, setHistory] = useState<Snapshot[]>([])
   const [redoStack, setRedoStack] = useState<Snapshot[]>([])
   const [importing, setImporting] = useState(false)
@@ -407,8 +449,9 @@ export default function PresentationEditor() {
   const [saving, setSaving] = useState(false)
 
   const [dragging, setDragging] = useState<{
-    id: string; startX: number; startY: number; origX: number; origY: number; origW: number; origH: number; origRot: number
+    id: string; startX: number; startY: number; origX: number; origY: number; origW: number; origH: number; origRot: number; wasSelected: boolean; blockType: Block['type']
   } | null>(null)
+  const dragMovedRef = useRef(false)
   const [resizing, setResizing] = useState<{
     id: string; handle: string; startX: number; startY: number; origX: number; origY: number; origW: number; origH: number; origRot: number
   } | null>(null)
@@ -438,13 +481,11 @@ export default function PresentationEditor() {
   useEffect(() => {
     if (!editingText) return
     try {
-      const el = (canvasRef.current || document).querySelector('[data-editing="1"]') as HTMLElement | null
+      const el = (canvasRef.current || document).querySelector('[data-editing="1"]') as HTMLTextAreaElement | null
       if (el) {
-        const orig = el.getAttribute('data-orig') || ''
-        if (!el.textContent && orig) el.innerText = orig
         el.focus()
-        const r = document.createRange(); r.selectNodeContents(el); r.collapse(false)
-        const s = window.getSelection(); s?.removeAllRanges(); s?.addRange(r)
+        const len = el.value.length
+        el.setSelectionRange(len, len)
       }
     } catch { }
   }, [editingText, active])
@@ -461,9 +502,18 @@ export default function PresentationEditor() {
     setRedoStack([])
   }, [slides, active])
 
-  const commitText = (blockId: string, val: string) => {
-    pushHistory()
-    setSlides(sl => sl.map((si, i) => i !== active ? si : {
+  /** Start editing a text block (records a single undo checkpoint) */
+  const startEditingText = useCallback((blockId: string) => {
+    setSelectedBlock(blockId)
+    setEditingText(prev => {
+      if (prev !== blockId) pushHistory()
+      return blockId
+    })
+  }, [pushHistory])
+
+  /** Live-sync every keystroke into slides state so clicking outside / Save / Bold NEVER loses edits */
+  const updateTextLive = useCallback((blockId: string, val: string) => {
+    setSlidesRaw(sl => sl.map((si, i) => i !== active ? si : {
       ...si,
       content: {
         ...si.content,
@@ -475,7 +525,8 @@ export default function PresentationEditor() {
         }),
       },
     }))
-  }
+    setDirty(true)
+  }, [active])
 
   useEffect(() => {
     client.get('/subjects/').then(r => {
@@ -570,10 +621,12 @@ export default function PresentationEditor() {
     const cw = wrap.clientWidth
     if (cw < 160) return
     const stageH = stageRef.current?.clientHeight || 0
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 640
     const maxW = Math.min(cw, baseSlideW)
     const fitByW = maxW / baseSlideW
-    const fitByH = stageH > 220 ? Math.min(1, (stageH - 125) / baseSlideH) : 1
-    const fit = Math.max(0.32, Math.min(1, fitByW, Math.max(0.45, fitByH)))
+    const reserveH = isMobile ? 54 : 115
+    const fitByH = stageH > 180 ? Math.min(1, (stageH - reserveH) / baseSlideH) : 1
+    const fit = Math.max(0.28, Math.min(1, fitByW, Math.max(0.32, fitByH)))
     setCanvasFit(prev => Math.abs(prev - fit) > 0.002 ? fit : prev)
   }, [baseSlideW, baseSlideH])
 
@@ -700,11 +753,15 @@ export default function PresentationEditor() {
     if (e.button !== 0) return
     const block = cur?.content.blocks.find(b => b.id === blockId)
     if (!block || block.style?.x === undefined) return
+    const wasSelected = selectedBlock === blockId
     setCtxMenu(null)
     setSelectedBlock(blockId)
+    if (editingText && editingText !== blockId) setEditingText(null)
     if (block.style?.locked) return
-    e.preventDefault()
+    // Do NOT call preventDefault on text/shape so native double-click & mobile tap-to-edit fire cleanly
+    if (block.type !== 'text' && block.type !== 'shape') e.preventDefault()
     liveTransformRef.current = null
+    dragMovedRef.current = false
     setDragging({
       id: blockId,
       startX: e.clientX,
@@ -714,6 +771,8 @@ export default function PresentationEditor() {
       origW: block.style.w ?? 30,
       origH: block.style.h ?? 20,
       origRot: block.style.rotation ?? 0,
+      wasSelected,
+      blockType: block.type,
     })
   }
 
@@ -721,7 +780,8 @@ export default function PresentationEditor() {
     if (!dragging) return
     const rect = canvasRef.current?.getBoundingClientRect()
     if (!rect || rect.width < 10 || rect.height < 10) return
-    if (Math.abs(e.clientX - dragging.startX) < 2 && Math.abs(e.clientY - dragging.startY) < 2 && !liveTransformRef.current) return
+    if (Math.abs(e.clientX - dragging.startX) < 4 && Math.abs(e.clientY - dragging.startY) < 4 && !liveTransformRef.current) return
+    dragMovedRef.current = true
     const dx = ((e.clientX - dragging.startX) / rect.width) * 100
     const dy = ((e.clientY - dragging.startY) / rect.height) * 100
     const bw = dragging.origW
@@ -765,7 +825,13 @@ export default function PresentationEditor() {
 
   const handleDragEnd = () => {
     if (!dragging) return
+    const d = dragging
+    const didMove = dragMovedRef.current
     setDragging(null)
+    if (!didMove && d.wasSelected) {
+      if (d.blockType === 'text') startEditingText(d.id)
+      else if (d.blockType === 'shape') setEditingShape(d.id)
+    }
     commitLiveTransform()
   }
 
@@ -1216,6 +1282,30 @@ export default function PresentationEditor() {
     else updateSelectedStyle({ y: Math.max(0, Math.round((100 - (curSelected.style.h || 20)) / 2)) })
   }
 
+  const alignBlock = (edge: 'left' | 'centerH' | 'right' | 'top' | 'centerV' | 'bottom') => {
+    if (!selectedBlock || !curSelected || curSelected.style?.x === undefined) return
+    const w = curSelected.style.w || 40
+    const h = curSelected.style.h || 20
+    if (edge === 'left') updateSelectedStyle({ x: 4 })
+    else if (edge === 'centerH') updateSelectedStyle({ x: Math.max(0, Math.round((100 - w) / 2)) })
+    else if (edge === 'right') updateSelectedStyle({ x: Math.max(0, Math.round(96 - w)) })
+    else if (edge === 'top') updateSelectedStyle({ y: 5 })
+    else if (edge === 'centerV') updateSelectedStyle({ y: Math.max(0, Math.round((100 - h) / 2)) })
+    else if (edge === 'bottom') updateSelectedStyle({ y: Math.max(0, Math.round(95 - h)) })
+  }
+
+  const applyBackgroundAll = () => {
+    pushHistory()
+    setSlides(sl => sl.map(s => ({
+      ...s,
+      background: cur.background,
+      backgroundType: cur.backgroundType || 'solid',
+      gradient: cur.gradient || '',
+      bgImage: cur.bgImage || '',
+    })))
+    toast('Фон применён ко всем слайдам ✓', 'success')
+  }
+
   // ---- Операции с таблицей ----
   const updateTableCell = (blockId: string, r: number, c: number, text: string) => {
     setSlides(sl => sl.map((s, i) => i !== active ? s : {
@@ -1366,7 +1456,8 @@ export default function PresentationEditor() {
         ...s,
         background: th.bg,
         backgroundType: th.type,
-        gradient: th.grad || undefined,
+        gradient: th.grad || '',
+        bgImage: '',
         content: { ...s.content, blocks: updatedBlocks },
       }
     }))
@@ -1378,39 +1469,44 @@ export default function PresentationEditor() {
     toast('Видео добавлено — вставьте ссылку YouTube / VK / Rutube в панели «Свойства»', 'info')
   }
 
-  const handleImageUpload = (e: any) => {
+  const handleImageUpload = async (e: any) => {
     const file = e.target.files?.[0]
     if (!file) return
-    if (file.size > 8 * 1024 * 1024) { toast('Картинка больше 8MB', 'error'); return }
-    const reader = new FileReader()
-    reader.onload = () => {
-      addBlock('image', { src: reader.result as string })
+    if (file.size > 15 * 1024 * 1024) { toast('Картинка больше 15MB', 'error'); e.target.value = ''; return }
+    try {
+      const dataUrl = await compressImageToDataUrl(file, 1440, 1440, 0.85)
+      addBlock('image', { src: dataUrl })
       toast('Картинка добавлена на слайд', 'success')
+    } catch {
+      toast('Не удалось загрузить картинку', 'error')
     }
-    reader.readAsDataURL(file)
     e.target.value = ''
   }
 
-  const replaceSelectedImage = (file: File) => {
-    if (file.size > 8 * 1024 * 1024) { toast('Картинка больше 8MB', 'error'); return }
-    const reader = new FileReader()
-    reader.onload = () => {
+  const replaceSelectedImage = async (file: File) => {
+    if (file.size > 15 * 1024 * 1024) { toast('Картинка больше 15MB', 'error'); return }
+    try {
+      const dataUrl = await compressImageToDataUrl(file, 1440, 1440, 0.85)
       pushHistory()
-      updateSelected({ src: reader.result as string })
+      updateSelected({ src: dataUrl })
       toast('Изображение заменено', 'success')
+    } catch {
+      toast('Не удалось загрузить картинку', 'error')
     }
-    reader.readAsDataURL(file)
   }
 
-  const handleBgImage = (e: any) => {
+  const handleBgImage = async (e: any) => {
     const file = e.target.files?.[0]
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
+    if (file.size > 15 * 1024 * 1024) { toast('Фото фона больше 15MB', 'error'); e.target.value = ''; return }
+    try {
+      const compressed = await compressImageToDataUrl(file, 1440, 810, 0.82)
       pushHistory()
-      updateSlide({ backgroundType: 'image', bgImage: reader.result as string })
+      updateSlide({ backgroundType: 'image', bgImage: compressed, gradient: '' })
+      toast('Фото-фон применён к слайду ✓', 'success')
+    } catch {
+      toast('Не удалось загрузить фото фона', 'error')
     }
-    reader.readAsDataURL(file)
     e.target.value = ''
   }
 
@@ -1714,11 +1810,12 @@ export default function PresentationEditor() {
             {(b.type === 'text' || (b.type === 'shape' && b.shape !== 'line' && b.shape !== 'lineArrow')) && (
               <button
                 type="button"
-                onClick={() => b.type === 'text' ? setEditingText(b.id) : setEditingShape(b.id)}
+                data-testid="pe-edit-text-btn"
+                onClick={() => b.type === 'text' ? startEditingText(b.id) : setEditingShape(b.id)}
                 title="Редактировать текст"
-                className="p-1 rounded hover:bg-white/15"
+                className="px-1.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center gap-1"
               >
-                <Pencil size={12} />
+                <Pencil size={11} /> Текст
               </button>
             )}
             <button type="button" onClick={duplicateBlock} title="Дублировать (Ctrl+D)" className="p-1 rounded hover:bg-white/15"><Copy size={12} /></button>
@@ -1809,8 +1906,10 @@ export default function PresentationEditor() {
       updateSelected={updateSelected}
       updateSelectedStyle={updateSelectedStyle}
       updateSlide={updateSlide}
+      applyBackgroundAll={applyBackgroundAll}
       applyTransitionAll={applyTransitionAll}
       centerBlock={centerBlock}
+      alignBlock={alignBlock}
       bringForward={bringForward}
       sendBackward={sendBackward}
       duplicateBlock={duplicateBlock}
@@ -1825,7 +1924,7 @@ export default function PresentationEditor() {
   )
 
   return (
-    <div ref={fullscreenRef} className={`${isEditFullscreen ? 'fixed inset-0 z-50 bg-slate-200 dark:bg-slate-950 flex flex-col' : 'flex flex-col h-[calc(100dvh-7.5rem)] -m-4 -mb-28 lg:h-[calc(100vh-64px)] lg:-m-8 lg:mb-0 bg-slate-100 dark:bg-slate-950'}`}>
+    <div ref={fullscreenRef} className={`${isEditFullscreen ? 'fixed inset-0 z-50 bg-slate-200 dark:bg-slate-950 flex flex-col' : 'flex flex-col h-full w-full overflow-hidden bg-slate-100 dark:bg-slate-950'}`}>
       <h1 className="sr-only">Редактор презентаций</h1>
 
       {/* 1. ШАПКА POWERPOINT */}
@@ -1841,6 +1940,8 @@ export default function PresentationEditor() {
         <div className="hidden sm:flex w-8 h-8 rounded-lg bg-white text-[#b7472a] items-center justify-center font-black text-sm shrink-0 shadow">P</div>
         <input
           value={title}
+          aria-label="Название презентации"
+          data-testid="pe-title-input"
           onChange={e => { setTitle(e.target.value); setDirty(true) }}
           className="flex-1 min-w-[80px] px-2.5 h-9 rounded-lg bg-white/15 hover:bg-white/20 focus:bg-white focus:text-slate-900 text-white placeholder-white/70 font-bold text-xs sm:text-sm outline-none transition"
           title={title}
@@ -1909,6 +2010,15 @@ export default function PresentationEditor() {
           className="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1 hover:bg-indigo-100"
         >
           <LayoutTemplate size={13} /> Шаблоны
+        </button>
+        <button
+          type="button"
+          data-testid="pe-quick-bg-btn"
+          onMouseDown={e => e.stopPropagation()}
+          onClick={() => { setRibbonTab('design'); setOpenMenu(m => m === 'bg' ? null : 'bg') }}
+          className="px-2.5 py-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1 hover:bg-purple-100"
+        >
+          <Palette size={13} /> Фоны
         </button>
         <button
           type="button"
@@ -1982,11 +2092,11 @@ export default function PresentationEditor() {
           </div>
         </div>
 
-        <div className="px-2.5 py-2 flex flex-wrap items-center gap-2 min-h-[54px] dark:text-slate-100">
+        <div className="px-2 sm:px-2.5 py-1.5 lg:py-2 flex flex-nowrap lg:flex-wrap items-center gap-1.5 lg:gap-2 overflow-x-auto lg:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-h-[48px] lg:min-h-[54px] dark:text-slate-100">
           {ribbonTab === 'home' && (
             <>
               <div className="relative flex items-center gap-0.5 pr-2.5 border-r dark:border-slate-700 shrink-0">
-                <button type="button" onClick={() => addSlide('content')} className="px-2.5 h-9 rounded-l-lg bg-[#b7472a]/10 dark:bg-[#b7472a]/25 text-[#b7472a] dark:text-orange-300 border border-[#b7472a]/30 font-bold text-xs flex items-center gap-1 hover:bg-[#b7472a]/20">
+                <button type="button" onClick={() => addSlide('content')} className="px-2.5 h-9 rounded-l-lg bg-[#b7472a]/10 dark:bg-[#b7472a]/25 text-[#b7472a] dark:text-orange-300 border border-[#b7472a]/30 font-bold text-xs flex items-center gap-1 hover:bg-[#b7472a]/20 whitespace-nowrap">
                   <Plus size={14} /> Слайд
                 </button>
                 <button
@@ -2006,7 +2116,7 @@ export default function PresentationEditor() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (selectedBlock && curSelected?.type === 'text') setEditingText(selectedBlock)
+                    if (selectedBlock && curSelected?.type === 'text') startEditingText(selectedBlock)
                     else if (selectedBlock && curSelected?.type === 'shape') setEditingShape(selectedBlock)
                   }}
                   disabled={!selectedBlock || (curSelected?.type !== 'text' && curSelected?.type !== 'shape')}
@@ -2045,9 +2155,9 @@ export default function PresentationEditor() {
           )}
 
           {ribbonTab === 'insert' && (
-            <div className="flex gap-2 flex-wrap items-center">
-              <div className="relative flex">
-                <button type="button" onClick={() => addBlock('text')} className="px-3 h-9 rounded-l-lg bg-[#b7472a] hover:bg-[#9c3a20] text-white font-bold flex items-center gap-1.5 text-xs">
+            <div className="flex gap-1.5 lg:gap-2 flex-nowrap lg:flex-wrap items-center shrink-0">
+              <div className="relative flex shrink-0">
+                <button type="button" onClick={() => addBlock('text')} className="px-3 h-9 rounded-l-lg bg-[#b7472a] hover:bg-[#9c3a20] text-white font-bold flex items-center gap-1.5 text-xs whitespace-nowrap">
                   <Type size={14} /> Текст
                 </button>
                 <button
@@ -2067,12 +2177,12 @@ export default function PresentationEditor() {
                 )}
               </div>
 
-              <div className="relative">
+              <div className="relative shrink-0">
                 <button
                   type="button"
                   onMouseDown={e => e.stopPropagation()}
                   onClick={() => setOpenMenu(m => m === 'shapes' ? null : 'shapes')}
-                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs transition ${openMenu === 'shapes'
+                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs whitespace-nowrap transition ${openMenu === 'shapes'
                     ? 'bg-[#b7472a] text-white border-[#b7472a]'
                     : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
                     }`}
@@ -2087,12 +2197,12 @@ export default function PresentationEditor() {
                 )}
               </div>
 
-              <div className="relative">
+              <div className="relative shrink-0">
                 <button
                   type="button"
                   onMouseDown={e => e.stopPropagation()}
                   onClick={() => setOpenMenu(m => m === 'table' ? null : 'table')}
-                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs transition ${openMenu === 'table'
+                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs whitespace-nowrap transition ${openMenu === 'table'
                     ? 'bg-[#b7472a] text-white border-[#b7472a]'
                     : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
                     }`}
@@ -2107,12 +2217,12 @@ export default function PresentationEditor() {
                 )}
               </div>
 
-              <div className="relative">
+              <div className="relative shrink-0">
                 <button
                   type="button"
                   onMouseDown={e => e.stopPropagation()}
                   onClick={() => setOpenMenu(m => m === 'chart' ? null : 'chart')}
-                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs transition ${openMenu === 'chart'
+                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs whitespace-nowrap transition ${openMenu === 'chart'
                     ? 'bg-[#b7472a] text-white border-[#b7472a]'
                     : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
                     }`}
@@ -2127,18 +2237,39 @@ export default function PresentationEditor() {
                 )}
               </div>
 
-              <button type="button" onClick={() => fileInputRef.current?.click()} className="px-3 h-9 rounded-lg bg-white dark:bg-slate-800 border dark:border-slate-700 font-bold flex items-center gap-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-700">
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  data-testid="pe-add-sticker"
+                  onMouseDown={e => e.stopPropagation()}
+                  onClick={() => setOpenMenu(m => m === 'icons' ? null : 'icons')}
+                  className={`px-3 h-9 rounded-lg border font-bold flex items-center gap-1.5 text-xs whitespace-nowrap transition ${openMenu === 'icons'
+                    ? 'bg-[#b7472a] text-white border-[#b7472a]'
+                    : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                    }`}
+                >
+                  <Smile size={14} /> Стикеры <ChevronDown size={13} />
+                </button>
+                {openMenu === 'icons' && (
+                  <IconStickerPopover
+                    onSelect={icon => addBlock('icon', { icon })}
+                    onClose={() => setOpenMenu(null)}
+                  />
+                )}
+              </div>
+
+              <button type="button" onClick={() => fileInputRef.current?.click()} className="px-3 h-9 rounded-lg bg-white dark:bg-slate-800 border dark:border-slate-700 font-bold flex items-center gap-1.5 text-xs whitespace-nowrap shrink-0 hover:bg-slate-50 dark:hover:bg-slate-700">
                 <ImgIcon size={14} /> Картинка
               </button>
 
-              <button type="button" onClick={addVideo} className="px-3 h-9 rounded-lg bg-white dark:bg-slate-800 border dark:border-slate-700 font-bold flex items-center gap-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-700">
+              <button type="button" onClick={addVideo} className="px-3 h-9 rounded-lg bg-white dark:bg-slate-800 border dark:border-slate-700 font-bold flex items-center gap-1.5 text-xs whitespace-nowrap shrink-0 hover:bg-slate-50 dark:hover:bg-slate-700">
                 <Video size={14} /> Видео
               </button>
 
               <button
                 type="button"
                 onClick={() => addBlock('shape', { shape: 'callout' })}
-                className="px-3 h-9 rounded-lg bg-white dark:bg-slate-800 border dark:border-slate-700 font-bold flex items-center gap-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-700"
+                className="px-3 h-9 rounded-lg bg-white dark:bg-slate-800 border dark:border-slate-700 font-bold flex items-center gap-1.5 text-xs whitespace-nowrap shrink-0 hover:bg-slate-50 dark:hover:bg-slate-700"
               >
                 <MessageSquare size={14} /> Выноска
               </button>
@@ -2146,24 +2277,48 @@ export default function PresentationEditor() {
           )}
 
           {ribbonTab === 'design' && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-nowrap lg:flex-wrap items-center gap-1.5 lg:gap-2 shrink-0">
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  data-testid="pe-open-bg-gallery"
+                  onMouseDown={e => e.stopPropagation()}
+                  onClick={() => setOpenMenu(m => m === 'bg' ? null : 'bg')}
+                  className={`px-3 h-9 rounded-lg font-bold flex items-center gap-1.5 text-xs whitespace-nowrap shadow-xs transition ${openMenu === 'bg'
+                    ? 'bg-purple-700 text-white'
+                    : 'bg-purple-600 hover:bg-purple-700 text-white'
+                    }`}
+                >
+                  <Palette size={14} /> Фоны и градиенты <ChevronDown size={13} />
+                </button>
+                {openMenu === 'bg' && (
+                  <BackgroundPickerPopover
+                    curBg={cur.background}
+                    onApply={patch => { pushHistory(); updateSlide(patch) }}
+                    onPickPhoto={() => bgImageRef.current?.click()}
+                    onApplyAll={applyBackgroundAll}
+                    onClose={() => setOpenMenu(null)}
+                  />
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setShowTemplates(true)}
-                className="px-3 h-9 rounded-lg bg-[#b7472a] hover:bg-[#9c3a20] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs"
+                className="px-3 h-9 rounded-lg bg-[#b7472a] hover:bg-[#9c3a20] text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs"
               >
-                <LayoutTemplate size={14} /> Готовые шаблоны
+                <LayoutTemplate size={14} /> Шаблоны
               </button>
-              <div className="w-px h-6 bg-slate-300 dark:bg-slate-700" />
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Темы:</span>
+              <div className="w-px h-6 bg-slate-300 dark:bg-slate-700 shrink-0" />
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">Темы:</span>
               {PPT_THEMES.map(th => (
                 <button
                   key={th.id}
                   type="button"
+                  data-testid={`pe-theme-${th.id}`}
                   onClick={() => applyTheme(th, false)}
                   onDoubleClick={() => applyTheme(th, true)}
                   title={`Тема «${th.name}» (клик — на слайд, двойной клик — на все слайды)`}
-                  className="px-2.5 h-9 rounded-lg border-2 border-white/60 dark:border-slate-600 shadow-xs text-[11px] font-extrabold transition hover:scale-105"
+                  className="px-2.5 h-9 rounded-lg border-2 border-white/60 dark:border-slate-600 shadow-xs text-[11px] font-extrabold whitespace-nowrap shrink-0 transition hover:scale-105"
                   style={{ background: th.grad || th.bg, color: th.titleColor }}
                 >
                   {th.name}
@@ -2172,44 +2327,83 @@ export default function PresentationEditor() {
               <button
                 type="button"
                 onClick={() => {
-                  const matched = PPT_THEMES.find(th => th.bg === cur.background || (th.grad && th.grad === cur.gradient))
-                  if (matched) applyTheme(matched, true)
-                  else {
-                    pushHistory()
-                    setSlides(sl => sl.map(s => ({ ...s, background: cur.background, backgroundType: cur.backgroundType, gradient: cur.gradient, bgImage: cur.bgImage })))
-                    toast('Фон применён ко всем слайдам', 'success')
-                  }
+                  const matched = PPT_THEMES.find(th => th.bg === cur.background && (!th.grad || th.grad === cur.gradient))
+                  if (matched && !cur.bgImage) applyTheme(matched, true)
+                  else applyBackgroundAll()
                 }}
-                className="px-2.5 h-9 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1"
+                className="px-2.5 h-9 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
               >
                 <CheckCircle2 size={13} /> Ко всем слайдам
               </button>
-              <div className="w-px h-6 bg-slate-300 dark:bg-slate-700" />
-              <button type="button" onClick={() => bgImageRef.current?.click()} className="px-2.5 h-9 rounded-lg bg-white dark:bg-slate-800 border dark:border-slate-700 text-xs font-bold flex items-center gap-1">
+              <div className="w-px h-6 bg-slate-300 dark:bg-slate-700 shrink-0" />
+              <button type="button" onClick={() => bgImageRef.current?.click()} className="px-2.5 h-9 rounded-lg bg-white dark:bg-slate-800 border dark:border-slate-700 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0">
                 <ImgIcon size={13} /> Фон-фото
               </button>
-              <input type="color" value={cur.background?.startsWith('#') ? cur.background : '#ffffff'} onChange={e => updateSlide({ background: e.target.value, backgroundType: 'solid', gradient: undefined })} className="w-9 h-9 rounded-lg border dark:border-slate-700 cursor-pointer" title="Цвет фона" />
+              <input
+                type="color"
+                data-testid="pe-bg-color-input"
+                value={cur.background?.startsWith('#') ? cur.background : '#ffffff'}
+                onChange={e => updateSlide({ background: e.target.value, backgroundType: 'solid', gradient: '', bgImage: '' })}
+                className="w-9 h-9 rounded-lg border dark:border-slate-700 cursor-pointer shrink-0"
+                title="Цвет фона"
+              />
+              <button
+                type="button"
+                onClick={() => setShowSlideNumbers(v => !v)}
+                className={`px-2.5 h-9 rounded-lg border text-xs font-bold whitespace-nowrap shrink-0 ${showSlideNumbers ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900' : 'bg-white dark:bg-slate-800 dark:border-slate-700'}`}
+                title="Показывать номера слайдов"
+              >
+                № {showSlideNumbers ? 'Вкл' : 'Выкл'}
+              </button>
             </div>
           )}
 
           {ribbonTab === 'transitions' && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Переход:</span>
+            <div className="flex flex-nowrap lg:flex-wrap items-center gap-1.5 shrink-0">
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">Переход:</span>
               {TRANSITIONS.map(tr => (
-                <button key={tr} type="button" onClick={() => updateSlide({ transition: tr })} className={`px-3 h-9 rounded-lg border text-xs font-bold capitalize ${cur.transition === tr ? 'bg-[#b7472a] text-white border-[#b7472a]' : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'}`}>{tr}</button>
+                <button
+                  key={tr}
+                  type="button"
+                  onClick={() => { updateSlide({ transition: tr }); setTransitionReplay(k => k + 1) }}
+                  className={`px-3 h-9 rounded-lg border text-xs font-bold capitalize whitespace-nowrap shrink-0 ${cur.transition === tr ? 'bg-[#b7472a] text-white border-[#b7472a]' : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
+                >
+                  {tr}
+                </button>
               ))}
-              <button type="button" onClick={() => applyTransitionAll(cur.transition || 'fade')} className="ml-2 px-3 h-9 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1">
+              <button type="button" onClick={() => setTransitionReplay(k => k + 1)} className="px-3 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0">
+                <Play size={12} className="fill-white" /> Тест
+              </button>
+              <button type="button" onClick={() => applyTransitionAll(cur.transition || 'fade')} className="px-3 h-9 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0">
                 <CheckCircle2 size={13} /> Ко всем слайдам
               </button>
             </div>
           )}
 
           {ribbonTab === 'animations' && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1"><Sparkles size={13} /> Анимация блока:</span>
+            <div className="flex flex-nowrap lg:flex-wrap items-center gap-1.5 shrink-0">
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1 shrink-0"><Sparkles size={13} /> Анимация:</span>
               {ANIMATIONS.map(a => (
-                <button key={a} type="button" onClick={() => selectedBlock ? updateSelected({ animation: a }) : toast('Сначала выдели блок на слайде', 'info')} className={`px-3 h-9 rounded-lg border text-xs font-bold capitalize ${curSelected?.animation === a ? 'bg-[#b7472a] text-white border-[#b7472a]' : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'}`}>{a}</button>
+                <button
+                  key={a}
+                  type="button"
+                  onClick={() => {
+                    if (!selectedBlock) { toast('Сначала выдели блок на слайде', 'info'); return }
+                    updateSelected({ animation: a })
+                    setAnimReplay(k => k + 1)
+                  }}
+                  className={`px-3 h-9 rounded-lg border text-xs font-bold capitalize whitespace-nowrap shrink-0 ${curSelected?.animation === a ? 'bg-[#b7472a] text-white border-[#b7472a]' : 'bg-white dark:bg-slate-800 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
+                >
+                  {a}
+                </button>
               ))}
+              <button
+                type="button"
+                onClick={() => selectedBlock ? setAnimReplay(k => k + 1) : toast('Сначала выдели блок на слайде', 'info')}
+                className="px-3 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0"
+              >
+                <Play size={12} className="fill-white" /> Тест
+              </button>
             </div>
           )}
         </div>
@@ -2217,18 +2411,19 @@ export default function PresentationEditor() {
 
       {/* 4. РАБОЧАЯ ОБЛАСТЬ */}
       <div className="flex-1 order-2 lg:order-3 flex flex-col-reverse lg:flex-row min-h-0 bg-slate-200 dark:bg-slate-950">
-        {/* Левая панель слайдов */}
-        <div className="lg:w-[220px] bg-slate-50 dark:bg-slate-900 border-r dark:border-slate-800 border-t lg:border-t-0 p-2 flex flex-col gap-2 overflow-auto max-h-[168px] lg:max-h-none shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {/* Левая панель слайдов (на мобилке компактная горизонтальная кинолента) */}
+        <div className="lg:w-[220px] bg-slate-50 dark:bg-slate-900 border-r dark:border-slate-800 border-t lg:border-t-0 p-1.5 lg:p-2 flex flex-col gap-1.5 lg:gap-2 overflow-auto max-h-[108px] lg:max-h-none shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <div className="flex items-center justify-between px-1">
-            <span className="text-[11px] font-extrabold tracking-widest text-slate-500 dark:text-slate-400">СЛАЙДЫ ({slides.length})</span>
+            <span className="text-[10px] lg:text-[11px] font-extrabold tracking-widest text-slate-500 dark:text-slate-400">СЛАЙДЫ ({slides.length})</span>
             <div className="flex items-center gap-1">
               <button type="button" onClick={() => moveSlide(-1)} disabled={active === 0} title="Выше" className="p-1 rounded bg-white dark:bg-slate-800 border dark:border-slate-700 dark:text-slate-200 disabled:opacity-35"><ArrowUp size={12} /></button>
               <button type="button" onClick={() => moveSlide(1)} disabled={active >= slides.length - 1} title="Ниже" className="p-1 rounded bg-white dark:bg-slate-800 border dark:border-slate-700 dark:text-slate-200 disabled:opacity-35"><ArrowDown size={12} /></button>
+              <button type="button" onClick={duplicateSlide} title="Дублировать слайд" className="lg:hidden p-1 rounded bg-white dark:bg-slate-800 border dark:border-slate-700 dark:text-slate-200"><Copy size={12} /></button>
               <button type="button" onClick={() => addSlide('content')} className="p-1 rounded bg-[#b7472a] text-white" title="Новый слайд"><Plus size={13} /></button>
             </div>
           </div>
 
-          <div ref={slideListRef} className="flex gap-2 overflow-x-auto lg:grid lg:gap-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div ref={slideListRef} className="flex gap-1.5 lg:gap-2 overflow-x-auto lg:grid [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {slides.map((s, i) => (
               <SlideThumbItem
                 key={i}
@@ -2242,7 +2437,7 @@ export default function PresentationEditor() {
             ))}
           </div>
 
-          <div className="relative flex gap-1 mt-auto pt-1">
+          <div className="relative hidden lg:flex gap-1 mt-auto pt-1">
             <button onClick={() => addSlide('content')} className="flex-1 py-2 rounded-l-xl bg-[#b7472a] hover:bg-[#9c3a20] text-white font-bold flex items-center justify-center gap-1 text-xs">
               <Plus size={14} /> Новый слайд
             </button>
@@ -2290,7 +2485,9 @@ export default function PresentationEditor() {
                 }}
               >
                 <div
-                  className="rounded-lg shadow-2xl border border-slate-300/80 dark:border-slate-700 relative flex flex-col pe-canvas"
+                  key={`stage-${active}-${transitionReplay}`}
+                  data-testid="pe-slide-canvas"
+                  className={`rounded-lg shadow-2xl border border-slate-300/80 dark:border-slate-700 relative flex flex-col pe-canvas ${transitionReplay > 0 ? getTransitionClass(cur.transition || 'нет') : ''}`}
                   style={{
                     ...getSlideBgStyle(cur),
                     width: baseSlideW,
@@ -2359,7 +2556,7 @@ export default function PresentationEditor() {
                           const isEdit = editingText === b.id
                           return (
                             <FitBox
-                              key={b.id}
+                              key={`${b.id}-${isSelected ? animReplay : 0}`}
                               onMouseDown={(e: any) => e.stopPropagation()}
                               onPointerDown={(e: any) => { e.stopPropagation(); if (isEdit) return; handleDragStart(e, b.id) }}
                               onContextMenu={openBlockMenu}
@@ -2372,7 +2569,7 @@ export default function PresentationEditor() {
                                 borderRadius: needCard ? '8px' : s.borderRadius ? `${s.borderRadius}px` : (s.background ? '6px' : 0),
                                 boxShadow: needCard ? '0 2px 10px rgba(0,0,0,0.06)' : s.shadow ? '0 6px 18px rgba(15,23,42,0.12)' : undefined,
                                 border: needCard ? '1px solid #f1f5f9' : (s.stroke ? `${s.strokeWidth || 1}px ${s.dash || 'solid'} ${s.stroke}` : undefined),
-                                cursor: s.locked ? 'default' : 'move',
+                                cursor: isEdit ? 'text' : (s.locked ? 'default' : 'move'),
                               }}
                               innerStyle={anchoredInner(s)}
                               hasH={bh != null}
@@ -2382,24 +2579,25 @@ export default function PresentationEditor() {
                               overlay={renderBlockOverlay(b, isSelected)}
                             >
                               {isEdit ? (
-                                <div
+                                <textarea
                                   key={'e' + b.id}
-                                  contentEditable
-                                  suppressContentEditableWarning
                                   data-editing="1"
-                                  data-orig={blockOrigText(b)}
-                                  style={editInline(b, s) as any}
-                                  onBlur={e => { try { commitText(b.id, (e.target as HTMLElement).innerText) } finally { setEditingText(null) } }}
-                                  onKeyDown={e => { if (e.key === 'Escape') { (e.target as HTMLElement).blur() } }}
+                                  data-testid="pe-text-editor"
+                                  value={blockOrigText(b)}
+                                  onChange={e => updateTextLive(b.id, e.target.value)}
+                                  onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setEditingText(null) } }}
                                   onDoubleClick={e => e.stopPropagation()}
                                   onMouseDown={e => e.stopPropagation()}
                                   onPointerDown={e => e.stopPropagation()}
-                                  className="w-full bg-transparent focus:outline-none min-h-[1em] whitespace-pre-wrap outline-none cursor-text"
+                                  rows={Math.max(2, blockOrigText(b).split('\n').length)}
+                                  style={{ ...(editInline(b, s) as any), resize: 'none' }}
+                                  className="w-full min-h-[1.4em] bg-white/10 ring-2 ring-indigo-500/80 rounded px-1 focus:outline-none overflow-y-auto cursor-text"
                                 />
                               ) : (
                                 <div
                                   key={'v' + b.id}
-                                  onDoubleClick={(e: any) => { e.stopPropagation(); setEditingText(b.id); setSelectedBlock(b.id) }}
+                                  data-testid={`pe-text-block-${b.id}`}
+                                  onDoubleClick={(e: any) => { e.stopPropagation(); startEditingText(b.id) }}
                                   className="w-full cursor-move"
                                 >
                                   {b.paragraphs ? b.paragraphs.map((p: any, pi: number) => (
@@ -2553,6 +2751,11 @@ export default function PresentationEditor() {
                         Пустой слайд — добавьте текст, фигуру, таблицу или диаграмму из вкладки «Вставка»
                       </div>
                     )}
+                    {showSlideNumbers && (
+                      <div className="absolute bottom-2.5 right-3.5 px-2 py-0.5 rounded-md bg-black/25 text-white text-xs font-mono font-bold pointer-events-none select-none">
+                        {active + 1} / {slides.length}
+                      </div>
+                    )}
                   </div>
 
                   <div
@@ -2573,7 +2776,7 @@ export default function PresentationEditor() {
                       <input
                         type="color"
                         value={cur.background?.startsWith('#') ? cur.background : '#ffffff'}
-                        onChange={e => updateSlide({ background: e.target.value, backgroundType: 'solid', gradient: undefined })}
+                        onChange={e => updateSlide({ background: e.target.value, backgroundType: 'solid', gradient: '', bgImage: '' })}
                         className="w-5 h-5 rounded border ml-1 align-middle cursor-pointer"
                       />
                     </span>
@@ -2753,7 +2956,7 @@ export default function PresentationEditor() {
             className="fixed z-50 w-52 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-1.5 space-y-0.5"
           >
             {(blk.type === 'text' || (blk.type === 'shape' && blk.shape !== 'line' && blk.shape !== 'lineArrow')) && (
-              <button type="button" onClick={() => { blk.type === 'text' ? setEditingText(blk.id) : setEditingShape(blk.id); setCtxMenu(null) }} className={itemCls}>
+              <button type="button" onClick={() => { blk.type === 'text' ? startEditingText(blk.id) : setEditingShape(blk.id); setCtxMenu(null) }} className={itemCls}>
                 <Pencil size={13} /> Редактировать текст
               </button>
             )}

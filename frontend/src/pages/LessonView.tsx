@@ -814,20 +814,24 @@ export default function LessonView() {
   }
 
   const activeDockIdx = dockItems.findIndex((it) => it.key === activeKey)
+  const isStageActive = viewMode === 'stage' && dockItems.length > 0
 
-  // =========================================================================
-  // STAGE MODE: SINGLE-WINDOW LESSON WORKSPACE + FLOATING BOTTOM DOCK
-  // =========================================================================
-  if (viewMode === 'stage' && dockItems.length > 0) {
-    return (
-      <div
-        data-testid="lesson-stage-root"
-        className={
-          fullscreen
-            ? 'fixed inset-0 z-[70] h-[100dvh] w-full bg-slate-50 dark:bg-slate-950 flex flex-col overflow-hidden'
-            : 'flex flex-col h-[calc(100dvh-152px)] -mx-2 -mt-2 lg:h-[calc(100dvh-96px)] lg:mx-0 lg:-mt-4 rounded-none sm:rounded-3xl bg-slate-100/80 dark:bg-slate-950 border-y sm:border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm'
-        }
-      >
+  return (
+    <>
+      {/* =====================================================================
+          STAGE MODE: ALWAYS MOUNTED (hidden when Feed active -> 0 state loss!)
+         ===================================================================== */}
+      {dockItems.length > 0 && (
+        <div
+          data-testid="lesson-stage-root"
+          className={
+            !isStageActive
+              ? 'hidden'
+              : fullscreen
+                ? 'fixed inset-0 z-[70] h-[100dvh] w-full bg-slate-50 dark:bg-slate-950 flex flex-col overflow-hidden'
+                : 'flex flex-col h-[calc(100dvh-152px)] -mx-2 -mt-2 lg:h-[calc(100dvh-96px)] lg:mx-0 lg:-mt-4 rounded-none sm:rounded-3xl bg-slate-100/80 dark:bg-slate-950 border-y sm:border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-sm'
+          }
+        >
         {/* Compact Top Lesson Bar */}
         <div className="shrink-0 px-2.5 sm:px-4 py-2 bg-white/95 dark:bg-slate-900/95 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -990,14 +994,13 @@ export default function LessonView() {
           </div>
         </div>
       </div>
-    )
-  }
+      )}
 
-  // =========================================================================
-  // CLASSIC FEED MODE (vertical scroll of all blocks)
-  // =========================================================================
-  return (
-    <div className="max-w-4xl mx-auto space-y-6">
+      {/* =====================================================================
+          CLASSIC FEED MODE (vertical scroll of all blocks)
+         ===================================================================== */}
+      {!isStageActive && (
+      <div className="max-w-4xl mx-auto space-y-6">
       <div className="bg-white dark:bg-slate-900 rounded-2xl border dark:border-slate-700 p-6 shadow-sm">
         <div className="text-sm text-indigo-600 dark:text-indigo-400 font-semibold">
           {lesson.subject_name || t('lv_lesson')} {lesson.course_title ? `• ${lesson.course_title}` : ''}
@@ -1090,5 +1093,7 @@ export default function LessonView() {
         )}
       </div>
     </div>
+      )}
+    </>
   )
 }

@@ -70,8 +70,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   },[showLang])
   const isGameFull = /^\/games\/.+/.test(loc.pathname)
   const isLab3DFull = /^\/labs-3d\/.+/.test(loc.pathname)
-  const isSelfContainedFull = isLab3DFull || loc.pathname === '/games/president-sim'
-  const isFullViewport = isGameFull || isLab3DFull
+  const isPresEditorFull = /^\/presentations\/(new|\d+\/edit)\/?$/.test(loc.pathname)
+  const isSelfContainedFull = isLab3DFull || loc.pathname === '/games/president-sim' || isPresEditorFull
+  const isFullViewport = isGameFull || isLab3DFull || isPresEditorFull
   // Подходящая фоновая музыка для каждой игры (SoundMemory — слуховая игра, без фона)
   const gameTrack: BgMusicStyle | null =
     loc.pathname.startsWith('/games/arkan') ? 'arkan'

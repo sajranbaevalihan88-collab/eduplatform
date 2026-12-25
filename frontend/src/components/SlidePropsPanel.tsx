@@ -23,12 +23,18 @@ const ANIMATIONS = [
 const TRANSITIONS = ['нет', 'fade', 'slide', 'zoom', 'wipe', 'split', 'random']
 
 const SLIDE_GRADIENTS = [
-  { name: 'Полночь', css: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%)' },
-  { name: 'Океан', css: 'linear-gradient(135deg, #1e3a8a 0%, #0284c7 60%, #0ea5e9 100%)' },
-  { name: 'Изумруд', css: 'linear-gradient(135deg, #022c22 0%, #065f46 60%, #0d9488 100%)' },
-  { name: 'Закат', css: 'linear-gradient(135deg, #4c1d95 0%, #be123c 55%, #f97316 100%)' },
-  { name: 'Светлый', css: 'linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%)' },
-  { name: 'Тёплый', css: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)' },
+  { name: 'Полночь', bg: '#0f172a', css: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%)', light: false },
+  { name: 'Ала-Тоо', bg: '#1e3a8a', css: 'linear-gradient(135deg, #1e3a8a 0%, #0284c7 60%, #0ea5e9 100%)', light: false },
+  { name: 'Изумруд', bg: '#064e3b', css: 'linear-gradient(135deg, #022c22 0%, #065f46 60%, #0d9488 100%)', light: false },
+  { name: 'Меловая', bg: '#113325', css: 'radial-gradient(circle at 30% 25%, #1c543e 0%, #0d2b1f 100%)', light: false },
+  { name: 'Закат', bg: '#7c2d12', css: 'linear-gradient(135deg, #4c1d95 0%, #be123c 55%, #f97316 100%)', light: false },
+  { name: 'Кыргыз', bg: '#991b1b', css: 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 55%, #ca8a04 100%)', light: false },
+  { name: 'Космос', bg: '#090d1f', css: 'radial-gradient(circle at 20% 20%, #3b0764 0%, #090d1f 65%, #0f172a 100%)', light: false },
+  { name: 'Небо', bg: '#e0f2fe', css: 'linear-gradient(135deg, #f0f9ff 0%, #bae6fd 55%, #e0e7ff 100%)', light: true },
+  { name: 'Мята', bg: '#ecfdf5', css: 'linear-gradient(135deg, #ecfdf5 0%, #a7f3d0 100%)', light: true },
+  { name: 'Лаванда', bg: '#f3e8ff', css: 'linear-gradient(135deg, #faf5ff 0%, #ddd6fe 55%, #fbcfe8 100%)', light: true },
+  { name: 'Светлый', bg: '#f8fafc', css: 'linear-gradient(135deg, #ffffff 0%, #e2e8f0 100%)', light: true },
+  { name: 'Тёплый', bg: '#fffbeb', css: 'linear-gradient(135deg, #fffbeb 0%, #fde68a 100%)', light: true },
 ]
 
 export interface SlidePropsPanelProps {
@@ -41,8 +47,10 @@ export interface SlidePropsPanelProps {
   updateSelected: (patch: any) => void
   updateSelectedStyle: (patch: any) => void
   updateSlide: (patch: any) => void
+  applyBackgroundAll?: () => void
   applyTransitionAll: (tr: string) => void
   centerBlock: (axis: 'h' | 'v') => void
+  alignBlock?: (edge: 'left' | 'centerH' | 'right' | 'top' | 'centerV' | 'bottom') => void
   bringForward: () => void
   sendBackward: () => void
   duplicateBlock: () => void
@@ -65,8 +73,10 @@ export default function SlidePropsPanel({
   updateSelected,
   updateSelectedStyle,
   updateSlide,
+  applyBackgroundAll,
   applyTransitionAll,
   centerBlock,
+  alignBlock,
   bringForward,
   sendBackward,
   duplicateBlock,
@@ -170,7 +180,7 @@ export default function SlidePropsPanel({
                 <input
                   type="color"
                   value={cur.background?.startsWith('#') ? cur.background : '#ffffff'}
-                  onChange={e => updateSlide({ background: e.target.value, backgroundType: 'solid', gradient: undefined, bgImage: undefined })}
+                  onChange={e => updateSlide({ background: e.target.value, backgroundType: 'solid', gradient: '', bgImage: '' })}
                   className="w-10 h-9 rounded-lg border dark:border-slate-600 cursor-pointer shrink-0"
                 />
                 <button
@@ -180,10 +190,10 @@ export default function SlidePropsPanel({
                 >
                   <ImgIcon size={13} /> Фото фона
                 </button>
-                {(cur.bgImage || cur.gradient) && (
+                {(cur.bgImage || cur.gradient || (cur.background && cur.background !== '#ffffff')) && (
                   <button
                     type="button"
-                    onClick={() => updateSlide({ background: '#ffffff', backgroundType: 'solid', gradient: undefined, bgImage: undefined })}
+                    onClick={() => updateSlide({ background: '#ffffff', backgroundType: 'solid', gradient: '', bgImage: '' })}
                     className="h-9 px-2 rounded-lg border dark:border-slate-700 text-slate-500 hover:text-red-500"
                     title="Сбросить фон"
                   >
@@ -196,14 +206,23 @@ export default function SlidePropsPanel({
                   <button
                     key={g.name}
                     type="button"
-                    onClick={() => updateSlide({ backgroundType: 'gradient', gradient: g.css, bgImage: undefined })}
-                    className="h-7 rounded-md border border-slate-300/70 dark:border-slate-600 text-[10px] font-bold shadow-xs hover:scale-[1.03] transition"
-                    style={{ background: g.css, color: g.name === 'Светлый' || g.name === 'Тёплый' ? '#1e293b' : '#ffffff' }}
+                    onClick={() => updateSlide({ background: g.bg, backgroundType: 'gradient', gradient: g.css, bgImage: '' })}
+                    className="h-8 rounded-md border border-slate-300/70 dark:border-slate-600 text-[10px] font-bold shadow-xs hover:scale-[1.03] transition"
+                    style={{ background: g.css, color: g.light ? '#1e293b' : '#ffffff' }}
                   >
                     {g.name}
                   </button>
                 ))}
               </div>
+              {applyBackgroundAll && (
+                <button
+                  type="button"
+                  onClick={applyBackgroundAll}
+                  className="mt-2 w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center justify-center gap-1"
+                >
+                  <Layers size={12} /> Применить фон ко всем слайдам
+                </button>
+              )}
             </div>
 
             <div className="pt-2 border-t dark:border-slate-700">
@@ -289,6 +308,14 @@ export default function SlidePropsPanel({
               <button type="button" onClick={bringForward} title="На передний план" className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center"><BringToFront size={14} /></button>
               <button type="button" onClick={sendBackward} title="На задний план" className="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center"><SendToBack size={14} /></button>
             </div>
+            {alignBlock && (
+              <div className="grid grid-cols-4 gap-1 text-[10px] font-bold">
+                <button type="button" onClick={() => alignBlock('left')} className="py-1 rounded bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 hover:bg-slate-100">⇤ Лево</button>
+                <button type="button" onClick={() => alignBlock('right')} className="py-1 rounded bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 hover:bg-slate-100">Право ⇥</button>
+                <button type="button" onClick={() => alignBlock('top')} className="py-1 rounded bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 hover:bg-slate-100">⇡ Верх</button>
+                <button type="button" onClick={() => alignBlock('bottom')} className="py-1 rounded bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 hover:bg-slate-100">Низ ⇣</button>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2">
               <label className="text-[10.5px] text-slate-500">

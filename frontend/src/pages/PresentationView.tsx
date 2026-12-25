@@ -206,14 +206,16 @@ export default function PresentationView({ embeddedId }: { embeddedId?: string |
     try{ await client.delete(`/presentations/${id}/`); toast(t('pres_deleted'),'success'); nav('/presentations') }catch(err:any){ toast(err?.response?.data?.detail||t('pv_del_err'),'error') }
   }
   const bgStyle = (s:any)=>{
-    // senior: поддержка solid/gradient/image + legacy
-    if(s.gradient) return {background:s.gradient}
-    if(s.backgroundType==='gradient' && s.gradient) return {background:s.gradient}
-    if(s.bg_image) return {backgroundImage:`url(${resolveSrc(s.bg_image)})`, backgroundSize:'cover', backgroundPosition:'center'}
-    if(s.backgroundType==='image' && s.bgImage) return {backgroundImage:`url(${resolveSrc(s.bgImage)})`, backgroundSize:'cover', backgroundPosition:'center'}
-    const bg = s.background||'#ffffff'
-    if(bg.startsWith('linear-gradient')||bg.startsWith('radial-gradient')||bg.startsWith('url(')) return {background:bg}
-    return {background: bg}
+    const bt = s.backgroundType || s.background_type
+    const imgUrl = s.bgImage || s.bg_image
+    const bg = s.background || '#ffffff'
+    if (bt === 'solid') return { background: bg }
+    if (bt === 'gradient' && s.gradient) return { background: s.gradient }
+    if (bt === 'image' && imgUrl) return { backgroundImage:`url(${resolveSrc(imgUrl)})`, backgroundSize:'cover', backgroundPosition:'center', backgroundColor: bg }
+    if (s.gradient) return { background: s.gradient }
+    if (imgUrl) return { backgroundImage:`url(${resolveSrc(imgUrl)})`, backgroundSize:'cover', backgroundPosition:'center', backgroundColor: bg }
+    if (bg.startsWith('linear-gradient')||bg.startsWith('radial-gradient')||bg.startsWith('url(')) return { background: bg }
+    return { background: bg }
   }
   // точечная текстура тёмных слайдов как в PowerPoint
   const slideDotsCls = (s:any)=>{
