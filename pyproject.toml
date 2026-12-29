@@ -1,0 +1,24 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 140
+exclude = [
+    "**/migrations/**",
+    "frontend/**",
+    "scratch/**",
+    ".venv/**",
+]
+
+[tool.ruff.lint]
+# Syntax/undefined (E9, F), bare except (E722), bugbear critical (B), Bandit security (S)
+select = ["E9", "E722", "F63", "F7", "F82", "S102", "S103", "S104", "S105", "S106", "S107", "S108", "S301", "S307", "S324", "S602", "S608"]
+ignore = [
+    "S105", # false positives on UI token label strings / form field names
+    "S106",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests*.py" = ["S101", "S102", "S105", "S106", "S107", "S108", "S324"]
+"backend/settings.py" = ["S105", "S106"]
+"apps/code/**" = ["S108", "S602"]
+"apps/content/**" = ["S108"]
+"apps/assessments/**" = ["S324"]

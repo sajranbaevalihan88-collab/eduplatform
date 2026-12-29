@@ -6,10 +6,10 @@
 
 **Бесплатная интерактивная образовательная экосистема для равного доступа к качественному образованию — 10 интерактивных 3D-лабораторий, курсы на 1000 уровней (Кыргызский, Английский, Python), BilimLingua (Кыргызтест + IELTS), Э-Күндөлүк по стандартам КР, VS Code с Python и PostgreSQL 18 прямо в браузере, 2D/3D доска и образовательные симуляторы.**
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-edu--frontend--l5kq.onrender.com-2563EB?style=for-the-badge&logo=render&logoColor=white)](https://edu-frontend-l5kq.onrender.com)
-[![Backend API](https://img.shields.io/badge/API-Render_ASGI-0F172A?style=for-the-badge&logo=django&logoColor=white)](https://edu-backend-8f07.onrender.com/api/health/)
-[![Languages](https://img.shields.io/badge/UI-RU_%C2%B7_KG_%C2%B7_EN-0EA5E9?style=for-the-badge)](https://edu-frontend-l5kq.onrender.com)
-[![Accessibility](https://img.shields.io/badge/WCAG_AAA-%D0%93%D0%9E%D0%A1%D0%A2_%D0%A0_52872-10B981?style=for-the-badge)](https://edu-frontend-l5kq.onrender.com)
+[![Live Production](https://img.shields.io/badge/Live_Production-edu.kwskgz7d.beget.tech-2563EB?style=for-the-badge&logo=caddy&logoColor=white)](https://edu.kwskgz7d.beget.tech)
+[![Readiness](https://img.shields.io/badge/API-Beget_VPS_ASGI-0F172A?style=for-the-badge&logo=django&logoColor=white)](https://edu.kwskgz7d.beget.tech/api/health/ready/)
+[![Languages](https://img.shields.io/badge/UI-RU_%C2%B7_KG_%C2%B7_EN-0EA5E9?style=for-the-badge)](https://edu.kwskgz7d.beget.tech)
+[![Accessibility](https://img.shields.io/badge/WCAG_AAA-%D0%93%D0%9E%D0%A1%D0%A2_%D0%A0_52872-10B981?style=for-the-badge)](https://edu.kwskgz7d.beget.tech)
 
 [![React 18](https://img.shields.io/badge/React_18-TypeScript_5-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
 [![Django 5](https://img.shields.io/badge/Django_5-DRF_%2B_Channels-092E20?style=flat-square&logo=django&logoColor=white)](https://www.djangoproject.com/)
@@ -18,14 +18,14 @@
 [![Pyodide](https://img.shields.io/badge/Pyodide-Python_WASM-3776AB?style=flat-square&logo=python&logoColor=white)](https://pyodide.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-Responsive-38BDF8?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 
-[Онлайн-демо](https://edu-frontend-l5kq.onrender.com) · [Обзор модулей](#-возможности-платформы) · [Скриншоты](#-внутри-платформы) · [Быстрый старт](#-быстрый-старт) · [Архитектура](#-структура-проекта) · [Промо-документ](STUDEXPO.md)
+[Онлайн-платформа](https://edu.kwskgz7d.beget.tech) · [Обзор модулей](#-возможности-платформы) · [Скриншоты](#-внутри-платформы) · [Быстрый старт](#-быстрый-старт) · [Архитектура](ARCHITECTURE.md) · [Runbook прода](docs/RUNBOOK.md) · [Безопасность](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 </div>
 
 ---
 
-> **Онлайн-демо:** [edu-frontend-l5kq.onrender.com](https://edu-frontend-l5kq.onrender.com) · **Бэкенд:** [edu-backend-8f07.onrender.com](https://edu-backend-8f07.onrender.com)  
-> **Демо-доступ:** логин `demo` · пароль `demo1234` · Гости сразу видят полноэкранный интерактивный лендинг, авторизованные пользователи — свой рабочий дашборд.
+> **Продакшен:** [edu.kwskgz7d.beget.tech](https://edu.kwskgz7d.beget.tech) · **Readiness:** [`/api/health/ready/`](https://edu.kwskgz7d.beget.tech/api/health/ready/) · **OpenAPI:** `/api/docs/`  
+> **Демо-доступ:** логин `demo` · пароль `demo1234` · Гости сразу видят полноэкранную презентацию платформы, авторизованные пользователи — свой рабочий дашборд.
 
 ---
 

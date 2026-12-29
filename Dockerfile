@@ -1,7 +1,8 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libreoffice-writer libreoffice-impress \
@@ -29,10 +30,9 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
     CMD python -c "import os, urllib.request; r=urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8000\")}/api/health/', timeout=4); assert r.status == 200"
 
-# Миграции гоняем при старте контейнера (не на этапе build — DATABASE_URL
-# там ещё недоступен). set -e гарантирует, что если migrate упадёт,
-# сервер не запустится и ошибка будет видна в логах Render, а не скрыта.
-# Daphne (а не gunicorn): отдаёт и HTTP, и WebSocket (ws/run, ws/quiz, ws/mafia).
+# Миграции гоняем при старте контейнера (либо отдельным шагом в deploy/safe_deploy.sh).
+# set -e гарантирует, что при ошибке миграции процесс остановится сразу с понятным логом.
+# Daphne (ASGI): отдаёт и HTTP REST, и WebSocket (ws/run, ws/quiz, ws/mafia).
 CMD set -e; \
     python manage.py migrate --noinput; \
     exec python -m daphne -b 0.0.0.0 -p "${PORT:-8000}" backend.asgi:application

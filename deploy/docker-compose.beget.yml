@@ -1,7 +1,16 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   db:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - internal
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-eduplatform}
       POSTGRES_USER: ${POSTGRES_USER:-edu}
@@ -27,19 +36,32 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - internal
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 5s
       timeout: 2s
       retries: 5
     mem_limit: 256m
-    command: redis-server --maxmemory 192mb --maxmemory-policy allkeys-lru --save 60 1
+    command: >
+      sh -c 'exec redis-server
+      --requirepass "$$REDIS_PASSWORD"
+      --maxmemory 192mb
+      --maxmemory-policy allkeys-lru
+      --save 60 1'
 
   pgbouncer:
     image: edoburu/pgbouncer:v1.23.1-p1
     restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - internal
     environment:
       DB_HOST: db
       DB_PORT: 5432
@@ -51,16 +73,58 @@ services:
       MAX_CLIENT_CONN: 250
       DEFAULT_POOL_SIZE: 25
       IGNORE_STARTUP_PARAMETERS: extra_float_digits
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 5432"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     mem_limit: 128m
     depends_on:
       db:
         condition: service_healthy
 
+  db-backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - internal
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-edu}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGDATABASE: ${POSTGRES_DB:-eduplatform}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - pgbackups:/backups
+    mem_limit: 128m
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c 'while true; do
+        TS=$$(date +%Y%m%d_%H%M%S);
+        OUT="/backups/eduplatform_$${TS}.sql.gz";
+        if pg_dump --no-owner --no-acl | gzip -9 > "$$OUT" && gzip -t "$$OUT"; then
+          echo "[db-backup] OK: $$OUT";
+          find /backups -name "eduplatform_*.sql.gz" -mtime +"$${BACKUP_RETENTION_DAYS}" -delete;
+        else
+          echo "[db-backup] FAILED: $$OUT" >&2;
+          rm -f "$$OUT";
+        fi;
+        sleep 86400;
+      done'
+
   backend:
     build:
       context: ..
       dockerfile: Dockerfile
+    image: eduplatform-backend:${APP_VERSION:-latest}
     restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - edge
+      - internal
     command: >
       bash -c "set -e;
       python manage.py migrate --noinput;
@@ -73,12 +137,19 @@ services:
       - "8000"
     environment:
       DEBUG: "False"
+      PROXY_TERMINATES_SSL: "1"
+      LOG_FORMAT: "json"
+      APP_VERSION: "${APP_VERSION:-2.0.0}"
+      ADMIN_URL_PATH: "${ADMIN_URL_PATH:-admin/}"
+      ENABLE_API_DOCS: "${ENABLE_API_DOCS:-0}"
+      SENTRY_DSN: "${SENTRY_DSN:-}"
       DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}"
       DATABASE_URL: "postgres://${POSTGRES_USER:-edu}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@pgbouncer:5432/${POSTGRES_DB:-eduplatform}"
       DB_SSL_REQUIRE: "0"
+      DB_ATOMIC_REQUESTS: "0"
       USE_PGBOUNCER: "1"
       PG_CONN_MAX_AGE: "0"
-      REDIS_URL: "redis://redis:6379/1"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379/1"
       ALLOWED_HOSTS: "${ALLOWED_HOSTS:?Set ALLOWED_HOSTS in .env}"
       CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS in .env}"
       CSRF_TRUSTED_ORIGINS: "${CSRF_TRUSTED_ORIGINS:-}"
@@ -89,7 +160,7 @@ services:
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       GEMINI_MODEL: "${GEMINI_MODEL:-gemini-2.5-flash}"
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; assert urllib.request.urlopen('http://127.0.0.1:8000/api/health/', timeout=4).status == 200\""]
+      test: ["CMD-SHELL", "python -c \"import urllib.request; assert urllib.request.urlopen('http://127.0.0.1:8000/api/health/ready/', timeout=4).status == 200\""]
       interval: 15s
       timeout: 5s
       retries: 6
@@ -99,13 +170,16 @@ services:
       db:
         condition: service_healthy
       pgbouncer:
-        condition: service_started
+        condition: service_healthy
       redis:
         condition: service_healthy
 
   caddy:
     image: caddy:2.8-alpine
     restart: unless-stopped
+    logging: *default-logging
+    networks:
+      - edge
     ports:
       - "80:80"
       - "443:443"
@@ -124,8 +198,14 @@ services:
       backend:
         condition: service_healthy
 
+networks:
+  edge:
+  internal:
+    internal: true
+
 volumes:
   pgdata:
+  pgbackups:
   redisdata:
   media_data:
   static_data:

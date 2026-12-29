@@ -313,11 +313,11 @@ export default function StudentDiaryView({ academicYear, quarter, onQuarterChang
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{kt('diary_tabel')}</span>
               <GraduationCap size={14} className={summary.lowGradeSubjects > 0 ? 'text-amber-500' : 'text-emerald-500'} />
             </div>
-            <div className={`text-2xl font-extrabold mt-0.5 ${summary.lowGradeSubjects > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-              {summary.lowGradeSubjects > 0 ? `${summary.lowGradeSubjects}` : 'OK'}
+            <div className={`text-xl sm:text-2xl font-extrabold mt-0.5 ${summary.lowGradeSubjects > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+              {summary.lowGradeSubjects > 0 ? `${summary.lowGradeSubjects}` : 'Допущен'}
             </div>
             <div className="text-[11px] text-slate-400">
-              {summary.lowGradeSubjects > 0 ? 'Предм. с <3 оц.' : `Предметов: ${data.tabel?.length ?? 0}`}
+              {summary.lowGradeSubjects > 0 ? `Мало оценок (<3) по ${summary.lowGradeSubjects} предм.` : `Предметов: ${data.tabel?.length ?? 0}`}
             </div>
           </button>
         </div>
@@ -469,6 +469,12 @@ export default function StudentDiaryView({ academicYear, quarter, onQuarterChang
                   </div>
                   <span className="text-xs font-semibold text-slate-500">{formatShortDate(data.week_start)} — {formatShortDate(data.week_end)}</span>
                 </div>
+
+                {!isParent && (
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 px-1">
+                    Синяя рамка — сегодня · Нажмите на кружок рядом с домашним заданием, чтобы отметить его выполненным.
+                  </div>
+                )}
 
                 {weekByDay.length > 0 ? (
                   <div className="grid md:grid-cols-2 gap-3">

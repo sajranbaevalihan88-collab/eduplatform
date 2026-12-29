@@ -335,14 +335,14 @@ export function AccessibilityProvider({children}:{children:React.ReactNode}){
             setTimeout(()=>{
               try{
                 if(!s.speaking && !s.pending){
-                  if(!_retry){ try{ s.cancel() }catch{}; setTimeout(()=>speak(t, true), 200) }
+                  if(!_retry){ try{ s.cancel() }catch{} setTimeout(()=>speak(t, true), 200) }
                   else toast('Браузер молчит: проверь звук в системе и нажми ещё раз','error')
                 }
               }catch{}
             }, 900)
           }
           // cancel() вплотную перед speak() глушит фразу в Chrome — только если реально говорит, и с паузой
-          if(s.speaking||s.pending){ try{ s.cancel() }catch{}; setTimeout(say,150) }
+          if(s.speaking||s.pending){ try{ s.cancel() }catch{} setTimeout(say,150) }
           else say()
         }catch{}
       }

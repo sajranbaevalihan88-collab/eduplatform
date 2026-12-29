@@ -185,6 +185,7 @@ function rewriteHtmlAssets(html: string, assetMap: Record<string, string>): stri
     return `${open}${rewriteCssAssetUrls(body, assetMap)}${close}`
   })
   // Возвращаем <script>...</script> без изменений
+  // eslint-disable-next-line no-control-regex
   out = out.replace(/\x00EDP_SCRIPT_(\d+)\x00/g, (_m, idx: string) => savedScripts[Number(idx)] || '')
   return out
 }
@@ -1628,14 +1629,14 @@ export default function VSCodeEditor() {
             </div>
             {showDesktopPreview && !mobPrev && !fullPreviewOpen && (
               <div
-                onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { }; splitDrag.current = true; document.body.style.cursor = 'col-resize'; document.body.style.userSelect = 'none' }}
+                onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { } splitDrag.current = true; document.body.style.cursor = 'col-resize'; document.body.style.userSelect = 'none' }}
                 onPointerMove={e => {
                   if (!splitDrag.current || !splitBoxRef.current) return
                   const r = splitBoxRef.current.getBoundingClientRect()
                   const pct = Math.min(85, Math.max(15, ((e.clientX - r.left) / r.width) * 100))
                   setSplitPct(pct)
                 }}
-                onPointerUp={e => { try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { }; splitDrag.current = false; document.body.style.cursor = ''; document.body.style.userSelect = '' }}
+                onPointerUp={e => { try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { } splitDrag.current = false; document.body.style.cursor = ''; document.body.style.userSelect = '' }}
                 onPointerCancel={() => { splitDrag.current = false; document.body.style.cursor = ''; document.body.style.userSelect = '' }}
                 className="hidden lg:block w-1.5 cursor-col-resize bg-[#2d2d2d] hover:bg-[#007acc] active:bg-[#007acc] shrink-0"
                 style={{ touchAction: 'none' }}

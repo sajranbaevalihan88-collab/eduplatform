@@ -187,7 +187,7 @@ export default function Children() {
   const scheduleByDay = useMemo(() => {
     const map: Record<number, ChildOverview['schedule']> = {}
     for (const sl of overview?.schedule || []) {
-      ; (map[sl.weekday] ||= []).push(sl)
+       (map[sl.weekday] ||= []).push(sl)
     }
     return map
   }, [overview])

@@ -1,4 +1,4 @@
-name: EduPlatform CI (Security, Tests & Build)
+name: EduPlatform CI (PostgreSQL, Security, Quality & Build)
 
 on:
   push:
@@ -6,31 +6,93 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  backend-security-and-tests:
+  backend-postgres-security-and-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: eduplatform_ci
+          POSTGRES_USER: edu_ci
+          POSTGRES_PASSWORD: ci_strong_password_2026
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U edu_ci -d eduplatform_ci"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=15
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+
     env:
-      USE_SQLITE: '1'
+      DATABASE_URL: postgres://edu_ci:ci_strong_password_2026@127.0.0.1:5432/eduplatform_ci
+      DB_SSL_REQUIRE: '0'
+      REDIS_URL: redis://127.0.0.1:6379/1
       DEBUG: 'True'
-      DJANGO_SECRET_KEY: 'ci-test-secret-key-at-least-32-chars-long-2026'
+      DJANGO_SECRET_KEY: 'ci-test-secret-key-eduplatform-production-check-2026-x9k4m2p7q1'
+
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: 'pip'
-      - name: Install backend dependencies
-        run: pip install -r requirements.txt ruff
-      - name: Python critical lint check (syntax & undefined names)
-        run: ruff check --select E9,F63,F7,F82 apps/ backend/
-      - name: Django system check
-        run: python manage.py check
+
+      - name: Install backend & audit dependencies
+        run: pip install -r requirements.txt ruff coverage pip-audit
+
+      - name: Ruff lint & security audit (pyproject.toml)
+        run: ruff check apps/ backend/
+
+      - name: Django production deploy security check (0 warnings)
+        env:
+          DEBUG: 'False'
+          PROXY_TERMINATES_SSL: '1'
+          USE_PGBOUNCER: '1'
+        run: python manage.py check --deploy --fail-level WARNING
+
       - name: Check pending migrations
         run: python manage.py makemigrations --check --dry-run
-      - name: Run full backend test suites (Security, Kundoluk, BilimLingua, Duolingo, E2E, Word, Content)
-        run: python manage.py test apps.tests_security apps.school.tests_kundoluk apps.lingua.tests apps.duolingo.tests apps.tests_production_e2e apps.word.tests apps.content.tests --verbosity=2
 
-  frontend-typecheck-and-build:
+      - name: Validate OpenAPI 3.0 schema (drf-spectacular)
+        run: python manage.py spectacular --file /tmp/openapi.yaml --validate
+
+      - name: Run full backend test suite on PostgreSQL 16 + Redis 7 with coverage
+        run: |
+          coverage run --source=apps,backend manage.py test \
+            apps.tests_security \
+            apps.school.tests_kundoluk \
+            apps.school.tests_kundoluk_calc \
+            apps.lingua.tests \
+            apps.duolingo.tests \
+            apps.tests_production_e2e \
+            apps.word.tests \
+            apps.content.tests \
+            apps.classroom.tests \
+            apps.assessments.tests \
+            apps.code.tests \
+            apps.messages.tests \
+            --verbosity=2
+          coverage report --skip-empty
+
+      - name: Dependency CVE scan (pip-audit)
+        continue-on-error: true
+        run: pip-audit -r requirements.txt
+
+  frontend-lint-typecheck-test-build:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -42,11 +104,22 @@ jobs:
           node-version: '20'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
+
       - name: Install frontend dependencies
         run: npm ci
+
+      - name: ESLint (TypeScript + React Hooks + security rules)
+        run: npm run lint
+
       - name: TypeScript strict type check
         run: npx tsc --noEmit
+
       - name: Frontend unit tests (Vitest)
         run: npm test
+
       - name: Production Vite build
         run: npm run build
+
+      - name: Frontend dependency CVE audit (high/critical)
+        continue-on-error: true
+        run: npm audit --audit-level=high

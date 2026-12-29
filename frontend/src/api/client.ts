@@ -62,7 +62,7 @@ client.interceptors.request.use(cfg => {
 const PUBLIC_OFFLINE_PREFIXES = ['/subjects', '/lessons', '/presentations', '/code-tasks', '/programs']
 
 export function clearLocalSession() {
-  ;['access', 'refresh', 'token', 'user', 'lesson-draft', 'edu-word-draft', 'edu-word-docs-v1'].forEach(k => {
+  ['access', 'refresh', 'token', 'user', 'lesson-draft', 'edu-word-draft', 'edu-word-docs-v1'].forEach(k => {
     try { localStorage.removeItem(k) } catch { }
   })
   try {
@@ -161,18 +161,17 @@ client.interceptors.response.use(
 export default client
 export const mediaUrl = (path?: string) => {
   if (!path) return ''
-  // Абсолютный http/https — уже готов (бэк на проде отдаёт https://your-api.onrender.com/media/...)
-  // Для деплоя не режем по origin — Render/S3/Supabase могут быть на другом домене
-  if (path.startsWith('http://') || path.startsWith('https://')) {
-    // блокируем только протокол-относительный и javascript:
-    if (path.startsWith('javascript:')) return ''
-    return path
+  const trimmed = path.trim()
+  const lower = trimmed.toLowerCase()
+  if (/^(javascript|vbscript):/i.test(lower) || lower.startsWith('data:text/html')) return ''
+  // Абсолютный http/https — уже готов (бэк на проде отдаёт https://.../media/...)
+  if (lower.startsWith('http://') || lower.startsWith('https://')) {
+    return trimmed
   }
-  if (path.startsWith('//')) return '' // block protocol-relative
-  if (path.startsWith('javascript:') || path.startsWith('data:text/html')) return ''
-  // Относительный /media/... — клеим к API origin (важно для прод: VITE_API_URL=https://api.yourdomain.com)
-  if (path.startsWith('/')) return `${API}${path}`
-  return `${API}/${path}`
+  if (trimmed.startsWith('//')) return '' // block protocol-relative
+  // Относительный /media/... — клеим к API origin
+  if (trimmed.startsWith('/')) return `${API}${trimmed}`
+  return `${API}/${trimmed}`
 }
 // То же, но для показа ВНУТРИ СТРАНИЦЫ (iframe/img): в dev файл на localhost-бэкенде
 // берём относительно текущего origin — vite проксирует /media на бэкенд. Chrome иногда

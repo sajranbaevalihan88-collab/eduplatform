@@ -422,7 +422,7 @@ export default function MathLab3D() {
     // Update 3D dimension CSS2D labels
     o.dimALabel.visible = s.showLabels
     if (s.solid === 'cube' || s.solid === 'pyramid') {
-      ;(o.dimALabel as CSS2DObject).element.textContent = `a = ${s.sizeA.toFixed(1)}`
+      (o.dimALabel as CSS2DObject).element.textContent = `a = ${s.sizeA.toFixed(1)}`
       o.dimALabel.position.set(0, 0.18, s.sizeA * 0.58)
     } else {
       const rVis = s.solid === 'sphere' ? s.sizeA * 0.75 : s.sizeA * 0.65
@@ -433,7 +433,7 @@ export default function MathLab3D() {
     const hasH = s.solid === 'pyramid' || s.solid === 'cylinder' || s.solid === 'cone'
     o.dimHLabel.visible = s.showLabels && hasH
     if (hasH) {
-      ;(o.dimHLabel as CSS2DObject).element.textContent = `h = ${s.heightH.toFixed(1)}`
+      (o.dimHLabel as CSS2DObject).element.textContent = `h = ${s.heightH.toFixed(1)}`
       o.dimHLabel.position.set(-s.sizeA * 0.72 - 0.35, solidTopY * 0.5, 0)
     }
 

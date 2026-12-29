@@ -313,7 +313,7 @@ export default function WordSearch() {
   )
 
   useEffect(() => {
-    ;(window as any).__ws = {
+    (window as any).__ws = {
       words: board.words, found: Object.keys(found), level: custom ? -1 : level, grid: board.grid,
       mistakes, hints_left: hintsLeft, done: allDone, secs, name: custom?.name || null,
     }

@@ -629,7 +629,7 @@ export default function LiveQuizPlay() {
                 <div className="text-xs text-indigo-200">Верных ответов: {myFinalRow.correct}</div>
               </div>
             )}
-            <button type="button" onClick={() => { try { wsRef.current?.close() } catch {}; setPhase('join'); setPin('') }}
+            <button type="button" onClick={() => { try { wsRef.current?.close() } catch {} setPhase('join'); setPin('') }}
               className="w-full py-3.5 rounded-2xl bg-amber-400 text-slate-950 font-black">
               Войти в новую игру
             </button>

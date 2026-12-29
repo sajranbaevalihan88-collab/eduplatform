@@ -244,7 +244,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     }
     // Выход чистит токены и оффлайн-кэш API (чтобы на общем школьном ПК не оставались чужие данные),
     // но сохраняет локальные документы Word и настройки доступности.
-    ;['access', 'refresh', 'token', 'user'].forEach(key => localStorage.removeItem(key))
+    ['access', 'refresh', 'token', 'user'].forEach(key => localStorage.removeItem(key))
     try {
       Object.keys(localStorage).forEach(k => { if (k.startsWith('offline_cache:')) localStorage.removeItem(k) })
     } catch {}

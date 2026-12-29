@@ -134,7 +134,8 @@ def _check_piston_limit() -> tuple[bool, str]:
             return False, f"Дневной лимит Piston ({limit}) исчерпан — поднимите свой Piston: {getattr(settings, 'PISTON_URL', 'https://emkc.org')}"
         try:
             cache.add(key, 0, 86400)
-        except: pass
+        except Exception:
+            pass
         cache.set(key, count+1, 86400)
         return True, ""
     except Exception:

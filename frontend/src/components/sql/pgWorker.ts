@@ -220,9 +220,9 @@ self.onmessage = (ev: MessageEvent) => {
       } else {
         throw new Error(`Unknown worker op: ${String(op)}`)
       }
-      ;(self as any).postMessage({ id, ok: true, result })
+      (self as any).postMessage({ id, ok: true, result })
     } catch (err: any) {
-      ;(self as any).postMessage({ id, ok: false, error: String(err?.message || err) })
+      (self as any).postMessage({ id, ok: false, error: String(err?.message || err) })
     }
   })
 }

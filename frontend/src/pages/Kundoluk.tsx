@@ -5,7 +5,7 @@ import { toast } from '../context/UIContext'
 import { useLang } from '../context/LangContext'
 import {
   AlertTriangle, Award, BarChart3, Bell, BookMarked, BookOpen, BookOpenCheck,
-  CalendarClock, ChevronDown, ChevronUp, GraduationCap, Users,
+  CalendarClock, ChevronDown, ChevronUp, GraduationCap, HelpCircle, Users, X,
 } from 'lucide-react'
 import { extractApiError, isCanceledErr, useKT } from '../components/kundoluk/i18n'
 import JournalTab from '../components/kundoluk/JournalTab'
@@ -37,6 +37,7 @@ export default function Kundoluk() {
   const [todayHub, setTodayHub] = useState<any>(null)
   const [hubOpen, setHubOpen] = useState(true)
   const [hubVersion, setHubVersion] = useState(0)
+  const [showGuide, setShowGuide] = useState(false)
   const nonceRef = useRef(0)
 
   useEffect(() => {
@@ -192,6 +193,15 @@ export default function Kundoluk() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={showGuide}
+            onClick={() => setShowGuide(v => !v)}
+            className={`px-3 py-2 min-h-[38px] rounded-xl text-xs font-bold border flex items-center gap-1.5 transition ${showGuide ? 'bg-white text-indigo-700 border-white shadow-sm' : 'bg-white/15 hover:bg-white/25 text-white border-white/25'}`}
+          >
+            <HelpCircle size={14} /> {kt('help_btn')}
+          </button>
+
           <select
             value={academicYear}
             onChange={e => setAcademicYear(e.target.value)}
@@ -219,6 +229,70 @@ export default function Kundoluk() {
           )}
         </div>
       </div>
+
+      {/* Понятная памятка «Как пользоваться дневником» */}
+      {showGuide && (
+        <div className="print:hidden bg-indigo-50/75 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-800/80 rounded-2xl p-4 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-bold text-sm text-indigo-950 dark:text-indigo-100 flex items-center gap-2">
+              <HelpCircle size={16} className="text-indigo-600 dark:text-indigo-400" />
+              <span>{isTeacher ? 'Коротко: как работать с журналом' : 'Коротко: как устроен ваш дневник'}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowGuide(false)}
+              aria-label={kt('close')}
+              className="p-1.5 rounded-lg text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
+            >
+              <X size={15} />
+            </button>
+          </div>
+
+          {isTeacher ? (
+            <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-indigo-100 dark:border-slate-800 p-3 space-y-1">
+                <div className="font-bold text-indigo-700 dark:text-indigo-300">1. Выставление оценок</div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Нажмите на любую клетку, чтобы поставить оценку, пропуск или комментарий. А кнопка <b>«Быстрые оценки»</b> ставит выбранную оценку в 1 клик.
+                </p>
+              </div>
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-indigo-100 dark:border-slate-800 p-3 space-y-1">
+                <div className="font-bold text-indigo-700 dark:text-indigo-300">2. Обозначения и вес</div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <b>НБ</b> — не был · <b>Опоз</b> — опоздал · <b>Бол</b> — болел · <b>Уваж</b> — уважительная. Контрольная (<b>2×</b>) весит вдвое больше обычного урока.
+                </p>
+              </div>
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-indigo-100 dark:border-slate-800 p-3 space-y-1">
+                <div className="font-bold text-indigo-700 dark:text-indigo-300">3. Темы, ДЗ и четверть</div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Нажмите на <b>дату урока</b> в шапке таблицы, чтобы заполнить тему и ДЗ. Для четвертной оценки нужно от 3 оценок — итог ставится в 1 клик во вкладке <b>«Четверти»</b>.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-indigo-100 dark:border-slate-800 p-3 space-y-1">
+                <div className="font-bold text-indigo-700 dark:text-indigo-300">1. Расписание и ДЗ</div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Сегодняшний день выделен синей рамкой. Нажмите на кружок рядом с домашним заданием, чтобы отметить его выполненным.
+                </p>
+              </div>
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-indigo-100 dark:border-slate-800 p-3 space-y-1">
+                <div className="font-bold text-indigo-700 dark:text-indigo-300">2. Средний балл и вес</div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Средний балл считается с учётом веса: обычный ответ — <b>1×</b>, контрольная или тест — <b>2×</b>.
+                </p>
+              </div>
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-indigo-100 dark:border-slate-800 p-3 space-y-1">
+                <div className="font-bold text-indigo-700 dark:text-indigo-300">3. Допуск к четверти</div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Чтобы получить четвертную оценку по предмету, нужно минимум <b>3 оценки</b>. В «Табеле» сразу видно, по каким предметам ещё не хватает оценок.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ================== РЕЖИМ УЧЕНИКА / РОДИТЕЛЯ ================== */}
       {!isTeacher ? (
@@ -361,6 +435,15 @@ export default function Kundoluk() {
                 </select>
               </div>
             )}
+          </div>
+
+          {/* Короткая 1-строчная подсказка о текущем разделе */}
+          <div className="print:hidden text-xs text-slate-500 dark:text-slate-400 -mt-1.5">
+            {tab === 'journal' && 'Кликайте по клеткам для оценок и пропусков, а по дате вверху столбца — чтобы заполнить тему и ДЗ урока.'}
+            {tab === 'quarters' && 'Проверьте средний балл класса и выставьте четвертные или итоговые оценки вручную либо по формуле в 1 клик.'}
+            {tab === 'analytics' && 'Автоматический отчёт по качеству знаний, успеваемости и посещаемости за выбранную четверть.'}
+            {tab === 'homeroom' && 'Сводный табель по всем предметам, деление класса на подгруппы и характеристики учеников.'}
+            {tab === 'bop' && 'Учебники по программе КР и школьные объявления для учеников и родителей.'}
           </div>
 
           {/* Содержимое активного раздела */}

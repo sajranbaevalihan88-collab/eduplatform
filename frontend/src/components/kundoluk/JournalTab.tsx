@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import client from '../../api/client'
 import { toast } from '../../context/UIContext'
 import {
-  AlertTriangle, BookOpen, Calendar, CalendarDays, Check, ChevronLeft, ChevronRight,
-  Download, FlaskConical, ListChecks, Paintbrush, Plus, Printer, RefreshCw, Save,
+  AlertTriangle, BookOpen, Calendar, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight,
+  Download, FlaskConical, ListChecks, MoreHorizontal, Paintbrush, Plus, Printer, RefreshCw, Save,
   Sparkles, Trash2, X,
 } from 'lucide-react'
 import {
@@ -67,11 +67,27 @@ export default function JournalTab({
   const [selectedLessonId, setSelectedLessonId] = useState<number | null>(focusLesson?.id || null)
   const [savingCells, setSavingCells] = useState<Record<string, boolean>>({})
 
-  // Режим «Кисть-штамп»
+  // Режим «Быстрые оценки»
   const [stampMode, setStampMode] = useState(false)
   const [stampVal, setStampVal] = useState<string>('5')
   const [stampType, setStampType] = useState<string>('regular')
   const [studentQuery, setStudentQuery] = useState('')
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!moreOpen) return
+    const onDoc = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false)
+    }
+    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMoreOpen(false) }
+    document.addEventListener('mousedown', onDoc)
+    window.addEventListener('keydown', onEsc)
+    return () => {
+      document.removeEventListener('mousedown', onDoc)
+      window.removeEventListener('keydown', onEsc)
+    }
+  }, [moreOpen])
 
   // Инлайн-редактор выбранной клетки
   const [activeCell, setActiveCell] = useState<{ lessonId: number; studentId: number } | null>(null)
@@ -629,25 +645,18 @@ export default function JournalTab({
               <>
                 <button
                   type="button"
-                  aria-pressed={stampMode}
-                  onClick={() => setStampMode(v => !v)}
-                  className={`px-3 py-2 min-h-[38px] rounded-xl text-xs font-bold border flex items-center gap-1.5 transition ${stampMode ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'}`}
-                >
-                  <Paintbrush size={13} /> {kt('stamp_mode')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNewOpen(v => !v)}
-                  className="px-3 py-2 min-h-[38px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1"
+                  onClick={() => { setNewOpen(v => !v); setGenOpen(false) }}
+                  className="px-3.5 py-2 min-h-[38px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm"
                 >
                   <Plus size={14} /> {kt('new_lesson')}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setGenOpen(v => !v)}
-                  className="px-3 py-2 min-h-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1"
+                  aria-pressed={stampMode}
+                  onClick={() => setStampMode(v => !v)}
+                  className={`px-3 py-2 min-h-[38px] rounded-xl text-xs font-bold border flex items-center gap-1.5 transition ${stampMode ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'}`}
                 >
-                  <Calendar size={13} /> {kt('gen_lessons')}
+                  <Paintbrush size={13} /> {kt('stamp_mode')}
                 </button>
               </>
             )}
@@ -658,23 +667,49 @@ export default function JournalTab({
             >
               <ListChecks size={13} /> {kt('topics_list')}
             </button>
-            <button
-              type="button"
-              onClick={() => downloadKundolukCsv({
-                type: 'journal', classroom: classroomId, academic_year: academicYear, quarter,
-                subgroup: subgroupId || undefined,
-              }, `journal-${classroomId}-q${quarter}.csv`, kt('export_error'))}
-              className="px-3 py-2 min-h-[38px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold dark:text-slate-200 flex items-center gap-1 hover:border-emerald-400"
-            >
-              <Download size={13} /> {kt('export_excel')}
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="px-3 py-2 min-h-[38px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold dark:text-slate-200 flex items-center gap-1"
-            >
-              <Printer size={13} /> {kt('print')}
-            </button>
+            <div ref={moreRef} className="relative">
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen(v => !v)}
+                className="px-3 py-2 min-h-[38px] rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold dark:text-slate-200 flex items-center gap-1 hover:border-indigo-400"
+              >
+                <MoreHorizontal size={14} /> {kt('more_tools')} <ChevronDown size={12} />
+              </button>
+              {moreOpen && (
+                <div className="absolute right-0 mt-1.5 w-52 z-40 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-1.5 space-y-1">
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => { setGenOpen(v => !v); setNewOpen(false); setMoreOpen(false) }}
+                      className="w-full px-3 py-2 rounded-xl text-left text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                    >
+                      <Calendar size={14} className="text-indigo-500" /> {kt('gen_lessons')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false)
+                      downloadKundolukCsv({
+                        type: 'journal', classroom: classroomId, academic_year: academicYear, quarter,
+                        subgroup: subgroupId || undefined,
+                      }, `journal-${classroomId}-q${quarter}.csv`, kt('export_error'))
+                    }}
+                    className="w-full px-3 py-2 rounded-xl text-left text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                  >
+                    <Download size={14} className="text-emerald-600" /> Скачать {kt('export_excel')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setMoreOpen(false); window.print() }}
+                    className="w-full px-3 py-2 rounded-xl text-left text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+                  >
+                    <Printer size={14} className="text-slate-500" /> {kt('print')}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -913,12 +948,15 @@ export default function JournalTab({
                 В этом классе пока нет учеников. Добавьте их в разделе «Классы → Участники».
               </div>
             ) : !journal?.lessons?.length ? (
-              <div className="p-10 text-center space-y-3">
-                <div className="text-slate-500 dark:text-slate-400 text-sm">В этой четверти пока нет колонок уроков.</div>
+              <div className="p-8 sm:p-10 text-center space-y-3">
+                <div className="font-bold text-sm text-slate-800 dark:text-white">В этой четверти пока нет уроков в журнале</div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                  Добавьте один урок вручную или заполните даты автоматически — после этого появятся колонки, и можно будет выставлять оценки в 1 клик.
+                </p>
                 {isOwner && (
-                  <div className="flex justify-center gap-2">
-                    <button type="button" onClick={() => setNewOpen(true)} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1"><Plus size={14} /> {kt('new_lesson')}</button>
-                    <button type="button" onClick={() => setGenOpen(true)} className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1"><Calendar size={14} /> {kt('gen_lessons')}</button>
+                  <div className="flex flex-wrap justify-center gap-2 pt-1">
+                    <button type="button" onClick={() => setNewOpen(true)} className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"><Plus size={14} /> {kt('new_lesson')}</button>
+                    <button type="button" onClick={() => setGenOpen(true)} className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5"><Calendar size={14} /> {kt('gen_lessons')}</button>
                   </div>
                 )}
               </div>
@@ -1055,9 +1093,18 @@ export default function JournalTab({
                 </table>
               </div>
             )}
-            <div className="print:hidden px-4 py-2 bg-slate-50/80 dark:bg-slate-800/40 border-t dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <span>{stampMode ? kt('stamp_hint') : kt('inline_hint')}</span>
-              <span className="flex items-center gap-1"><AlertTriangle size={12} className="text-amber-500" /> {kt('need_min_3')}</span>
+            <div className="print:hidden px-4 py-2.5 bg-slate-50/80 dark:bg-slate-800/40 border-t dark:border-slate-800 space-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium text-slate-600 dark:text-slate-300">{stampMode ? kt('stamp_hint') : kt('inline_hint')}</span>
+                <span className="flex items-center gap-1"><AlertTriangle size={12} className="text-amber-500 shrink-0" /> {kt('need_min_3')}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px]">
+                <span className="font-bold text-slate-600 dark:text-slate-300">Обозначения:</span>
+                <span><b className="text-rose-600 dark:text-rose-400">{kt('att_absent')}</b> — не был</span>
+                <span><b className="text-amber-600 dark:text-amber-400">{kt('att_late')}</b> — опоздал</span>
+                <span><b className="text-sky-600 dark:text-sky-400">{kt('att_sick')}</b> — болел</span>
+                <span><b className="text-emerald-600 dark:text-emerald-400">{kt('att_excused')}</b> — уважительная</span>
+              </div>
             </div>
           </div>
 
@@ -1072,14 +1119,15 @@ export default function JournalTab({
                   <div className="min-w-0">
                     <div className="font-bold text-sm dark:text-white truncate">{stu.full_name}</div>
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      {formatShortDate(les.date)} · {kt('lesson_short')}{les.lesson_num}{les.topic ? ` · ${les.topic}` : ''} · 1–5, N/L/S/U, ↑↓←→
+                      {formatShortDate(les.date)} · {kt('lesson_short')}{les.lesson_num}{les.topic ? ` · ${les.topic}` : ''}
+                      <span className="hidden sm:inline text-slate-400"> · Клавиши: 1–5 оценка, N пропуск, ↑↓ переход</span>
                     </div>
                   </div>
                   <button type="button" onClick={() => setActiveCell(null)} aria-label={kt('close')} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"><X size={16} /></button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{workTypeLabel('regular', lang)}:</span>
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{kt('grade_label')}:</span>
                   {[5, 4, 3, 2, 1].map(g => (
                     <button key={g} type="button"
                       onClick={() => setCellForm(f => ({

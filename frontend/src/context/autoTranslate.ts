@@ -1315,6 +1315,7 @@ const PATTERNS: PatternRule[] = [
 ]
 
 // Prefix/suffix symbols preserved automatically around dictionary lookup
+// eslint-disable-next-line no-misleading-character-class
 const EDGE_RE = /^([\s🛡🛡️✨⚡🔥🔒🌐📡👁️👁💬🗳️🩺🎩🕶️🏘️⭐📓📌🎯🏆🥇🤖🔄💥❤️⏱⚙️✏️📷➕+\-←→↑↓↗‹›•·✓✕×⚠⚠️🚫🗑️📅⏰📚📝💡👏🎉👋🤝☀️🌙🔊🔇⬜⬛🟦🟨🔴🟡🧱🧑‍🌾⚔️⌨️🐒🎨🔎🎵🤼🕵️🧰🏔️💰Ω👾🎓👪📋🎮★▶📥🔑🔓●]+)?([\s\S]*?)([\s←→↑↓↗‹›…!?*✓✕:]+)?$/u
 
 const HAS_CYRILLIC = /[А-Яа-яЁё]/

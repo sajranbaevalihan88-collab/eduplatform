@@ -7,8 +7,9 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.views.static import serve as static_serve
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -34,10 +35,51 @@ def health(request):
     return Response({
         "status": "ok" if db_ok else "degraded",
         "service": "EduPlatform API",
-        "version": "1.0.0",
+        "version": getattr(settings, 'APP_VERSION', '2.0.0'),
         "db": "ok" if db_ok else "error",
         "cache": "ok" if cache_ok else "degraded",
     }, status=http_status)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+@throttle_classes([])
+def health_ready(request):
+    """Readiness probe для оркестратора и безопасного деплоя: БД + Redis/кэш + отсутствие неприменённых миграций."""
+    from django.db import connection
+    from django.db.migrations.executor import MigrationExecutor
+    from django.core.cache import cache
+
+    db_ok = False
+    cache_ok = False
+    pending_migrations: int | None = None
+    try:
+        with connection.cursor() as cur:
+            cur.execute('SELECT 1')
+            cur.fetchone()
+        db_ok = True
+        executor = MigrationExecutor(connection)
+        plan = executor.migration_plan(executor.loader.graph.leaf_nodes())
+        pending_migrations = len(plan)
+    except Exception:
+        db_ok = False
+
+    try:
+        cache.set('health_ready_probe', '1', 10)
+        cache_ok = cache.get('health_ready_probe') == '1'
+    except Exception:
+        cache_ok = False
+
+    ready = db_ok and (pending_migrations == 0)
+    return Response({
+        "status": "ready" if ready else "not_ready",
+        "service": "EduPlatform API",
+        "version": getattr(settings, 'APP_VERSION', '2.0.0'),
+        "db": "ok" if db_ok else "error",
+        "cache": "ok" if cache_ok else "degraded",
+        "pending_migrations": pending_migrations,
+        "pgbouncer": bool(getattr(settings, 'USE_PGBOUNCER', False)),
+    }, status=200 if ready else 503)
 
 
 _PRIVATE_MEDIA_ROOTS = {'payment_receipts', 'uploads', 'achievements'}
@@ -85,9 +127,14 @@ def safe_public_media(request, subpath=''):
     raise Http404()
 
 
+_docs_perms = [AllowAny] if (settings.DEBUG or getattr(settings, 'ENABLE_API_DOCS', False)) else [IsAdminUser]
+
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path(getattr(settings, 'ADMIN_URL_PATH', 'admin/'), admin.site.urls),
     path('api/health/', health),
+    path('api/health/ready/', health_ready),
+    path('api/schema/', SpectacularAPIView.as_view(permission_classes=_docs_perms), name='api-schema'),
+    path('api/docs/', SpectacularSwaggerView.as_view(url_name='api-schema', permission_classes=_docs_perms), name='api-docs'),
     path('api/', include('apps.urls')),
 ]
 

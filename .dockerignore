@@ -1,17 +1,23 @@
 .env
 .env.*
 .git
+.github
 .gitignore
 db.sqlite3
 db.sqlite3-*
 media/
 staticfiles/
 scratch/
+docs/
 __pycache__/
 *.pyc
 *.pyo
 *.log
-frontend/node_modules/
-frontend/dist/
+*.md
+*.txt
+start-*.bat
+loadtest.py
+# Frontend SPA is built separately and mounted into Caddy; never bloat backend image with frontend/src or 3D .glb assets
+frontend/
 .vscode/
 .idea/

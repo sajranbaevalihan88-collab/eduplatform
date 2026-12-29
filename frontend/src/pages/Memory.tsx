@@ -46,7 +46,7 @@ export default function Memory() {
   useEffect(() => { try { const b = parseInt(localStorage.getItem('edu-memory-best') || '', 10); if (b) setBest(b) } catch {} }, [])
 
   useEffect(() => {
-    ;(window as any).__mem = {
+    (window as any).__mem = {
       phase, level, cells: gridN(level), found: found.length, target: levelCount(level),
       lives, next: nextNum, over: phase === 'over',
     }

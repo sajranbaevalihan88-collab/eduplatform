@@ -9,7 +9,7 @@ describe('sanitizeWordHtml', () => {
     expect(clean).toContain('Привет')
     expect(clean).not.toContain('<script')
     expect(clean).not.toContain('onclick')
-    expect(clean).not.toContain('javascript:')
+    expect(clean).not.toMatch(/javascript:/i)
   })
 
   it('strips dangerous CSS expressions and url() while keeping safe styles', () => {

@@ -67,7 +67,7 @@ export default function ColorMatch() {
   useEffect(() => { try { setBest(localStorage.getItem('edu-colormatch-best')) } catch {} }, [])
 
   useEffect(() => {
-    ;(window as any).__cm = { phase, mode, score, streak: maxStreak, secs }
+    (window as any).__cm = { phase, mode, score, streak: maxStreak, secs }
   })
 
   useEffect(() => {

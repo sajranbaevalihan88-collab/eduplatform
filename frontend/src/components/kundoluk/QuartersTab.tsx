@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import client from '../../api/client'
 import { toast } from '../../context/UIContext'
-import { AlertTriangle, Award, CheckCircle2, Download, Printer, Sparkles } from 'lucide-react'
+import { AlertTriangle, Award, CheckCircle2, ChevronDown, Download, Printer, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { downloadKundolukCsv, extractApiError, gradePillClass, isCanceledErr, useKT, workTypeLabel } from './i18n'
 
 type Props = {
@@ -33,6 +33,7 @@ export default function QuartersTab({ classroomId, academicYear, defaultQuarter,
   const [savingStu, setSavingStu] = useState<Record<number, boolean>>({})
   const [vacantMode, setVacantMode] = useState(false)
   const [forceLow, setForceLow] = useState(false)
+  const [advOpen, setAdvOpen] = useState(false)
 
   const reqIdRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
@@ -203,17 +204,15 @@ export default function QuartersTab({ classroomId, academicYear, defaultQuarter,
         </div>
 
         {isOwner && (
-          <div className="flex flex-wrap items-center gap-3">
-            {isQuarter && (
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" checked={forceLow} onChange={e => setForceLow(e.target.checked)} />
-                {kt('force_low')}
-              </label>
-            )}
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 cursor-pointer">
-              <input type="checkbox" checked={vacantMode} onChange={e => setVacantMode(e.target.checked)} />
-              {kt('vacant_mode')}
-            </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={advOpen}
+              onClick={() => setAdvOpen(v => !v)}
+              className={`px-3 py-2 min-h-[38px] rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition ${(advOpen || vacantMode || forceLow) ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'}`}
+            >
+              <SlidersHorizontal size={13} /> Доп. настройки {(vacantMode || forceLow) ? '•' : ''} <ChevronDown size={12} />
+            </button>
             <button
               type="button"
               onClick={autoFillAll}
@@ -225,6 +224,28 @@ export default function QuartersTab({ classroomId, academicYear, defaultQuarter,
           </div>
         )}
       </div>
+
+      {/* Дополнительные параметры автовыставления (понятно и без перегрузки) */}
+      {isOwner && advOpen && (
+        <div className="print:hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 grid sm:grid-cols-2 gap-3 text-xs shadow-sm">
+          {isQuarter && (
+            <label className="flex items-start gap-2.5 cursor-pointer p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60">
+              <input type="checkbox" className="mt-0.5" checked={forceLow} onChange={e => setForceLow(e.target.checked)} />
+              <span>
+                <b className="block text-slate-800 dark:text-white">{kt('force_low')}</b>
+                <span className="text-slate-500 dark:text-slate-400">Разрешить автовыставление даже тем, у кого пока меньше {minReq} оценок.</span>
+              </span>
+            </label>
+          )}
+          <label className="flex items-start gap-2.5 cursor-pointer p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60">
+            <input type="checkbox" className="mt-0.5" checked={vacantMode} onChange={e => setVacantMode(e.target.checked)} />
+            <span>
+              <b className="block text-slate-800 dark:text-white">{kt('vacant_mode')}</b>
+              <span className="text-slate-500 dark:text-slate-400">Помечает оценки как выставленные при замещении отсутствующего учителя.</span>
+            </span>
+          </label>
+        </div>
+      )}
 
       {/* Таблица весового расчёта и выставления оценок */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
@@ -248,7 +269,7 @@ export default function QuartersTab({ classroomId, academicYear, defaultQuarter,
                     <>
                       <th className="p-2.5 text-left min-w-[220px]">{kt('work_type_label')}</th>
                       <th className="p-2.5 text-center">{kt('col_count')}</th>
-                      <th className="p-2.5 text-center">{kt('weighted_sum_col')}</th>
+                      <th className="p-2.5 text-center" title="Сумма (оценка × вес) и общий вес работ">{kt('weighted_sum_col')}</th>
                     </>
                   ) : (
                     <>
@@ -260,8 +281,8 @@ export default function QuartersTab({ classroomId, academicYear, defaultQuarter,
                       <th className="p-2.5 text-center">{kt('state_exam')}</th>
                     </>
                   )}
-                  <th className="p-2.5 text-center">{kt('col_avg')}</th>
-                  <th className="p-2.5 text-center">{kt('col_forecast')}</th>
+                  <th className="p-2.5 text-center" title="Средний балл с учётом веса работ (контрольная = 2×, урок = 1×)">{kt('col_avg')}</th>
+                  <th className="p-2.5 text-center" title="Рекомендуемая оценка — кликните по цифре, чтобы выставить её">{kt('col_forecast')}</th>
                   <th className="p-2.5 text-center min-w-[195px] bg-indigo-50/70 dark:bg-indigo-950/40">{kt('col_quarter')}</th>
                 </tr>
               </thead>
@@ -364,10 +385,10 @@ export default function QuartersTab({ classroomId, academicYear, defaultQuarter,
                               onChange={e => saveGrade(row, e.target.value)}
                               className="px-2 h-9 sm:h-8 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold dark:text-slate-200"
                             >
-                              <option value="">…</option>
-                              <option value="osv">Осв</option>
-                              <option value="ns">НС</option>
-                              <option value="no">Н/О</option>
+                              <option value="">Статус…</option>
+                              <option value="osv">Осв (освобождён)</option>
+                              <option value="ns">Н/А (не аттестован)</option>
+                              <option value="no">Н/О (не обучался)</option>
                             </select>
                           </div>
                         ) : (

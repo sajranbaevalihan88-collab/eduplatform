@@ -599,7 +599,7 @@ export default function EarthVolcanoLab3D() {
         ;(o.sWave.material as THREE.MeshBasicMaterial).opacity = sAlpha * 0.85
         o.hypoDot.scale.setScalar(1 + Math.sin(elapsed * 30) * 0.35)
       } else {
-        ;(o.pWave.material as THREE.MeshBasicMaterial).opacity = 0
+        (o.pWave.material as THREE.MeshBasicMaterial).opacity = 0
         ;(o.sWave.material as THREE.MeshBasicMaterial).opacity = 0
         o.hypoDot.scale.setScalar(1)
       }

@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'django.contrib.postgres',  # для SearchVector, Trigram, JSONB
     'rest_framework',
     'rest_framework_simplejwt.token_blacklist',
+    'drf_spectacular',
     'corsheaders',
     'django_filters',
     'apps.accounts',
@@ -70,9 +71,11 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'backend.middleware.RequestIDMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.middleware.gzip.GZipMiddleware',
     'backend.middleware.SecurityHeadersMiddleware',
+    'backend.middleware.AdminLoginThrottleMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
@@ -115,7 +118,7 @@ if DATABASE_URL:
     # Топ: Render/Supabase/Neon Postgres 16 + pgvector + PostGIS (DB_SSL_REQUIRE=0 для локального Docker Postgres)
     _db_ssl = os.environ.get('DB_SSL_REQUIRE', '1').strip().lower() not in ('0', 'false', 'no')
     DATABASES = {'default': dj_database_url.parse(DATABASE_URL, conn_max_age=600, ssl_require=_db_ssl, conn_health_checks=True)}
-    DATABASES['default']['ATOMIC_REQUESTS'] = True
+    DATABASES['default']['ATOMIC_REQUESTS'] = os.environ.get('DB_ATOMIC_REQUESTS', '0').strip().lower() in ('1', 'true', 'yes')
     DATABASES['default']['CONN_MAX_AGE'] = 600
 elif USE_SQLITE:
     DATABASES = {
@@ -165,7 +168,7 @@ if not DATABASE_URL and not USE_SQLITE and not USE_MARIADB:
         try:
             with socket.create_connection((host, int(port)), timeout=1):
                 return True
-        except:
+        except OSError:
             return False
     pg_host = os.environ.get('POSTGRES_HOST', '127.0.0.1')
     pg_port = os.environ.get('POSTGRES_PORT', '5432')
@@ -201,6 +204,13 @@ if not DATABASE_URL and not USE_SQLITE and not USE_MARIADB:
 DATABASES['default']['CONN_MAX_AGE'] = int(os.environ.get(
     'PG_CONN_MAX_AGE', DATABASES['default'].get('CONN_MAX_AGE', 600) or 600))
 
+# PgBouncer transaction pooling (POOL_MODE=transaction) ОБЯЗАТЕЛЬНО требует
+# DISABLE_SERVER_SIDE_CURSORS=True и CONN_MAX_AGE=0, иначе .iterator() падает под нагрузкой.
+USE_PGBOUNCER = os.environ.get('USE_PGBOUNCER', '0').strip().lower() in ('1', 'true', 'yes')
+if USE_PGBOUNCER:
+    DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+    DATABASES['default']['CONN_MAX_AGE'] = 0
+
 # Cache — Redis для топа (если REDIS_URL задан и Redis доступен), иначе LocMem
 REDIS_URL = os.environ.get('REDIS_URL')
 if REDIS_URL:
@@ -216,7 +226,7 @@ if REDIS_URL:
         try:
             with socket.create_connection((_host, int(_port)), timeout=1):
                 _can_connect = True
-        except:
+        except OSError:
             _can_connect = False
         if _can_connect:
             CACHES = {
@@ -301,6 +311,7 @@ MEDIA_ROOT = BASE_DIR / 'media'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 REST_FRAMEWORK = {
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'apps.accounts.authentication.PasswordStampJWTAuthentication',
     ],
@@ -353,8 +364,16 @@ CORS_ALLOW_HEADERS = [
     'x-requested-with',
 ]
 
-# Security headers
+# Security headers & deploy hardening
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', 'False').strip().lower() in ('1', 'true', 'yes')
+PROXY_TERMINATES_SSL = os.environ.get('PROXY_TERMINATES_SSL', '1').strip().lower() in ('1', 'true', 'yes')
+# drf_spectacular W001/W002 only warn on legacy @api_view functions lacking explicit serializer hints;
+# keep ALL Django security checks strictly enforced!
+SILENCED_SYSTEM_CHECKS = ['drf_spectacular.W001', 'drf_spectacular.W002']
+if not DEBUG and PROXY_TERMINATES_SSL and not SECURE_SSL_REDIRECT:
+    # Caddy / reverse-proxy terminates TLS and redirects HTTP -> HTTPS (308); document W008 explicitly.
+    SILENCED_SYSTEM_CHECKS.append('security.W008')
 SECURE_BROWSER_XSS_FILTER = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = 'same-origin'
@@ -367,6 +386,20 @@ CSRF_COOKIE_HTTPONLY = False
 SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0
 SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
 SECURE_HSTS_PRELOAD = not DEBUG
+
+APP_VERSION = os.environ.get('APP_VERSION', '2.0.0').strip() or '2.0.0'
+ADMIN_URL_PATH = (os.environ.get('ADMIN_URL_PATH', 'admin/').strip('/') or 'admin') + '/'
+ENABLE_API_DOCS = os.environ.get('ENABLE_API_DOCS', '1' if DEBUG else '0').strip().lower() in ('1', 'true', 'yes')
+SLOW_REQUEST_THRESHOLD_MS = int(os.environ.get('SLOW_REQUEST_THRESHOLD_MS', '1500'))
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'EduPlatform API',
+    'DESCRIPTION': 'REST API образовательной экосистемы EduPlatform (уроки, классы, тесты, Э-Күндөлүк, BilimLingua, курсы 1000 уровней, 3D-лаборатории).',
+    'VERSION': APP_VERSION,
+    'SERVE_INCLUDE_SCHEMA': False,
+    'COMPONENT_SPLIT_REQUEST': True,
+    'DISABLE_ERRORS_AND_WARNINGS': True,
+}
 
 # File upload limits — в RAM держим до 2MB, более крупные (до 100MB PPTX) пишутся на диск потоково
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
@@ -385,12 +418,53 @@ ALLOWED_UPLOAD_MIMES = [
     'text/plain','text/markdown','text/csv',
 ]
 
+_LOG_FORMAT = os.environ.get('LOG_FORMAT', 'text' if DEBUG else 'json').strip().lower()
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
-    'handlers': {'console': {'class': 'logging.StreamHandler'}},
-    'root': {'handlers': ['console'], 'level': 'INFO'},
+    'filters': {
+        'request_id': {'()': 'backend.middleware.RequestIDFilter'},
+    },
+    'formatters': {
+        'json': {'()': 'backend.middleware.JsonLogFormatter'},
+        'text': {
+            'format': '%(asctime)s %(levelname)s [%(request_id)s] %(name)s: %(message)s',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'filters': ['request_id'],
+            'formatter': 'json' if _LOG_FORMAT == 'json' else 'text',
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': os.environ.get('LOG_LEVEL', 'INFO'),
+    },
+    'loggers': {
+        'django.security': {'handlers': ['console'], 'level': 'WARNING', 'propagate': False},
+        'backend.request': {'handlers': ['console'], 'level': 'INFO', 'propagate': False},
+        'apps': {'handlers': ['console'], 'level': 'INFO', 'propagate': False},
+    },
 }
+
+# Опциональный Sentry APM (подключается автоматически при задании SENTRY_DSN, без PII учеников)
+SENTRY_DSN = os.environ.get('SENTRY_DSN', '').strip()
+if SENTRY_DSN:
+    try:
+        import sentry_sdk
+        from sentry_sdk.integrations.django import DjangoIntegration
+        sentry_sdk.init(
+            dsn=SENTRY_DSN,
+            integrations=[DjangoIntegration()],
+            traces_sample_rate=float(os.environ.get('SENTRY_TRACES_SAMPLE_RATE', '0.1')),
+            send_default_pii=False,
+            release=f'eduplatform@{APP_VERSION}',
+        )
+    except ImportError:
+        import logging as _logging
+        _logging.getLogger('backend').warning('SENTRY_DSN is set, but sentry-sdk is not installed.')
 
 # Piston / Judge0 — внешний раннер (только при наличии своего self-hosted инстанса).
 # ВАЖНО: публичный https://emkc.org/api/v2/piston/execute с 15.02.2026 закрыт (whitelist-only, HTTP 401).

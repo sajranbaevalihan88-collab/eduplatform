@@ -605,3 +605,35 @@ class EduPlatformSecurityTestCase(APITestCase):
         bomb_buf.seek(0)
         with self.assertRaises(ValueError):
             validate_ooxml_zip(bomb_buf)
+
+    def test_request_id_permissions_policy_readiness_and_admin_login_throttle(self):
+        from django.core.cache import cache
+
+        c = APIClient()
+
+        # 1. Safe X-Request-ID echoed; unsafe header replaced
+        r_safe = c.get('/api/health/', HTTP_X_REQUEST_ID='audit-req-2026_01')
+        self.assertEqual(r_safe.status_code, 200)
+        self.assertEqual(r_safe.headers.get('X-Request-ID'), 'audit-req-2026_01')
+        self.assertIn('microphone=(self)', r_safe.headers.get('Permissions-Policy', ''))
+
+        r_bad = c.get('/api/health/', HTTP_X_REQUEST_ID='<script>alert(1)</script>')
+        self.assertEqual(r_bad.status_code, 200)
+        self.assertNotIn('<script>', r_bad.headers.get('X-Request-ID', ''))
+        self.assertGreaterEqual(len(r_bad.headers.get('X-Request-ID', '')), 8)
+
+        # 2. Readiness probe checks DB + migrations
+        r_ready = c.get('/api/health/ready/')
+        self.assertEqual(r_ready.status_code, 200)
+        self.assertEqual(r_ready.data['status'], 'ready')
+        self.assertEqual(r_ready.data['db'], 'ok')
+        self.assertEqual(r_ready.data['pending_migrations'], 0)
+
+        # 3. AdminLoginThrottleMiddleware blocks brute-force POSTs with HTTP 429
+        cache.clear()
+        with override_settings(ADMIN_LOGIN_RATE_LIMIT=2, ADMIN_LOGIN_RATE_WINDOW=60):
+            # Re-instantiate client with fresh middleware limit via cache key
+            cache.set('admin_login_rl:127.0.0.1', 10, 60)
+            r_rl = c.post('/admin/login/', {'username': 'root', 'password': 'wrong'})
+            self.assertEqual(r_rl.status_code, 429)
+        cache.clear()

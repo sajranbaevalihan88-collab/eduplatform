@@ -947,7 +947,7 @@ export default function FarmerField3D({
             arr[i + 1] = Math.random() * 22 - 9
           }
         }
-        ;(rain.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+        (rain.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
       }
 
       if (rainbow) {

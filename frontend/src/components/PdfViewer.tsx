@@ -363,7 +363,7 @@ export default function PdfViewer({
       return () => { cancelled = true }
     }
 
-    ;(async () => {
+    (async () => {
       try {
         const pdfjs: any = await import('pdfjs-dist')
         try {

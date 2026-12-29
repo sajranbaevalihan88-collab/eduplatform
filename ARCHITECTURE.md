@@ -1,39 +1,51 @@
 # Архитектура EduPlatform
 
-Документ описывает модульную структуру, потоки данных, модель безопасности и схему развёртывания **EduPlatform**.
+Документ описывает модульную структуру, потоки данных, модель безопасности, наблюдаемость и схему продакшен-развёртывания **EduPlatform**.
 
 ---
 
-## 1. Высокоуровневая схема
+## 1. Высокоуровневая схема продакшена (Beget VPS)
 
 ```text
 Браузер (React 18 + TypeScript + Vite PWA)
   ├── Ленивые локали (locales/ru.json, en.json, kg.json)
   ├── Ленивые тяжёлые модули (Monaco IDE, tldraw 2D, Three.js 3D, PGlite WASM, Pyodide WASM)
-  ├── Web Audio / Web Speech API (BilimLingua фонетика и говорение)
+  ├── Модульный /about (pages/about/: TundukAstrolabeCanvas, TianShanHorizon, aboutCopy — 0 WebGL, 60–144 FPS)
   └── HTTP REST (JWT) + WebSockets (wss://)
            │
            ▼
-Django 5.1 + DRF + Django Channels 4 (Daphne ASGI)
-  ├── apps/accounts     — роли (student/teacher/parent/admin), JWT-ротация, привязка родителей, аудит
-  ├── apps/school       — Э-Күндөлүк: журнал, веса МОиН КР, четвертные, СОУ-отчёты, БОП, HomeworkCheck
-  ├── apps/lingua       — BilimLingua: 16-order LPC форманты (F1/F2/F3, Bark), Кыргызтест A1–C1, IELTS A1–C2
-  ├── apps/classroom    — классы, задания, матрица оценок, QR-оплата и проверка чеков
-  ├── apps/assessments  — тесты с античитом (ShotGuard) и Школьная Мафия Live (WebSocket)
-  ├── apps/content      — декомпозированный модуль:
-  │     ├── media_views.py        — раздача медиа с проверкой прав, MediaBlob, валидация magic bytes
-  │     ├── file_views.py         — загрузка и превью PDF/DOCX/Excel
-  │     ├── presentation_views.py — PowerPoint-редактор, слайды, импорт/экспорт PPTX
-  │     └── views.py              — фасад обратной совместимости
-  ├── apps/lessons      — конструктор уроков из блоков
-  ├── apps/word         — мини-Word и экспорт/импорт .docx (с HTML-санитизацией)
-  ├── apps/code         — песочница кода (HTTP + WS) и SQL-задачи
-  ├── apps/messages     — защищённый чат (родитель ↔ учитель классов ребёнка / админ)
-  ├── apps/portfolio    — портфолио ученика и синхронизация результатов BilimLingua
-  └── apps/board, catalog, notes
+Caddy 2.8 (edge network — Auto-HTTPS HTTP/2+3, HTTP CSP + HSTS + Permissions-Policy)
+  ├── /assets/*, /models/*, /about/*  → статика SPA (immutable cache)
+  ├── /static/*                       → Django staticfiles (immutable cache)
+  └── /api/*, /ws/*, /media/*, /admin/ → reverse_proxy backend:8000 (таймауты transport http)
            │
            ▼
-PostgreSQL 16 (основная БД + MediaBlob)  +  Redis 7 (кэш / Channels)
+Django 5.1 + DRF + drf-spectacular (OpenAPI 3.0) + Django Channels 4 (Daphne ASGI, Python 3.12)
+  ├── Middleware: RequestIDMiddleware (X-Request-ID, JSON logs, slow-req >1.5s)
+  │               SecurityHeadersMiddleware (microphone=(self), CORP, no-store auth)
+  │               AdminLoginThrottleMiddleware (HTTP 429 защита логина админки)
+  ├── apps/accounts     — роли (student/teacher/parent/admin), PasswordStampJWTAuthentication, аудит
+  ├── apps/school       — Э-Күндөлүк + чистый расчётный сервис services/kundoluk_calc.py (веса МОиН КР, СОУ)
+  ├── apps/lingua       — BilimLingua: 16-order LPC форманты (F1/F2/F3, Bark), Кыргызтест A1–C1, IELTS A1–C2
+  ├── apps/duolingo     — 1 000 уровней A1–C2 (Кыргызский, Английский, Python) + сертификаты
+  ├── apps/classroom    — классы, задания, матрица оценок, QR-оплата и проверка чеков
+  ├── apps/assessments  — тесты с античитом (ShotGuard), Live Quiz и Школьная Мафия Live (WS)
+  ├── apps/content      — декомпозированный модуль:
+  │     ├── media_views.py          — раздача медиа с проверкой прав, MediaBlob, валидация magic bytes
+  │     ├── file_views.py           — загрузка и превью PDF/DOCX/Excel
+  │     ├── presentation_views.py   — тонкий DRF ViewSet (322 строки)
+  │     ├── services/pptx_import.py — изолированный конвейер импорта PPTX/PDF
+  │     └── pptx_export.py          — генерация нативных файлов .pptx
+  ├── apps/lessons      — конструктор уроков и Lesson Stage (Keep-Alive между блоками и режимами)
+  ├── apps/word         — мини-Word и экспорт/импорт .docx (с двойной HTML-санитизацией)
+  ├── apps/code         — песочница кода (fail-closed AST allowlist + rlimit + whitelist env)
+  ├── apps/messages     — защищённый чат (родитель ↔ учитель классов ребёнка / админ)
+  └── apps/portfolio, board, catalog, notes
+           │
+           ▼ (internal: true Docker network)
+PgBouncer (POOL_MODE=transaction, DISABLE_SERVER_SIDE_CURSORS=True, CONN_MAX_AGE=0)
+  └── PostgreSQL 16 + pgvector + ежедневный db-backup (gzip -t, 14 дней retention)
+Redis 7 (--requirepass, кэш, троттлинг, Channels)
 ```
 
 ---
@@ -41,24 +53,22 @@ PostgreSQL 16 (основная БД + MediaBlob)  +  Redis 7 (кэш / Channels
 ## 2. Производительность фронтенда (Code Splitting)
 
 В `frontend/vite.config.ts` настроена строгая изоляция чанков:
-- `index-*.js` + `vendor-*.js` — минимальный стартовый бандл (~377 КБ gzip).
-- `vite/preload-helper` принудительно закреплён в `vendor`, чтобы `vendor-monaco` (~780 КБ gzip) не попадал в статические зависимости лендинга.
-- Тяжёлые движки (`vendor-monaco`, `vendor-tldraw`, `vendor-three`, `vendor-pdf`, `vendor-docs`, `vendor-pglite`, `vendor-sql`) загружаются лениво только при открытии соответствующего раздела.
+- Стартовый бандл не тянет ни `vendor-monaco`, ни `vendor-tldraw`, ни `vendor-three`, ни `vendor-pglite`.
+- `vite/preload-helper` принудительно закреплён в `vendor`, чтобы `vendor-monaco` не попадал в статические зависимости лендинга.
 - Переводы `en.json` и `kg.json` подгружаются динамически через `import()` при переключении языка.
 
 ---
 
-## 3. Безопасность
+## 3. Безопасность, наблюдаемость и эксплуатация
 
-- **Аутентификация и RBAC:** SimpleJWT с ротацией токенов, строгая изоляция ролей (`TeacherWriteMixin`, `IsOwnerOrReadOnly`, проверка привязки `ParentLink` и `Enrollment.access_granted`).
-- **Загрузка файлов:** whitelist расширений, запрет `.svg/.html/.js`, проверка магических байтов (`%PDF-`, `PK\x03\x04`, `PIL.Image.verify()`).
-- **XSS-защита:** строгий whitelist-санитизатор HTML на фронтенде (`sanitizeWordHtml`) и бэкенде (`apps.word.views.sanitize_html`).
-- **HTTP-заголовки продакшена:** `Permissions-Policy: camera=(), microphone=(self), geolocation=(), payment=(), usb=()`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
+- **Безопасность:** подробная модель угроз и заголовки описаны в [SECURITY.md](SECURITY.md).
+- **Эксплуатация прода:** процедуры деплоя (`deploy/safe_deploy.sh`), автоотката и бэкапов (`deploy/backup_restore.sh`) описаны в [docs/RUNBOOK.md](docs/RUNBOOK.md).
+- **OpenAPI 3.0:** интерактивная схема `/api/schema/` и Swagger UI `/api/docs/` (`drf-spectacular`).
 
 ---
 
 ## 4. CI/CD и тестирование
 
-Пайплайн `.github/workflows/ci.yml` запускается на каждый `push` / `pull_request` в `main`:
-- **Backend:** `ruff` (критические ошибки синтаксиса/импортов), `manage.py check`, `makemigrations --check --dry-run`, полный прогон автотестов (`apps.tests_security`, `apps.school.tests_kundoluk`, `apps.lingua.tests`, `apps.tests_production_e2e`, `apps.word.tests`, `apps.content.tests`).
-- **Frontend:** `npx tsc --noEmit`, `npm test` (Vitest + Testing Library), `npm run build` (Vite production build).
+Пайплайн [.github/workflows/ci.yml](.github/workflows/ci.yml) запускается на каждый `push` / `pull_request` в `main`:
+- **Backend (PostgreSQL 16 + Redis 7 service containers):** `ruff check` (`pyproject.toml`, включая правила безопасности `S` и запрет голых `except:`), `manage.py check --deploy --fail-level WARNING`, `makemigrations --check --dry-run`, `spectacular --validate`, `coverage run manage.py test` по всем 12 тестовым модулям и `pip-audit`.
+- **Frontend:** `npm run lint` (ESLint + `@typescript-eslint` + `react-hooks`), `npx tsc --noEmit`, `npm test` (Vitest + Testing Library), `npm run build` и `npm audit`.

@@ -200,7 +200,7 @@ function loadLocal(): Doc[] {
 }
 
 const hasDocumentContent = (body: string) =>
-  body.replace(/<[^>]+>/g, '').replace(/ /g, ' ').trim().length > 0 || /<img\b[^>]*\bsrc=/i.test(body)
+  body.replace(/<[^>]+>/g, '').replace(/\u00a0/g, ' ').trim().length > 0 || /<img\b[^>]*\bsrc=/i.test(body)
 
 export default function WordEditor() {
   const { poor } = useAccessibility()
@@ -1525,7 +1525,7 @@ export default function WordEditor() {
     Array.from(t.rows).forEach((row, rIdx) => {
       if (rIdx === 0) return
       Array.from(row.cells).forEach(cell => {
-        ; (cell as HTMLElement).style.backgroundColor = on && rIdx % 2 === 0 ? '#f1f5f9' : ''
+         (cell as HTMLElement).style.backgroundColor = on && rIdx % 2 === 0 ? '#f1f5f9' : ''
       })
     })
     setDirty(true)
@@ -1748,7 +1748,7 @@ export default function WordEditor() {
         editRef.current?.querySelectorAll('img').forEach(img => {
           const el = img as HTMLImageElement
           if (!(el as any).__mBound) {
-            ; (el as any).__mBound = 1
+             (el as any).__mBound = 1
             el.addEventListener('load', measureSoon)
           }
         })
@@ -2136,7 +2136,7 @@ export default function WordEditor() {
   const measureTimer = useRef<number | undefined>(undefined)
   const measureSoon = () => {
     window.clearTimeout(measureTimer.current)
-    measureTimer.current = window.setTimeout(() => { measurePages(); try { settleMarkers() } catch { }; updateCurPage() }, 90)
+    measureTimer.current = window.setTimeout(() => { measurePages(); try { settleMarkers() } catch { } updateCurPage() }, 90)
   }
 
   const updateCurPage = () => {
@@ -2156,7 +2156,7 @@ export default function WordEditor() {
 
   // при смене размера/формата/полного экрана/масштаба для слабовидящих — переизмерить
   useEffect(() => {
-    requestAnimationFrame(() => { measurePages(); try { settleMarkers() } catch { }; updateCurPage() })
+    requestAnimationFrame(() => { measurePages(); try { settleMarkers() } catch { } updateCurPage() })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageSize, full, poor])
 
@@ -2471,9 +2471,9 @@ export default function WordEditor() {
           {/* Лента как в настоящем Microsoft Word: Главная | Вставка | Макет | Вид + контекстные Картинка/Таблица */}
           {poor ? (
             <div role="toolbar" aria-label="Простые инструменты" className="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-800 rounded-2xl border dark:border-slate-700 p-2">
-              <button onMouseDown={keepFocus} onClick={() => cmd('bold')} aria-pressed={!!active.bold} title="Жирный (Ctrl+B)" aria-label="Жирный" className={`h-11 min-w-[52px] px-3 rounded-xl border text-lg font-bold ${!!active.bold ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600'}`}>Ж</button>
-              <button onMouseDown={keepFocus} onClick={() => cmd('italic')} aria-pressed={!!active.italic} title="Курсив (Ctrl+I)" aria-label="Курсив" className={`h-11 min-w-[52px] px-3 rounded-xl border text-lg italic ${!!active.italic ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600'}`}>К</button>
-              <button onMouseDown={keepFocus} onClick={() => cmd('underline')} aria-pressed={!!active.underline} title="Подчёркнутый (Ctrl+U)" aria-label="Подчёркнутый" className={`h-11 min-w-[52px] px-3 rounded-xl border text-lg underline ${!!active.underline ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600'}`}>Ч</button>
+              <button onMouseDown={keepFocus} onClick={() => cmd('bold')} aria-pressed={!!active.bold} title="Жирный (Ctrl+B)" aria-label="Жирный" className={`h-11 min-w-[52px] px-3 rounded-xl border text-lg font-bold ${active.bold ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600'}`}>Ж</button>
+              <button onMouseDown={keepFocus} onClick={() => cmd('italic')} aria-pressed={!!active.italic} title="Курсив (Ctrl+I)" aria-label="Курсив" className={`h-11 min-w-[52px] px-3 rounded-xl border text-lg italic ${active.italic ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600'}`}>К</button>
+              <button onMouseDown={keepFocus} onClick={() => cmd('underline')} aria-pressed={!!active.underline} title="Подчёркнутый (Ctrl+U)" aria-label="Подчёркнутый" className={`h-11 min-w-[52px] px-3 rounded-xl border text-lg underline ${active.underline ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600'}`}>Ч</button>
               <span className="w-px self-stretch bg-slate-200 dark:bg-slate-600 mx-1" />
               <select onChange={e => { setFontSizePt(e.target.value); e.currentTarget.selectedIndex = 0 }} title="Размер шрифта" aria-label="Размер шрифта"
                 className="h-11 px-2 rounded-xl border bg-white dark:bg-slate-700 dark:text-white text-base cursor-pointer">
@@ -2482,9 +2482,9 @@ export default function WordEditor() {
               </select>
               <span className="w-px self-stretch bg-slate-200 dark:bg-slate-600 mx-1" />
               <button onMouseDown={keepFocus} onClick={() => cmd('insertUnorderedList')} aria-pressed={!!active.insertUnorderedList} title="Список с точками" aria-label="Маркированный список"
-                className={`h-11 min-w-[48px] px-3 rounded-xl border ${!!active.insertUnorderedList ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600'}`}><List size={18} /></button>
+                className={`h-11 min-w-[48px] px-3 rounded-xl border ${active.insertUnorderedList ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600'}`}><List size={18} /></button>
               <button onMouseDown={keepFocus} onClick={() => cmd('insertOrderedList')} aria-pressed={!!active.insertOrderedList} title="Список с номерами" aria-label="Нумерованный список"
-                className={`h-11 min-w-[48px] px-3 rounded-xl border ${!!active.insertOrderedList ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600'}`}><ListOrdered size={18} /></button>
+                className={`h-11 min-w-[48px] px-3 rounded-xl border ${active.insertOrderedList ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600'}`}><ListOrdered size={18} /></button>
               <span className="w-px self-stretch bg-slate-200 dark:bg-slate-600 mx-1" />
               <button onMouseDown={keepFocus} onClick={() => cmd('justifyLeft')} title="Текст слева" aria-label="По левому краю" className="h-11 w-11 rounded-xl border bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600 flex items-center justify-center"><AlignLeft size={18} /></button>
               <button onMouseDown={keepFocus} onClick={() => cmd('justifyCenter')} title="Текст по центру" aria-label="По центру" className="h-11 w-11 rounded-xl border bg-white dark:bg-slate-700 dark:text-white dark:border-slate-600 flex items-center justify-center"><AlignCenter size={18} /></button>

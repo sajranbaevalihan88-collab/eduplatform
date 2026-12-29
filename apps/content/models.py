@@ -41,8 +41,10 @@ class UploadedFile(models.Model):
             elif ext in ['.docx','.doc','.xlsx','.xls','.txt','.md','.csv']: self.file_type='document'
             elif ext in ['.pdf']: self.file_type='pdf'
             elif ext in ['.png','.jpg','.jpeg','.gif','.webp']: self.file_type='image'
-            try: self.size = self.file.size
-            except: pass
+            try:
+                self.size = self.file.size
+            except OSError:
+                pass
         super().save(*args, **kwargs)
 
     def __str__(self):

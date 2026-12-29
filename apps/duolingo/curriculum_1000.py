@@ -50,7 +50,7 @@ def _pick_without_replacement(items: list, pos_in_stage: int, seed_prefix: str):
     if cycle == 0:
         return items[offset]
     scored = [
-        (hashlib.md5(f"{seed_prefix}:c{cycle}:{idx}".encode('utf-8')).hexdigest(), item)
+        (hashlib.md5(f"{seed_prefix}:c{cycle}:{idx}".encode('utf-8'), usedforsecurity=False).hexdigest(), item)
         for idx, item in enumerate(items)
     ]
     scored.sort(key=lambda x: x[0])

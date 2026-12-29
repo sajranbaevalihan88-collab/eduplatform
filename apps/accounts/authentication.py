@@ -35,3 +35,21 @@ class PasswordStampJWTAuthentication(JWTAuthentication):
         user = super().get_user(validated_token)
         assert_token_not_revoked_by_password_change(user, validated_token.payload)
         return user
+
+
+try:
+    from drf_spectacular.extensions import OpenApiAuthenticationExtension
+
+    class PasswordStampJWTScheme(OpenApiAuthenticationExtension):
+        target_class = 'apps.accounts.authentication.PasswordStampJWTAuthentication'
+        name = 'BearerJWT'
+
+        def get_security_definition(self, auto_schema):
+            return {
+                'type': 'http',
+                'scheme': 'bearer',
+                'bearerFormat': 'JWT',
+                'description': 'JWT access token (with password-change timestamp validation).',
+            }
+except ImportError:  # pragma: no cover
+    pass

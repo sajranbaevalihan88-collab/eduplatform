@@ -33,10 +33,10 @@ def _check_piston_limit_runner():
         if count >= limit:
             return False
         try: cache.add(key, 0, 86400)
-        except: pass
+        except Exception: pass
         cache.set(key, count+1, 86400)
         return True
-    except: return True
+    except Exception: return True
 
 def _piston_error(lang, detail):
     """Честный ответ при недоступности Piston — без раскрытия внутренних URL/исключений."""
@@ -320,10 +320,10 @@ def run_single(code, language='python', stdin_data='', timeout=5):
         sem.release()
         if fname and os.path.exists(fname):
             try: os.unlink(fname)
-            except: pass
+            except Exception: pass
         if tmpdir and os.path.exists(tmpdir):
             try: shutil.rmtree(tmpdir)
-            except: pass
+            except Exception: pass
 
 # Запускает мультифайл проект (django/pygame/обычный) — до 99 файлов лимит сохранён (1 файл runner.py)
 def run_project(files, entry='main.py', requirements='', stdin_data='', timeout=8):
@@ -345,7 +345,7 @@ def run_project(files, entry='main.py', requirements='', stdin_data='', timeout=
             # мультифайловый проект в проде не должен уходить в локальный subprocess — нет изоляции
             return ("Мультифайловые проекты выполняются только в локальном режиме. "
                     "Для прода настрой self-hosted Piston или собери один файл.", False)
-    except: pass
+    except Exception: pass
     if not files:
         return "Нет файлов проекта", False
     if len(files) > 99:
@@ -476,7 +476,7 @@ def run_project(files, entry='main.py', requirements='', stdin_data='', timeout=
         # читаем entry без BOM
         try:
             entry_content = open(full_entry, encoding='utf-8-sig', errors='ignore').read()
-        except:
+        except Exception:
             entry_content = ""
         # умная проверка ввода для python-проектов (сколько input — столько строк нужно)
         if entry_file.endswith('.py') and 'input(' in entry_content:
@@ -556,6 +556,6 @@ else:
         sem.release()
         try:
             shutil.rmtree(tmpdir)
-        except:
+        except Exception:
             pass
 
