@@ -494,7 +494,12 @@ CODE_ALLOW_PIP_INSTALL = os.environ.get('CODE_ALLOW_PIP_INSTALL', 'False') == 'T
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')
 
-# === Почта (SMTP для продакшена, console-бэкенд в DEBUG без EMAIL_HOST) ===
+# === Почта (HTTPS API для Render Free где закрыт SMTP 25/465/587, SMTP для VPS, console в DEBUG) ===
+EMAIL_WEBHOOK_URL = os.environ.get('EMAIL_WEBHOOK_URL', '').strip()
+EMAIL_WEBHOOK_SECRET = os.environ.get('EMAIL_WEBHOOK_SECRET', '').strip()
+EMAIL_FROM_NAME = os.environ.get('EMAIL_FROM_NAME', 'EduPlatform').strip()
+RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '').strip()
+BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '').strip()
 EMAIL_HOST = os.environ.get('EMAIL_HOST', '').strip()
 EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
 EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').strip().lower() in ('1', 'true', 'yes')
@@ -502,8 +507,14 @@ EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'False').strip().lower() in ('1'
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '').strip()
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '').strip()
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'noreply@eduplatform.kg').strip()
-EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '10'))
-if EMAIL_HOST:
+EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '15'))
+if EMAIL_WEBHOOK_URL and EMAIL_WEBHOOK_SECRET:
+    EMAIL_BACKEND = 'apps.common.email_backends.WebhookEmailBackend'
+elif RESEND_API_KEY:
+    EMAIL_BACKEND = 'apps.common.email_backends.ResendEmailBackend'
+elif BREVO_API_KEY:
+    EMAIL_BACKEND = 'apps.common.email_backends.BrevoEmailBackend'
+elif EMAIL_HOST:
     EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 elif DEBUG:
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'

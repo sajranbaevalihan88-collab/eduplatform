@@ -1,0 +1,26 @@
+name: Keep Render Warm (Free Tier)
+
+on:
+  schedule:
+    # Offset from :00 to avoid top-of-hour GitHub Actions queue spikes (~7-8 min interval < Render 15m idle sleep)
+    - cron: '3,11,19,27,35,43,51,58 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: render-keepalive
+  cancel-in-progress: true
+
+jobs:
+  ping-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping EduPlatform backend readiness
+        run: |
+          curl -fsS --retry 2 --retry-delay 5 --max-time 60 \
+            "https://edu-backend-8f07.onrender.com/api/health/ready/"
+          echo ""
+      - name: Ping EduPlatform frontend
+        run: |
+          curl -fsSI --retry 1 --max-time 20 \
+            "https://edu-frontend-l5kq.onrender.com/" | head -n 5

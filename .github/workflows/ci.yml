@@ -74,6 +74,7 @@ jobs:
         run: |
           coverage run --source=apps,backend manage.py test \
             apps.tests_security \
+            apps.accounts.tests \
             apps.school.tests_kundoluk \
             apps.school.tests_kundoluk_calc \
             apps.lingua.tests \

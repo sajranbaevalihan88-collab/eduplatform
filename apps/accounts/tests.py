@@ -16,7 +16,7 @@ from unittest.mock import patch
 from django.core import mail
 from django.core.cache import cache
 from django.core.management import call_command
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -538,3 +538,81 @@ class AccountsEmailAndProfileTests(APITestCase):
         self.assertEqual(tg_args[1], '555123456')
         self.assertIn('Айбек Асанов', tg_args[2])
         self.assertIn('sent=2, skipped=1, failed=0', out_live.getvalue())
+
+
+class HttpsEmailBackendsTests(SimpleTestCase):
+    """Тесты HTTPS-бэкендов почты для Render Free (где закрыты SMTP-порты 25/465/587)."""
+
+    def test_webhook_email_backend_sends_html_and_text_with_secret(self):
+        from django.core.mail import EmailMultiAlternatives
+        from apps.common.email_backends import WebhookEmailBackend
+
+        msg = EmailMultiAlternatives(
+            subject='Код входа EduPlatform',
+            body='Ваш код: 482910',
+            from_email='EduPlatform <noreply@eduplatform.kg>',
+            to=['student@gmail.com'],
+        )
+        msg.attach_alternative('<h1>482910</h1>', 'text/html')
+
+        with (
+            override_settings(
+                EMAIL_WEBHOOK_URL='https://script.google.com/macros/s/test-deploy/exec',
+                EMAIL_WEBHOOK_SECRET='super-secret-token-32-chars',
+                EMAIL_TIMEOUT=10,
+            ),
+            patch('apps.common.email_backends._post_json', return_value=(200, '{"ok": true}')) as mock_post,
+        ):
+            sent = WebhookEmailBackend(fail_silently=False).send_messages([msg])
+
+        self.assertEqual(sent, 1)
+        mock_post.assert_called_once()
+        url, payload = mock_post.call_args[0][:2]
+        self.assertEqual(url, 'https://script.google.com/macros/s/test-deploy/exec')
+        self.assertEqual(payload['secret'], 'super-secret-token-32-chars')
+        self.assertEqual(payload['to'], ['student@gmail.com'])
+        self.assertEqual(payload['subject'], 'Код входа EduPlatform')
+        self.assertEqual(payload['text'], 'Ваш код: 482910')
+        self.assertEqual(payload['html'], '<h1>482910</h1>')
+        self.assertEqual(payload['from_name'], 'EduPlatform')
+
+    def test_webhook_email_backend_rejects_non_https_and_handles_error_json(self):
+        from django.core.mail import EmailMessage
+        from apps.common.email_backends import WebhookEmailBackend
+
+        msg = EmailMessage('Hi', 'Body', 'a@b.kg', ['u@b.kg'])
+        with override_settings(EMAIL_WEBHOOK_URL='http://insecure.example/hook', EMAIL_WEBHOOK_SECRET='sec'):
+            with self.assertRaises(ValueError):
+                WebhookEmailBackend(fail_silently=False).send_messages([msg])
+
+        with (
+            override_settings(EMAIL_WEBHOOK_URL='https://script.google.com/macros/s/x/exec', EMAIL_WEBHOOK_SECRET='sec'),
+            patch('apps.common.email_backends._post_json', return_value=(200, '{"ok": false, "error": "unauthorized"}')),
+        ):
+            self.assertEqual(WebhookEmailBackend(fail_silently=True).send_messages([msg]), 0)
+            with self.assertRaises(RuntimeError):
+                WebhookEmailBackend(fail_silently=False).send_messages([msg])
+
+    def test_resend_and_brevo_email_backends(self):
+        from django.core.mail import EmailMultiAlternatives
+        from apps.common.email_backends import BrevoEmailBackend, ResendEmailBackend
+
+        msg = EmailMultiAlternatives('OTP', 'Code 123456', 'Edu <no-reply@edu.kg>', ['to@example.com'])
+        msg.attach_alternative('<p>123456</p>', 'text/html')
+
+        with (
+            override_settings(RESEND_API_KEY='re_test_123'),
+            patch('apps.common.email_backends._post_json', return_value=(200, '{"id":"1"}')) as mock_resend,
+        ):
+            self.assertEqual(ResendEmailBackend(fail_silently=False).send_messages([msg]), 1)
+            self.assertEqual(mock_resend.call_args[0][0], 'https://api.resend.com/emails')
+            self.assertEqual(mock_resend.call_args[1]['headers']['Authorization'], 'Bearer re_test_123')
+
+        with (
+            override_settings(BREVO_API_KEY='xkeysib-test'),
+            patch('apps.common.email_backends._post_json', return_value=(201, '{"messageId":"1"}')) as mock_brevo,
+        ):
+            self.assertEqual(BrevoEmailBackend(fail_silently=False).send_messages([msg]), 1)
+            self.assertEqual(mock_brevo.call_args[0][0], 'https://api.brevo.com/v3/smtp/email')
+            self.assertEqual(mock_brevo.call_args[1]['headers']['api-key'], 'xkeysib-test')
+
