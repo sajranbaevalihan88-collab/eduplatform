@@ -1,6 +1,25 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from apps.accounts.views import RegisterView, login_view, me_view, list_users, logout_view, create_assistant_view, change_password_view, delete_user_view, bootstrap_admin_view, set_user_password_view, list_children_view, parents_list_view, parents_create_view, parents_link_view, ThrottledTokenObtainPairView, PasswordStampTokenRefreshView
+from apps.accounts.views import (
+    PasswordStampTokenRefreshView,
+    RegisterView,
+    ThrottledTokenObtainPairView,
+    bootstrap_admin_view,
+    change_password_view,
+    create_assistant_view,
+    delete_user_view,
+    email_code_request_view,
+    email_code_verify_view,
+    list_children_view,
+    list_users,
+    login_view,
+    logout_view,
+    me_view,
+    parents_create_view,
+    parents_link_view,
+    parents_list_view,
+    set_user_password_view,
+)
 from apps.accounts.admin_api import (
     student_parent_code_view, parent_link_by_code_view, parent_unlink_child_view, child_overview_view,
     admin_overview_view, admin_users_list_view, admin_user_create_view, admin_user_update_view,
@@ -52,6 +71,8 @@ urlpatterns = [
     path('auth/logout/', logout_view, name='logout'),
     path('auth/me/', me_view, name='me'),
     path('auth/change-password/', change_password_view, name='change-password'),
+    path('auth/email-code/request/', email_code_request_view, name='email-code-request'),
+    path('auth/email-code/verify/', email_code_verify_view, name='email-code-verify'),
     path('auth/users/', list_users, name='users'),
     path('auth/create-assistant/', create_assistant_view, name='create-assistant'),
     path('auth/delete-user/', delete_user_view, name='delete-user'),

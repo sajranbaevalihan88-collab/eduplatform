@@ -4,6 +4,7 @@ import {
   CheckCircle2, Search, Send, Sparkles, Activity, Volume2, Award, BookMarked, RotateCcw
 } from 'lucide-react'
 import client from '../api/client'
+import { useLang, type Lang } from '../context/LangContext'
 import { toast } from '../context/UIContext'
 import IeltsSection from '../components/lingua/IeltsSection'
 import GrammarGuide from '../components/lingua/GrammarGuide'
@@ -12,6 +13,304 @@ type MainTab = 'lessons' | 'grammar' | 'phonetics' | 'essay' | 'dialogue' | 'iel
 
 const KY_CHARS = ['Ө', 'ө', 'Ү', 'ү', 'Ң', 'ң']
 const WORD_RE = /[а-яА-ЯёЁөӨүҮңҢa-zA-Z0-9]+(?:[-'][а-яА-ЯёЁөӨүҮңҢa-zA-Z0-9]+)*/g
+
+const TR: Record<Lang, {
+  badge: string
+  heading: string
+  subtitle: string
+  statCefr: string
+  statLessons: string
+  statEssays: string
+  tabLessons: string
+  tabGrammar: string
+  tabPhonetics: string
+  tabEssay: string
+  tabDialogue: string
+  tabIelts: string
+  openLessonErr: string
+  lessonCheckedToast: (c: number, total: number, score: number) => string
+  checkLessonErr: string
+  exercisesCount: (n: number) => string
+  bestScore: (n: number) => string
+  pickLessonHint: string
+  checkLessonBtn: string
+  resultLabel: string
+  phoneticErr: string
+  noMicInfo: string
+  soundLabel: string
+  referenceLabel: string
+  hz: string
+  examplesLabel: string
+  pairLabel: string
+  recordMicBtn: string
+  stopAnalyzeBtn: string
+  analyzing: string
+  testSignalBtn: string
+  recordingHint: (ph: string) => string
+  levelLabel: string
+  articulationAcc: string
+  targetLabel: string
+  spectrogramTitle: string
+  essayEmptyErr: string
+  essayScoredToast: (score: number, cefr: string) => string
+  essayErr: string
+  essayPlaceholder: string
+  wordsLabel: string
+  checkingBtn: string
+  evaluateEssayBtn: string
+  totalLabel: string
+  cefrLevelLabel: string
+  critContent: string
+  critStructure: string
+  critLexicon: string
+  critHarmony: string
+  critSyntax: string
+  textRemarks: string
+  startScenErr: string
+  sendReplyErr: string
+  roleDialogues: (n: number) => string
+  vocabCards: (n: number) => string
+  chooseScenario: string
+  restartBtn: string
+  chooseScenarioHint: string
+  politenessLabel: string
+  markersLabel: string
+  hintLabel: string
+  quickKyLetters: string
+  replyPlaceholderScen: (title: string) => string
+  replyPlaceholderEmpty: string
+  sendBtn: string
+  vocabSearchPh: string
+  listModeBtn: string
+  flashModeBtn: string
+  allCategories: string
+  translationLabel: string
+  tapToFlip: string
+  speakTitle: string
+}> = {
+  ru: {
+    badge: 'BilimLingua · Кыргыз тили & Кыргызтест',
+    heading: 'BilimLingua: Кыргызтест & English IELTS Academic',
+    subtitle: 'Фонетика (ө, ү, ң — анализ формант F1/F2), проверка эссе A1–C1, живые диалоги, словарь, а также полноценные тесты уровня A1–C2 и экзамены IELTS (English & Кыргызтест).',
+    statCefr: 'CEFR',
+    statLessons: 'Уроков',
+    statEssays: 'Эссе',
+    tabLessons: 'Уроки',
+    tabGrammar: 'Грамматика',
+    tabPhonetics: 'Фонетика F1/F2',
+    tabEssay: 'Эссе (Кыргызтест)',
+    tabDialogue: 'Диалоги и словарь',
+    tabIelts: 'Кыргызтест / IELTS',
+    openLessonErr: 'Не удалось открыть урок',
+    lessonCheckedToast: (c, total, score) => `Урок проверен: ${c}/${total} (${score}%)`,
+    checkLessonErr: 'Ошибка проверки урока',
+    exercisesCount: (n) => `Упражнений: ${n}`,
+    bestScore: (n) => ` · Лучший: ${n}%`,
+    pickLessonHint: 'Выберите урок слева, чтобы изучить теорию и пройти упражнения.',
+    checkLessonBtn: 'Проверить урок',
+    resultLabel: 'Результат',
+    phoneticErr: 'Ошибка акустического анализа',
+    noMicInfo: 'Нет доступа к микрофону — используйте кнопку «Тестовый сигнал»',
+    soundLabel: 'Звук',
+    referenceLabel: 'Эталон',
+    hz: 'Гц',
+    examplesLabel: 'Примеры',
+    pairLabel: 'Пара',
+    recordMicBtn: 'Записать с микрофона',
+    stopAnalyzeBtn: 'Стоп и анализ',
+    analyzing: 'Анализ…',
+    testSignalBtn: 'Тестовый сигнал',
+    recordingHint: (ph) => `🎙️ Идёт запись — тяните звук [${ph}] 1–1.5 секунды…`,
+    levelLabel: 'Уровень',
+    articulationAcc: 'Точность артикуляции',
+    targetLabel: 'цель',
+    spectrogramTitle: 'Спектрограмма сигнала',
+    essayEmptyErr: 'Напишите текст эссе перед проверкой',
+    essayScoredToast: (score, cefr) => `Эссе оценено: ${score}/25 (${cefr})`,
+    essayErr: 'Ошибка оценки эссе',
+    essayPlaceholder: 'Кыргыз тилинде эссе жазыңыз (минимум 50–80 сөз)...',
+    wordsLabel: 'Слов',
+    checkingBtn: 'Проверяю…',
+    evaluateEssayBtn: 'Оценить эссе',
+    totalLabel: 'Итог',
+    cefrLevelLabel: 'Уровень',
+    critContent: 'Содержание',
+    critStructure: 'Структура',
+    critLexicon: 'Лексика',
+    critHarmony: 'Сингармонизм',
+    critSyntax: 'Синтаксис',
+    textRemarks: 'Конкретные замечания по тексту:',
+    startScenErr: 'Не удалось запустить сценарий',
+    sendReplyErr: 'Ошибка отправки реплики',
+    roleDialogues: (n) => `Ролевые диалоги (${n})`,
+    vocabCards: (n) => `Словарь и карточки (${n})`,
+    chooseScenario: 'Выберите сценарий',
+    restartBtn: 'Начать заново',
+    chooseScenarioHint: 'Выберите сценарий выше, чтобы начать живой диалог.',
+    politenessLabel: 'Вежливость',
+    markersLabel: 'Маркеры',
+    hintLabel: 'Подсказка',
+    quickKyLetters: 'Быстрая вставка кыргызских букв',
+    replyPlaceholderScen: (title) => `Ответ по сценарию «${title}» на кыргызском...`,
+    replyPlaceholderEmpty: 'Сначала выберите сценарий выше...',
+    sendBtn: 'Отправить',
+    vocabSearchPh: 'Поиск по кыргызскому, русскому или английскому слову...',
+    listModeBtn: '📋 Список',
+    flashModeBtn: '🃏 Режим карточек',
+    allCategories: 'Все категории',
+    translationLabel: 'Перевод',
+    tapToFlip: 'Нажми, чтобы перевернуть',
+    speakTitle: 'Озвучить',
+  },
+  kg: {
+    badge: 'BilimLingua · Кыргыз тили & Кыргызтест',
+    heading: 'BilimLingua: Кыргызтест & English IELTS Academic',
+    subtitle: 'Фонетика (ө, ү, ң — F1/F2 форманттык талдоо), A1–C1 эссе текшерүү, жандуу диалогдор, сөздүк, ошондой эле A1–C2 деңгээл тесттери жана IELTS / Кыргызтест сынактары.',
+    statCefr: 'CEFR',
+    statLessons: 'Сабактар',
+    statEssays: 'Эсселер',
+    tabLessons: 'Сабактар',
+    tabGrammar: 'Грамматика',
+    tabPhonetics: 'Фонетика F1/F2',
+    tabEssay: 'Эссе (Кыргызтест)',
+    tabDialogue: 'Диалогдор жана сөздүк',
+    tabIelts: 'Кыргызтест / IELTS',
+    openLessonErr: 'Сабак ачылган жок',
+    lessonCheckedToast: (c, total, score) => `Сабак текшерилди: ${c}/${total} (${score}%)`,
+    checkLessonErr: 'Сабакты текшерүүдө ката кетти',
+    exercisesCount: (n) => `Көнүгүүлөр: ${n}`,
+    bestScore: (n) => ` · Эң мыкты: ${n}%`,
+    pickLessonHint: 'Теорияны окуп, көнүгүүлөрдү аткаруу үчүн сол жактан сабак тандаңыз.',
+    checkLessonBtn: 'Сабакты текшерүү',
+    resultLabel: 'Жыйынтык',
+    phoneticErr: 'Акустикалык талдоодо ката кетти',
+    noMicInfo: 'Микрофонго уруксат жок — «Сынак сигналы» баскычын колдонуңуз',
+    soundLabel: 'Тыбыш',
+    referenceLabel: 'Эталон',
+    hz: 'Гц',
+    examplesLabel: 'Мисалдар',
+    pairLabel: 'Жуп сөз',
+    recordMicBtn: 'Микрофондон жаздыруу',
+    stopAnalyzeBtn: 'Токтотуу жана талдоо',
+    analyzing: 'Талданууда…',
+    testSignalBtn: 'Сынак сигналы',
+    recordingHint: (ph) => `🎙️ Жаздырылууда — [${ph}] тыбышын 1–1.5 секунда созуп айтыңыз…`,
+    levelLabel: 'Деңгээл',
+    articulationAcc: 'Артикуляция тактыгы',
+    targetLabel: 'максат',
+    spectrogramTitle: 'Сигнал спектрограммасы',
+    essayEmptyErr: 'Текшерүүдөн мурун эссе текстин жазыңыз',
+    essayScoredToast: (score, cefr) => `Эссе бааланды: ${score}/25 (${cefr})`,
+    essayErr: 'Эссени баалоодо ката кетти',
+    essayPlaceholder: 'Кыргыз тилинде эссе жазыңыз (кеминде 50–80 сөз)...',
+    wordsLabel: 'Сөздөр',
+    checkingBtn: 'Текшерилүүдө…',
+    evaluateEssayBtn: 'Эссени баалоо',
+    totalLabel: 'Жыйынтык',
+    cefrLevelLabel: 'Деңгээл',
+    critContent: 'Мазмуну',
+    critStructure: 'Түзүлүшү',
+    critLexicon: 'Сөз байлыгы',
+    critHarmony: 'Үндөштүк мыйзамы',
+    critSyntax: 'Синтаксис',
+    textRemarks: 'Текст боюнча так эскертүүлөр:',
+    startScenErr: 'Сценарий иштетилген жок',
+    sendReplyErr: 'Жоопту жөнөтүүдө ката кетти',
+    roleDialogues: (n) => `Ролдук диалогдор (${n})`,
+    vocabCards: (n) => `Сөздүк жана карточкалар (${n})`,
+    chooseScenario: 'Сценарий тандаңыз',
+    restartBtn: 'Кайра баштоо',
+    chooseScenarioHint: 'Жандуу диалог баштоо үчүн жогорудан сценарий тандаңыз.',
+    politenessLabel: 'Сылыктык',
+    markersLabel: 'Сылык белгилер',
+    hintLabel: 'Кеңеш',
+    quickKyLetters: 'Кыргыз тамгаларын тез киргизүү',
+    replyPlaceholderScen: (title) => `«${title}» сценарийи боюнча кыргызча жооп жазыңыз...`,
+    replyPlaceholderEmpty: 'Алгач жогорудан сценарий тандаңыз...',
+    sendBtn: 'Жөнөтүү',
+    vocabSearchPh: 'Кыргызча, орусча же англисче сөз издөө...',
+    listModeBtn: '📋 Тизме',
+    flashModeBtn: '🃏 Карточка режими',
+    allCategories: 'Бардык категориялар',
+    translationLabel: 'Котормо',
+    tapToFlip: 'Аударуу үчүн басыңыз',
+    speakTitle: 'Үн менен угуу',
+  },
+  en: {
+    badge: 'BilimLingua · Kyrgyz Language & Kyrgyztest',
+    heading: 'BilimLingua: Kyrgyztest & English IELTS Academic',
+    subtitle: 'Phonetics (ө, ү, ң — F1/F2 formant analysis), A1–C1 essay scoring, live dialogues, vocabulary flashcards, plus full A1–C2 placement tests and IELTS / Kyrgyztest mock exams.',
+    statCefr: 'CEFR',
+    statLessons: 'Lessons',
+    statEssays: 'Essays',
+    tabLessons: 'Lessons',
+    tabGrammar: 'Grammar',
+    tabPhonetics: 'Phonetics F1/F2',
+    tabEssay: 'Essay (Kyrgyztest)',
+    tabDialogue: 'Dialogues & Vocab',
+    tabIelts: 'Kyrgyztest / IELTS',
+    openLessonErr: 'Failed to open lesson',
+    lessonCheckedToast: (c, total, score) => `Lesson checked: ${c}/${total} (${score}%)`,
+    checkLessonErr: 'Failed to check lesson',
+    exercisesCount: (n) => `Exercises: ${n}`,
+    bestScore: (n) => ` · Best: ${n}%`,
+    pickLessonHint: 'Select a lesson on the left to study the theory and complete exercises.',
+    checkLessonBtn: 'Check lesson',
+    resultLabel: 'Result',
+    phoneticErr: 'Acoustic analysis failed',
+    noMicInfo: 'Microphone access denied — use the "Test signal" button instead',
+    soundLabel: 'Sound',
+    referenceLabel: 'Target',
+    hz: 'Hz',
+    examplesLabel: 'Examples',
+    pairLabel: 'Minimal pair',
+    recordMicBtn: 'Record from microphone',
+    stopAnalyzeBtn: 'Stop & analyze',
+    analyzing: 'Analyzing…',
+    testSignalBtn: 'Test signal',
+    recordingHint: (ph) => `🎙️ Recording — sustain the [${ph}] sound for 1–1.5 seconds…`,
+    levelLabel: 'Level',
+    articulationAcc: 'Articulation accuracy',
+    targetLabel: 'target',
+    spectrogramTitle: 'Signal Spectrogram',
+    essayEmptyErr: 'Write your essay before submitting',
+    essayScoredToast: (score, cefr) => `Essay scored: ${score}/25 (${cefr})`,
+    essayErr: 'Failed to evaluate essay',
+    essayPlaceholder: 'Write an essay in Kyrgyz (minimum 50–80 words)...',
+    wordsLabel: 'Words',
+    checkingBtn: 'Evaluating…',
+    evaluateEssayBtn: 'Evaluate essay',
+    totalLabel: 'Total',
+    cefrLevelLabel: 'Level',
+    critContent: 'Content',
+    critStructure: 'Structure',
+    critLexicon: 'Vocabulary',
+    critHarmony: 'Vowel harmony',
+    critSyntax: 'Syntax',
+    textRemarks: 'Specific text notes:',
+    startScenErr: 'Failed to start scenario',
+    sendReplyErr: 'Failed to send reply',
+    roleDialogues: (n) => `Role-play dialogues (${n})`,
+    vocabCards: (n) => `Vocabulary & flashcards (${n})`,
+    chooseScenario: 'Choose a scenario',
+    restartBtn: 'Restart',
+    chooseScenarioHint: 'Select a scenario above to start a live dialogue.',
+    politenessLabel: 'Politeness',
+    markersLabel: 'Markers',
+    hintLabel: 'Tip',
+    quickKyLetters: 'Quick Kyrgyz letter buttons',
+    replyPlaceholderScen: (title) => `Reply in Kyrgyz for "${title}"...`,
+    replyPlaceholderEmpty: 'Select a scenario above first...',
+    sendBtn: 'Send',
+    vocabSearchPh: 'Search Kyrgyz, Russian, or English word...',
+    listModeBtn: '📋 List',
+    flashModeBtn: '🃏 Flashcards',
+    allCategories: 'All categories',
+    translationLabel: 'Translation',
+    tapToFlip: 'Tap to flip',
+    speakTitle: 'Pronounce',
+  },
+}
 
 function countWords(text: string): number {
   const m = text.match(WORD_RE)
@@ -71,6 +370,8 @@ function extractLoudestWindow(samples: number[], sampleRate = 16000): { window: 
 }
 
 export default function BilimLingua() {
+  const { lang } = useLang()
+  const tr = TR[lang] || TR.ru
   const [tab, setTab] = useState<MainTab>('lessons')
   const [progress, setProgress] = useState<any>(null)
 
@@ -105,6 +406,7 @@ export default function BilimLingua() {
     role: 'tutor' | 'user'
     ky: string
     ru?: string
+    en?: string
     score?: number
     breakdown?: string
     affixes?: string[]
@@ -159,7 +461,7 @@ export default function BilimLingua() {
       const r = await client.get(`/lingua/lessons/${id}/`)
       setActiveLesson(r.data)
     } catch {
-      toast('Не удалось открыть урок', 'error')
+      toast(tr.openLessonErr, 'error')
     }
   }
 
@@ -168,11 +470,11 @@ export default function BilimLingua() {
     try {
       const r = await client.post(`/lingua/lessons/${activeLesson.id}/complete/`, { answers: lessonAnswers })
       setLessonRes(r.data)
-      toast(`Урок проверен: ${r.data.correct_count}/${r.data.total} (${Math.round(r.data.score)}%)`, 'success')
+      toast(tr.lessonCheckedToast(r.data.correct_count, r.data.total, Math.round(r.data.score)), 'success')
       client.get('/lingua/lessons/').then(res => setLessons(Array.isArray(res.data) ? res.data : [])).catch(() => {})
       loadProgress()
     } catch (e: any) {
-      toast(e?.response?.data?.error || 'Ошибка проверки урока', 'error')
+      toast(e?.response?.data?.error || tr.checkLessonErr, 'error')
     }
   }
 
@@ -197,7 +499,7 @@ export default function BilimLingua() {
       setSpec(sp.data)
       loadProgress()
     } catch (e: any) {
-      toast(e?.response?.data?.error || 'Ошибка акустического анализа', 'error')
+      toast(e?.response?.data?.error || tr.phoneticErr, 'error')
     } finally {
       setAnalyzingPh(false)
     }
@@ -206,7 +508,6 @@ export default function BilimLingua() {
   const startMicRecord = async () => {
     if (!selPhoneme) return
     try {
-      // Отключаем тяжёлое шумоподавление/эхоподавление браузера: микрофон стартует мгновенно и не режет гласные!
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
       })
@@ -229,7 +530,7 @@ export default function BilimLingua() {
       recRef.current = { ctx, stream, chunks, t0: performance.now() }
       setRecording(true)
     } catch {
-      toast('Нет доступа к микрофону — используйте кнопку «Тестовый сигнал»', 'info')
+      toast(tr.noMicInfo, 'info')
     }
   }
 
@@ -266,7 +567,7 @@ export default function BilimLingua() {
   // --- Essay ---
   const evaluateEssay = async () => {
     if (!essayText.trim()) {
-      toast('Напишите текст эссе перед проверкой', 'error')
+      toast(tr.essayEmptyErr, 'error')
       return
     }
     setEssayBusy(true)
@@ -278,10 +579,10 @@ export default function BilimLingua() {
         target_level: matchedTopic?.level || '',
       })
       setEssayRes(r.data)
-      toast(`Эссе оценено: ${r.data.total_score}/25 (${r.data.cefr_level})`, 'success')
+      toast(tr.essayScoredToast(r.data.total_score, r.data.cefr_level), 'success')
       loadProgress()
     } catch (e: any) {
-      toast(e?.response?.data?.error || 'Ошибка оценки эссе', 'error')
+      toast(e?.response?.data?.error || tr.essayErr, 'error')
     } finally {
       setEssayBusy(false)
     }
@@ -298,16 +599,16 @@ export default function BilimLingua() {
     try {
       const r = await client.get(`/lingua/dialogue/scenarios/${sc.id}/start/`)
       setActiveScen(sc)
-      // Шаг 1 уже показан приветствием бота — следующий ответ пользователя идёт как шаг 2!
       setStepNum(2)
       setChatLog([{
         role: 'tutor',
         ky: r.data.tutor_reply_ky || r.data.greeting_ky || 'Саламатсызбы!',
         ru: r.data.tutor_reply_ru || r.data.greeting_ru,
+        en: r.data.tutor_reply_en || r.data.greeting_en,
         prompt: r.data.next_step_prompt_ky,
       }])
     } catch {
-      toast('Не удалось запустить сценарий', 'error')
+      toast(tr.startScenErr, 'error')
     }
   }
 
@@ -330,6 +631,7 @@ export default function BilimLingua() {
           role: 'tutor',
           ky: r.data.tutor_reply_ky,
           ru: r.data.tutor_reply_ru,
+          en: r.data.tutor_reply_en,
           score: r.data.politeness_score,
           breakdown: r.data.politeness_breakdown,
           affixes: r.data.politeness_affixes_found,
@@ -339,7 +641,7 @@ export default function BilimLingua() {
       ])
       loadProgress()
     } catch (e: any) {
-      toast(e?.response?.data?.error || 'Ошибка отправки реплики', 'error')
+      toast(e?.response?.data?.error || tr.sendReplyErr, 'error')
     } finally {
       setChatBusy(false)
     }
@@ -365,13 +667,13 @@ export default function BilimLingua() {
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-xs font-bold mb-2">
-              <Sparkles size={13} /> BilimLingua · Кыргыз тили & Кыргызтест
+              <Sparkles size={13} /> {tr.badge}
             </div>
             <h1 className="text-xl sm:text-3xl font-display font-extrabold leading-tight">
-              BilimLingua: Кыргызтест & English IELTS Academic
+              {tr.heading}
             </h1>
             <p className="text-white/85 text-xs sm:text-sm mt-1 max-w-2xl">
-              Фонетика (ө, ү, ң — анализ формант F1/F2), проверка эссе A1–C1, живые диалоги, словарь, а также полноценные тесты уровня A1–C2 и экзамены IELTS (English & Кыргызтест).
+              {tr.subtitle}
             </p>
           </div>
           {progress && (
@@ -380,15 +682,15 @@ export default function BilimLingua() {
                 <div className="text-base sm:text-lg font-extrabold truncate" title={String(progress.cefr_level || '')}>
                   {String(progress.cefr_level || 'A1').split(' ')[0]}
                 </div>
-                <div className="text-[10px] text-white/80">CEFR</div>
+                <div className="text-[10px] text-white/80">{tr.statCefr}</div>
               </div>
               <div className="min-w-0">
                 <div className="text-base sm:text-lg font-extrabold">{progress.lessons_completed ?? 0}</div>
-                <div className="text-[10px] text-white/80">Уроков</div>
+                <div className="text-[10px] text-white/80">{tr.statLessons}</div>
               </div>
               <div className="min-w-0">
                 <div className="text-base sm:text-lg font-extrabold">{progress.essays_evaluated ?? 0}</div>
-                <div className="text-[10px] text-white/80">Эссе</div>
+                <div className="text-[10px] text-white/80">{tr.statEssays}</div>
               </div>
             </div>
           )}
@@ -398,12 +700,12 @@ export default function BilimLingua() {
       {/* Главные вкладки */}
       <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {([
-          ['lessons', 'Уроки', BookOpen],
-          ['grammar', 'Грамматика', BookMarked],
-          ['phonetics', 'Фонетика F1/F2', Mic],
-          ['essay', 'Эссе (Кыргызтест)', FileEdit],
-          ['dialogue', 'Диалоги и словарь', MessageCircle],
-          ['ielts', 'Кыргызтест / IELTS', GraduationCap],
+          ['lessons', tr.tabLessons, BookOpen],
+          ['grammar', tr.tabGrammar, BookMarked],
+          ['phonetics', tr.tabPhonetics, Mic],
+          ['essay', tr.tabEssay, FileEdit],
+          ['dialogue', tr.tabDialogue, MessageCircle],
+          ['ielts', tr.tabIelts, GraduationCap],
         ] as [MainTab, string, any][]).map(([id, label, Icon]) => (
           <button
             key={id}
@@ -440,9 +742,11 @@ export default function BilimLingua() {
                   <span className="font-bold text-sm text-slate-900 dark:text-white">{l.title_ky}</span>
                   {l.completed && <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />}
                 </div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{l.title_ru}</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {lang === 'en' ? (l.title_en || l.title_ru) : l.title_ru}
+                </div>
                 <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold mt-1">
-                  Упражнений: {l.exercise_count}{l.best_score != null ? ` · Лучший: ${Math.round(l.best_score)}%` : ''}
+                  {tr.exercisesCount(l.exercise_count)}{l.best_score != null ? tr.bestScore(Math.round(l.best_score)) : ''}
                 </div>
               </button>
             ))}
@@ -451,17 +755,23 @@ export default function BilimLingua() {
           <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 space-y-4">
             {!activeLesson ? (
               <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
-                Выберите урок слева, чтобы изучить теорию и пройти упражнения.
+                {tr.pickLessonHint}
               </div>
             ) : (
               <>
                 <div>
                   <h2 className="text-xl font-bold text-slate-900 dark:text-white">{activeLesson.title_ky}</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">{activeLesson.title_ru}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {lang === 'en' ? (activeLesson.title_en || activeLesson.title_ru) : activeLesson.title_ru}
+                  </p>
                 </div>
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 space-y-2 text-sm text-slate-800 dark:text-slate-200">
                   <p>{activeLesson.theory_ky}</p>
-                  {activeLesson.theory_ru && <p className="text-xs text-slate-500 dark:text-slate-400">{activeLesson.theory_ru}</p>}
+                  {lang === 'en' && activeLesson.theory_en ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{activeLesson.theory_en}</p>
+                  ) : activeLesson.theory_ru && lang !== 'kg' ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{activeLesson.theory_ru}</p>
+                  ) : null}
                 </div>
                 <div className="space-y-3">
                   {(activeLesson.exercises || []).map((ex: any, i: number) => (
@@ -491,11 +801,11 @@ export default function BilimLingua() {
                   onClick={submitLesson}
                   className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold"
                 >
-                  Проверить урок
+                  {tr.checkLessonBtn}
                 </button>
                 {lessonRes && (
                   <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-sm font-bold text-emerald-900 dark:text-emerald-200">
-                    Результат: {lessonRes.correct_count} / {lessonRes.total} ({Math.round(lessonRes.score)}%)
+                    {tr.resultLabel}: {lessonRes.correct_count} / {lessonRes.total} ({Math.round(lessonRes.score)}%)
                   </div>
                 )}
               </>
@@ -533,13 +843,13 @@ export default function BilimLingua() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <h2 className="text-lg font-bold dark:text-white">
-                    Звук [{selPhoneme.phoneme}] — {selPhoneme.name_ky}
+                    {tr.soundLabel} [{selPhoneme.phoneme}] — {selPhoneme.name_ky}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Эталон: F1 = {selPhoneme.f1_target} Гц · F2 = {selPhoneme.f2_target} Гц · {selPhoneme.lip_rounding}
+                    {tr.referenceLabel}: F1 = {selPhoneme.f1_target} {tr.hz} · F2 = {selPhoneme.f2_target} {tr.hz} · {selPhoneme.lip_rounding}
                   </p>
                   <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1">
-                    Примеры: <b>{selPhoneme.example_word}</b> · Пара: {selPhoneme.minimal_pair}
+                    {tr.examplesLabel}: <b>{selPhoneme.example_word}</b> · {tr.pairLabel}: {selPhoneme.minimal_pair}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -550,7 +860,7 @@ export default function BilimLingua() {
                       onClick={startMicRecord}
                       className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5"
                     >
-                      <Mic size={15} /> Записать с микрофона
+                      <Mic size={15} /> {tr.recordMicBtn}
                     </button>
                   ) : (
                     <button
@@ -558,7 +868,7 @@ export default function BilimLingua() {
                       onClick={stopMicRecord}
                       className="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5 animate-pulse"
                     >
-                      <Square size={14} /> Стоп и анализ
+                      <Square size={14} /> {tr.stopAnalyzeBtn}
                     </button>
                   )}
                   <button
@@ -568,7 +878,7 @@ export default function BilimLingua() {
                     data-testid="phonetics-test-btn"
                     className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
                   >
-                    <Activity size={15} /> {analyzingPh ? 'Анализ…' : 'Тестовый сигнал'}
+                    <Activity size={15} /> {analyzingPh ? tr.analyzing : tr.testSignalBtn}
                   </button>
                 </div>
               </div>
@@ -576,8 +886,8 @@ export default function BilimLingua() {
               {recording && (
                 <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 space-y-1.5">
                   <div className="flex items-center justify-between text-xs font-bold text-rose-700 dark:text-rose-300">
-                    <span>🎙️ Идёт запись — тяните звук [{selPhoneme.phoneme}] 1–1.5 секунды…</span>
-                    <span>Уровень: {micLevel}%</span>
+                    <span>{tr.recordingHint(selPhoneme.phoneme)}</span>
+                    <span>{tr.levelLabel}: {micLevel}%</span>
                   </div>
                   <div className="h-2 rounded-full bg-rose-200 dark:bg-rose-900 overflow-hidden">
                     <div className="h-full bg-rose-600 transition-all duration-75" style={{ width: `${Math.max(4, micLevel)}%` }} />
@@ -590,7 +900,7 @@ export default function BilimLingua() {
                   <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2">
                     <div className="flex items-center justify-between">
                       <div>
-                        <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">Точность артикуляции</span>
+                        <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">{tr.articulationAcc}</span>
                         {phRes.verdict && <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">{phRes.verdict}</div>}
                       </div>
                       <span className="text-2xl font-extrabold text-emerald-700 dark:text-emerald-300">{Math.round(phRes.match_score ?? 0)}%</span>
@@ -598,18 +908,23 @@ export default function BilimLingua() {
                     {phRes.formants && (
                       <div className="grid grid-cols-2 gap-2 text-xs">
                         <div className="p-2 rounded-lg bg-white/80 dark:bg-slate-900/60">
-                          F1: <b>{Math.round(phRes.formants.f1_measured)} Гц</b> (цель {Math.round(phRes.formants.f1_target)})
+                          F1: <b>{Math.round(phRes.formants.f1_measured)} {tr.hz}</b> ({tr.targetLabel} {Math.round(phRes.formants.f1_target)})
                         </div>
                         <div className="p-2 rounded-lg bg-white/80 dark:bg-slate-900/60">
-                          F2: <b>{Math.round(phRes.formants.f2_measured)} Гц</b> (цель {Math.round(phRes.formants.f2_target)})
+                          F2: <b>{Math.round(phRes.formants.f2_measured)} {tr.hz}</b> ({tr.targetLabel} {Math.round(phRes.formants.f2_target)})
                         </div>
                       </div>
                     )}
-                    {(phRes.articulation?.articulatory_advice_ru || phRes.feedback?.articulatory_advice_ru) && (
-                      <p className="text-xs text-slate-700 dark:text-slate-300">
-                        {phRes.articulation?.articulatory_advice_ru || phRes.feedback?.articulatory_advice_ru}
-                      </p>
-                    )}
+                    {(() => {
+                      const adv = phRes.articulation || phRes.feedback || {}
+                      const text =
+                        lang === 'kg'
+                          ? (adv.articulatory_advice_ky || adv.articulatory_advice_ru)
+                          : lang === 'en'
+                            ? (adv.articulatory_advice_en || adv.articulatory_advice_ru)
+                            : adv.articulatory_advice_ru
+                      return text ? <p className="text-xs text-slate-700 dark:text-slate-300">{text}</p> : null
+                    })()}
                     {phRes.minimal_pair_distinction && (
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">{phRes.minimal_pair_distinction}</p>
                     )}
@@ -617,7 +932,7 @@ export default function BilimLingua() {
 
                   {spec?.power_spectrum && (
                     <div className="p-4 rounded-2xl bg-slate-900 text-white space-y-2">
-                      <div className="text-xs font-bold text-emerald-400">Спектрограмма сигнала</div>
+                      <div className="text-xs font-bold text-emerald-400">{tr.spectrogramTitle}</div>
                       <div className="h-28 flex items-end gap-0.5">
                         {(spec.power_spectrum as number[]).slice(0, 48).map((v, i) => {
                           const maxV = Math.max(0.001, ...(spec.power_spectrum as number[]).slice(0, 48))
@@ -666,12 +981,12 @@ export default function BilimLingua() {
             data-testid="lingua-essay-input"
             value={essayText}
             onChange={e => setEssayText(e.target.value)}
-            placeholder="Кыргыз тилинде эссе жазыңыз (минимум 50–80 сөз)..."
+            placeholder={tr.essayPlaceholder}
             className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm dark:text-white"
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-slate-500 dark:text-slate-400">Слов: <b>{wordCount}</b></span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">{tr.wordsLabel}: <b>{wordCount}</b></span>
             <button
               type="button"
               disabled={essayBusy}
@@ -679,7 +994,7 @@ export default function BilimLingua() {
               onClick={evaluateEssay}
               className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold flex items-center gap-2 disabled:opacity-50"
             >
-              <Award size={16} /> {essayBusy ? 'Проверяю…' : 'Оценить эссе'}
+              <Award size={16} /> {essayBusy ? tr.checkingBtn : tr.evaluateEssayBtn}
             </button>
           </div>
 
@@ -687,19 +1002,19 @@ export default function BilimLingua() {
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-3" data-testid="lingua-essay-result">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-lg font-extrabold text-slate-900 dark:text-white">
-                  Итог: {essayRes.total_score} / {essayRes.max_score ?? 25} · Уровень <span className="text-emerald-600 dark:text-emerald-400">{essayRes.cefr_level}</span>
+                  {tr.totalLabel}: {essayRes.total_score} / {essayRes.max_score ?? 25} · {tr.cefrLevelLabel} <span className="text-emerald-600 dark:text-emerald-400">{essayRes.cefr_level}</span>
                 </div>
                 <span className="text-xs px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 font-bold">
-                  Слов: {essayRes.word_count}
+                  {tr.wordsLabel}: {essayRes.word_count}
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs text-center">
                 {[
-                  ['Содержание', essayRes.score_content],
-                  ['Структура', essayRes.score_structure],
-                  ['Лексика', essayRes.score_lexicon],
-                  ['Сингармонизм', essayRes.score_harmony],
-                  ['Синтаксис', essayRes.score_syntax],
+                  [tr.critContent, essayRes.score_content],
+                  [tr.critStructure, essayRes.score_structure],
+                  [tr.critLexicon, essayRes.score_lexicon],
+                  [tr.critHarmony, essayRes.score_harmony],
+                  [tr.critSyntax, essayRes.score_syntax],
                 ].map(([lbl, val]) => (
                   <div key={String(lbl)} className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border dark:border-slate-700">
                     <div className="text-base font-extrabold text-indigo-600 dark:text-indigo-400">{val}/5</div>
@@ -710,11 +1025,11 @@ export default function BilimLingua() {
               {essayRes.criteria_explanations && (
                 <div className="grid sm:grid-cols-2 gap-2 text-xs">
                   {([
-                    ['Содержание', essayRes.criteria_explanations.content],
-                    ['Структура', essayRes.criteria_explanations.structure],
-                    ['Лексика', essayRes.criteria_explanations.lexicon],
-                    ['Сингармонизм', essayRes.criteria_explanations.harmony],
-                    ['Синтаксис', essayRes.criteria_explanations.syntax],
+                    [tr.critContent, essayRes.criteria_explanations.content],
+                    [tr.critStructure, essayRes.criteria_explanations.structure],
+                    [tr.critLexicon, essayRes.criteria_explanations.lexicon],
+                    [tr.critHarmony, essayRes.criteria_explanations.harmony],
+                    [tr.critSyntax, essayRes.criteria_explanations.syntax],
                   ] as [string, string][]).filter(([, v]) => Boolean(v)).map(([lbl, text]) => (
                     <div key={lbl} className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
                       <div className="font-bold text-slate-900 dark:text-white mb-0.5">{lbl}</div>
@@ -725,7 +1040,7 @@ export default function BilimLingua() {
               )}
               {(essayRes.highlighted_errors || []).length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-xs font-bold text-rose-700 dark:text-rose-400">Конкретные замечания по тексту:</div>
+                  <div className="text-xs font-bold text-rose-700 dark:text-rose-400">{tr.textRemarks}</div>
                   <div className="flex flex-wrap gap-1.5">
                     {essayRes.highlighted_errors.map((err: any, idx: number) => (
                       <div
@@ -765,7 +1080,7 @@ export default function BilimLingua() {
                   : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
               }`}
             >
-              <MessageCircle size={14} /> Ролевые диалоги ({scenarios.length})
+              <MessageCircle size={14} /> {tr.roleDialogues(scenarios.length)}
             </button>
             <button
               type="button"
@@ -776,7 +1091,7 @@ export default function BilimLingua() {
                   : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800'
               }`}
             >
-              <Volume2 size={14} /> Словарь и карточки ({vocab.length})
+              <Volume2 size={14} /> {tr.vocabCards(vocab.length)}
             </button>
           </div>
 
@@ -784,7 +1099,7 @@ export default function BilimLingua() {
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-bold text-sm dark:text-white flex items-center gap-2">
-                  <MessageCircle size={16} className="text-emerald-600" /> Выберите сценарий
+                  <MessageCircle size={16} className="text-emerald-600" /> {tr.chooseScenario}
                 </h3>
                 {activeScen && (
                   <button
@@ -792,7 +1107,7 @@ export default function BilimLingua() {
                     onClick={() => startDialogue(activeScen)}
                     className="text-xs font-bold text-slate-500 hover:text-emerald-600 flex items-center gap-1"
                   >
-                    <RotateCcw size={13} /> Начать заново
+                    <RotateCcw size={13} /> {tr.restartBtn}
                   </button>
                 )}
               </div>
@@ -817,54 +1132,57 @@ export default function BilimLingua() {
                 className="h-80 overflow-y-auto p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 space-y-3 text-xs"
               >
                 {chatLog.length === 0 ? (
-                  <div className="text-slate-400 text-center py-20">Выберите сценарий выше, чтобы начать живой диалог.</div>
+                  <div className="text-slate-400 text-center py-20">{tr.chooseScenarioHint}</div>
                 ) : (
-                  chatLog.map((m, i) => (
-                    <div
-                      key={i}
-                      className={`p-3 rounded-2xl max-w-[88%] space-y-1.5 ${
-                        m.role === 'user'
-                          ? 'ml-auto bg-emerald-600 text-white'
-                          : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-white shadow-sm'
-                      }`}
-                    >
-                      <div className="font-semibold text-sm leading-snug">{m.ky}</div>
-                      {m.ru && <div className="text-[11px] opacity-75">{m.ru}</div>}
-                      {m.score != null && (
-                        <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
-                              m.score >= 80
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
-                                : m.score >= 50
-                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-                                  : 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300'
-                            }`}>
-                              Вежливость: {Math.round(m.score)}%
-                            </span>
-                            {m.affixes && m.affixes.length > 0 && (
-                              <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                                Маркеры: {m.affixes.join(', ')}
+                  chatLog.map((m, i) => {
+                    const subText = lang === 'en' ? (m.en || m.ru) : lang === 'ru' ? m.ru : undefined
+                    return (
+                      <div
+                        key={i}
+                        className={`p-3 rounded-2xl max-w-[88%] space-y-1.5 ${
+                          m.role === 'user'
+                            ? 'ml-auto bg-emerald-600 text-white'
+                            : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-white shadow-sm'
+                        }`}
+                      >
+                        <div className="font-semibold text-sm leading-snug">{m.ky}</div>
+                        {subText && <div className="text-[11px] opacity-75">{subText}</div>}
+                        {m.score != null && (
+                          <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                                m.score >= 80
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
+                                  : m.score >= 50
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+                                    : 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300'
+                              }`}>
+                                {tr.politenessLabel}: {Math.round(m.score)}%
                               </span>
+                              {m.affixes && m.affixes.length > 0 && (
+                                <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                                  {tr.markersLabel}: {m.affixes.join(', ')}
+                                </span>
+                              )}
+                            </div>
+                            {m.breakdown && (
+                              <div className="text-[11px] text-slate-600 dark:text-slate-300">{m.breakdown}</div>
+                            )}
+                            {m.notes && m.notes.length > 0 && (
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {m.notes.slice(0, 3).join(' · ')}
+                              </div>
                             )}
                           </div>
-                          {m.breakdown && (
-                            <div className="text-[11px] text-slate-600 dark:text-slate-300">{m.breakdown}</div>
-                          )}
-                          {m.notes && m.notes.length > 0 && (
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {m.notes.slice(0, 3).join(' · ')}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      {m.prompt && (
-                        <div className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold pt-0.5">
-                          👉 Подсказка: {m.prompt}
-                        </div>
-                      )}
-                    </div>
-                  ))
+                        )}
+                        {m.prompt && (
+                          <div className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold pt-0.5">
+                            👉 {tr.hintLabel}: {m.prompt}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -878,7 +1196,7 @@ export default function BilimLingua() {
                     {ch}
                   </button>
                 ))}
-                <span className="text-[11px] text-slate-400 ml-1">Быстрая вставка кыргызских букв</span>
+                <span className="text-[11px] text-slate-400 ml-1">{tr.quickKyLetters}</span>
               </div>
               <div className="flex gap-2">
                 <input
@@ -887,8 +1205,8 @@ export default function BilimLingua() {
                   onKeyDown={e => e.key === 'Enter' && sendDialogueReply()}
                   placeholder={
                     activeScen
-                      ? `Ответ по сценарию «${activeScen.title_ky}» на кыргызском...`
-                      : 'Сначала выберите сценарий выше...'
+                      ? tr.replyPlaceholderScen(activeScen.title_ky)
+                      : tr.replyPlaceholderEmpty
                   }
                   className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm dark:text-white"
                 />
@@ -898,7 +1216,7 @@ export default function BilimLingua() {
                   onClick={sendDialogueReply}
                   className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  <Send size={14} /> Отправить
+                  <Send size={14} /> {tr.sendBtn}
                 </button>
               </div>
             </div>
@@ -915,7 +1233,7 @@ export default function BilimLingua() {
                     <input
                       value={vocabQ}
                       onChange={e => setVocabQ(e.target.value)}
-                      placeholder="Поиск по кыргызскому, русскому или английскому слову..."
+                      placeholder={tr.vocabSearchPh}
                       className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm dark:text-white"
                     />
                   </div>
@@ -928,7 +1246,7 @@ export default function BilimLingua() {
                         : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    {flashMode ? '📋 Список' : '🃏 Режим карточек'}
+                    {flashMode ? tr.listModeBtn : tr.flashModeBtn}
                   </button>
                 </div>
 
@@ -945,7 +1263,7 @@ export default function BilimLingua() {
                             : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                         }`}
                       >
-                        {cat === 'all' ? 'Все категории' : String(cat)}
+                        {cat === 'all' ? tr.allCategories : String(cat)}
                       </button>
                     ))}
                   </div>
@@ -967,7 +1285,7 @@ export default function BilimLingua() {
                           }`}
                         >
                           <div className="text-[10px] font-bold uppercase text-slate-400">
-                            {flipped ? 'Перевод' : 'Нажми, чтобы перевернуть'}
+                            {flipped ? tr.translationLabel : tr.tapToFlip}
                           </div>
                           {!flipped ? (
                             <div className="text-base font-extrabold text-slate-900 dark:text-white">{w.ky}</div>
@@ -991,7 +1309,7 @@ export default function BilimLingua() {
                         </div>
                         <button
                           type="button"
-                          title="Озвучить"
+                          title={tr.speakTitle}
                           onClick={() => speakWord(w.ky)}
                           className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-indigo-600 hover:bg-indigo-50 shrink-0"
                         >

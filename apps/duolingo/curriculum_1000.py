@@ -99,7 +99,7 @@ def _infer_topic_from_questions(course_slug: str, default_topic: str, questions:
     elif course_slug == 'kyrgyz':
         if any(k in blob for k in ('сингармонизм', 'көлдө', 'шаарда', 'мектепке', 'окончание')):
             return 'Сингармонизм'
-        if any(k in blob for k in ('саламат', 'байке', 'эжеке', 'ыракмат', 'приветств')):
+        if any(k in blob for k in ('саламат', 'байке', 'эжеке', 'рахмат', 'ыракмат', 'приветств')):
             return 'Приветствия и знакомство'
         if any(k in blob for k in ('ө', 'ү', 'ң', 'носов', 'губн')):
             return 'Ө, Ү, Ң звуки'

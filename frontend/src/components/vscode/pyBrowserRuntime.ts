@@ -309,6 +309,16 @@ export function buildPyodidePreviewDoc(
     }
   }
 
+  const customPyodideUrlRaw =
+    typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_PYODIDE_INDEX_URL
+      ? String((import.meta as any).env.VITE_PYODIDE_INDEX_URL).trim()
+      : ''
+  const customPyodideUrl = customPyodideUrlRaw
+    ? customPyodideUrlRaw.endsWith('/')
+      ? customPyodideUrlRaw
+      : `${customPyodideUrlRaw}/`
+    : ''
+
   const payload = {
     entryName,
     entryCode,
@@ -317,6 +327,7 @@ export function buildPyodidePreviewDoc(
     detectedLibs,
     pkgs: Array.from(pkgsToLoad),
     micropipPkgs: Array.from(micropipPkgs),
+    customPyodideUrl,
     shims: {
       tk: TKINTER_SHIM_PY,
       turtle: TURTLE_SHIM_PY,
@@ -553,7 +564,7 @@ export function buildPyodidePreviewDoc(
     <div id="loader">
       <div class="spin"></div>
       <div id="loader-title">Подготовка Python в браузере</div>
-      <div id="loader-sub">При первом запуске загружаются модули Pyodide (дальше кэшируются браузером).</div>
+      <div id="loader-sub">Загрузка Python-среды (~15–25 МБ, кэшируется в браузере один раз)…</div>
     </div>
     <div id="tk-stage" style="display:none"></div>
     <div id="media-stage" style="display:flex;flex-direction:column;align-items:center;gap:14px;width:100%"></div>
@@ -877,10 +888,28 @@ export function buildPyodidePreviewDoc(
 
   async function main() {
     try {
-      const cdns = [
+      const cdns = [];
+      if (payload.customPyodideUrl) cdns.push(payload.customPyodideUrl);
+      cdns.push(
         'https://cdn.jsdelivr.net/pyodide/v0.27.5/full/',
-        'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/',
-      ];
+        'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/'
+      );
+      let isCached = false;
+      try {
+        if ('caches' in window) {
+          for (const base of cdns) {
+            const hit = await caches.match(base + 'pyodide.js', { ignoreVary: true });
+            if (hit) { isCached = true; break; }
+          }
+        }
+      } catch (e) {}
+      if (isCached) {
+        window.edpSetStatus('Загрузка Python-среды из кэша (0 МБ трафика)…');
+        loaderSub.textContent = 'Загружаем Python из кэша браузера (0 МБ трафика)…';
+      } else {
+        window.edpSetStatus('Загрузка Python-среды (~15–25 МБ, кэшируется один раз)…');
+        loaderSub.textContent = 'Загрузка Python-среды (~15–25 МБ, кэшируется в браузере один раз)…';
+      }
       let baseUrl = null;
       for (const base of cdns) {
         try {
@@ -891,8 +920,8 @@ export function buildPyodidePreviewDoc(
       if (!baseUrl) {
         throw new Error('Не удалось загрузить Pyodide CDN. Проверьте подключение к интернету.');
       }
-      window.edpSetStatus('Инициализация интерпретатора Python...');
-      loaderSub.textContent = 'Запуск Python 3.12 WebAssembly...';
+      window.edpSetStatus(isCached ? 'Инициализация Python (из кэша)…' : 'Инициализация интерпретатора Python…');
+      loaderSub.textContent = isCached ? 'Готово (из кэша), запускаем код…' : 'Запуск Python 3.12 WebAssembly…';
       const pyodide = await loadPyodide({ indexURL: baseUrl });
 
       // 1. Загружаем встроенные браузерные движки tkinter / turtle / pygame / hooks

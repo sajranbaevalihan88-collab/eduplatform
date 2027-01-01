@@ -7,6 +7,7 @@ import {
   Pause, Play, RotateCcw, Sparkles, Target, Compass, SunMedium, Volume2, VolumeX, Tag,
 } from 'lucide-react'
 import { Lab3DContext, Lab3DDragConfig, Lab3DViewport, loadGLB } from './components/Lab3DViewport'
+import { LabLMSBar } from './components/LabLMSBar'
 import { loadCompletedTasks, resetCompletedTasks, saveCompletedTasks } from './components/labStorage'
 import { makeGlowSpriteTexture, makeLabTileTexture, makeProtractorTexture } from './components/labTextures'
 import { isLabMuted, playCannonBoom, playPendulumTick, playTaskSuccess, setLabMuted } from './components/labAudio'
@@ -879,6 +880,14 @@ export default function PhysicsLab3D() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <LabLMSBar
+            labSlug="physics"
+            labTitle="Физическая 3D-лаборатория"
+            tasksCompleted={doneIds.length}
+            totalTasks={10}
+            details={{ exp, planet: planet.id }}
+            theme="auto"
+          />
           <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold">
             Заданий: {doneIds.length} / 10
           </span>

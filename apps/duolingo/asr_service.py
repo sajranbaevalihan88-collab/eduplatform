@@ -3,6 +3,8 @@
 Приоритет движков:
 1. Groq API (`whisper-large-v3-turbo`) — если задан GROQ_API_KEY (0 МБ RAM на Render, ~0.4с).
 2. Локальный `nineninesix/kyrgyz-whisper-small` (если локально установлены `torch`, `transformers`, `av`).
+3. Graceful fallback: возвращает `{ok: False, fallback: 'browser_asr', ...}` чтобы фронтенд
+   плавно переключился на Web Speech Recognition без 500/503 ошибок.
 """
 import difflib
 import io
@@ -52,13 +54,14 @@ _EN_CONTRACTIONS = {
 
 
 def _normalize_text(text: str) -> str:
-    cleaned = re.sub(r"[^\w\sөүңӨҮҢ'’]", ' ', str(text or '').lower()).replace('’', "'")
+    cleaned = re.sub(r"[^\w\sөүңӨҮҢ'’]", ' ', str(text or '').lower()).replace('’', "'").replace('ё', 'е')
     words = [_EN_CONTRACTIONS.get(w, w) for w in cleaned.split()]
     return ' '.join(' '.join(words).split())
 
 
 def _phonetic_ky(text: str) -> str:
     s = _normalize_text(text)
+    s = re.sub(r'\bыракмат(\w*)', r'рахмат\1', s)
     return s.replace('х', 'к').replace('қ', 'к').replace('ғ', 'г').replace('ә', 'а').replace('ұ', 'у').replace('і', 'и')
 
 
@@ -232,22 +235,32 @@ def _transcribe_groq(audio_bytes: bytes, filename: str, lang: str, api_key: str)
 
 
 def transcribe_and_evaluate(audio_bytes: bytes, filename: str, lang: str, target_text: str) -> Dict[str, Any]:
+    norm_lang = 'en' if str(lang or '').strip().lower().startswith('en') else 'ky'
     api_key = (os.environ.get('GROQ_API_KEY') or '').strip()
+    groq_error = None
+
     if api_key:
         try:
-            transcript = _transcribe_groq(audio_bytes, filename, lang, api_key)
+            transcript = _transcribe_groq(audio_bytes, filename, norm_lang, api_key)
             res = evaluate_speech(transcript, target_text)
+            res['ok'] = True
             res['engine'] = 'groq-whisper-large-v3-turbo'
             return res
-        except Exception:
-            pass
+        except Exception as exc:
+            groq_error = str(exc)
 
     try:
-        transcript = _transcribe_local_kyrgyz_whisper(audio_bytes, lang)
+        transcript = _transcribe_local_kyrgyz_whisper(audio_bytes, norm_lang)
         res = evaluate_speech(transcript, target_text)
+        res['ok'] = True
         res['engine'] = 'nineninesix/kyrgyz-whisper-small'
         return res
-    except ImportError:
-        raise RuntimeError(
-            'На сервере не задан GROQ_API_KEY для проверки речи — нажмите «Не могу говорить сейчас» или добавьте GROQ_API_KEY.'
-        )
+    except (ImportError, OSError, RuntimeError, ValueError) as exc:
+        reason = 'GROQ_API_KEY not configured' if not api_key else f'Server ASR unavailable: {groq_error or exc}'
+        return {
+            'ok': False,
+            'fallback': 'browser_asr',
+            'lang': norm_lang,
+            'target_text': target_text,
+            'reason': reason,
+        }

@@ -117,17 +117,45 @@ class Enrollment(models.Model):
 
 
 class Assignment(models.Model):
-    KIND_CHOICES = [('lesson', 'Урок'), ('test', 'Тест'), ('manual', 'Ручная колонка'),
-                    ('link', 'Ссылка/видео'), ('write', 'Письменное задание')]
+    KIND_CHOICES = [
+        ('lesson', 'Урок'),
+        ('test', 'Тест'),
+        ('manual', 'Ручная колонка'),
+        ('link', 'Ссылка/видео'),
+        ('write', 'Письменное задание'),
+        ('lab3d', '3D-лаборатория / Симулятор'),
+        ('duo', 'Интерактивный курс'),
+        ('code', 'Задача по коду'),
+    ]
+    LAB3D_TITLES = {
+        'physics': 'Физическая 3D-лаборатория',
+        'circuit': 'Электрическая цепь 3D',
+        'chemistry': 'Химическая 3D-лаборатория',
+        'tree': 'Строение дерева 3D',
+        'cell': 'Строение клетки 3D',
+        'earth': 'Земля, Вулкан и Тектоника 3D',
+        'economy': 'Симулятор государства 3D',
+        'computer': 'Устройство компьютера 3D',
+        'solar': 'Солнечная система 3D',
+        'math': '3D-Геометрия и развёртки',
+        'president-sim': 'Симулятор Президента',
+    }
+    DUO_TITLES = {
+        'kyrgyz': 'Интерактивный курс: Кыргызский язык',
+        'english': 'Интерактивный курс: Английский язык',
+        'python': 'Интерактивный курс: Python',
+    }
     classroom = models.ForeignKey(Classroom, on_delete=models.CASCADE, related_name='assignments')
-    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
     lesson = models.ForeignKey('lessons.Lesson', on_delete=models.SET_NULL, null=True, blank=True, related_name='assignments')
     test = models.ForeignKey('assessments.Test', on_delete=models.SET_NULL, null=True, blank=True, related_name='assignments')
     instructions = models.TextField(blank=True)
     deadline = models.DateTimeField(null=True, blank=True)
     max_score = models.PositiveIntegerField(default=100)
-    manual_title = models.CharField(max_length=300, blank=True, help_text="Название для link/write/manual — колонки журнала")
+    manual_title = models.CharField(max_length=300, blank=True, help_text="Название для link/write/manual/lab3d/duo/code — колонки журнала")
     url = models.URLField(max_length=500, blank=True, default='', help_text="Ссылка для kind=link: YouTube, видео, материал")
+    target_slug = models.CharField(max_length=80, blank=True, default='', help_text="Slug 3D-лаборатории, интерактивного курса или языка/задачи кода")
+    target_config = models.JSONField(default=dict, blank=True, help_text="Дополнительная конфигурация интерактивного задания")
     # Привязка задания к теме учебной программы (apps.school.Topic) —
     # через неё считаются «прогресс по темам» и экспорт журнала
     topic = models.ForeignKey('school.Topic', on_delete=models.SET_NULL, null=True, blank=True,
@@ -150,6 +178,12 @@ class Assignment(models.Model):
     def title(self):
         if self.kind in ('manual', 'link', 'write'):
             return self.manual_title or 'Задание'
+        if self.kind == 'lab3d':
+            return self.manual_title or self.LAB3D_TITLES.get(self.target_slug, '3D-лаборатория')
+        if self.kind == 'duo':
+            return self.manual_title or self.DUO_TITLES.get(self.target_slug, 'Интерактивный курс')
+        if self.kind == 'code':
+            return self.manual_title or 'Задача по коду'
         if self.kind == 'lesson' and self.lesson:
             return self.lesson.title
         if self.kind == 'test' and self.test:
@@ -170,6 +204,10 @@ class Submission(models.Model):
     mark = models.CharField(max_length=8, blank=True, default='')
     # Текстовый ответ ученика (kind=write: «реши и напиши»)
     answer = models.TextField(blank=True, default='')
+    attachments = models.JSONField(
+        default=list, blank=True,
+        help_text='Прикреплённые фото тетради / файлы: [{url, name, mime, size}]'
+    )
     attempt = models.ForeignKey('assessments.TestAttempt', on_delete=models.SET_NULL, null=True, blank=True, related_name='submissions')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -219,3 +257,35 @@ class AnnouncementComment(models.Model):
 
     def __str__(self):
         return f"{self.author}: {self.text[:40]}"
+
+
+class LabCompletion(models.Model):
+    """Результат прохождения 3D-лаборатории или симулятора учеником."""
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='lab_completions',
+    )
+    lab_slug = models.CharField(max_length=64)
+    lab_title = models.CharField(max_length=200)
+    score = models.PositiveSmallIntegerField(default=100)
+    max_score = models.PositiveSmallIntegerField(default=100)
+    tasks_completed = models.PositiveSmallIntegerField(default=0)
+    total_tasks = models.PositiveSmallIntegerField(default=0)
+    duration_sec = models.PositiveIntegerField(default=0)
+    details = models.JSONField(default=dict, blank=True)
+    completed_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'lab_slug'], name='uniq_lab_completion_user_slug'),
+        ]
+        indexes = [
+            models.Index(fields=['user', '-updated_at'], name='labc_user_upd_idx'),
+            models.Index(fields=['lab_slug', '-updated_at'], name='labc_slug_upd_idx'),
+        ]
+
+    def __str__(self):
+        return f"{self.user} — {self.lab_slug}: {self.score}/{self.max_score}"

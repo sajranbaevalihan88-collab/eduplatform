@@ -9,6 +9,7 @@ import {
 import { Lab3DContext, Lab3DViewport, loadGLB } from './components/Lab3DViewport'
 import { GuidedTourCard, TourStep } from './components/GuidedTourCard'
 import { loadCompletedTasks, resetCompletedTasks, saveCompletedTasks } from './components/labStorage'
+import { LabLMSBar } from './components/LabLMSBar'
 import { makeGlowSpriteTexture } from './components/labTextures'
 import { isLabMuted, playBulbClick, playLiquidPour, playTaskSuccess, setLabMuted } from './components/labAudio'
 
@@ -593,7 +594,16 @@ export default function CellLab3D() {
           })}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <LabLMSBar
+            labSlug="cell"
+            labTitle="Строение клетки 3D"
+            tasksCompleted={doneIds.length}
+            totalTasks={tasks.length}
+            details={{ cellKind }}
+            theme="dark"
+            compact
+          />
           <button
             type="button"
             data-testid="cell-tour-btn"

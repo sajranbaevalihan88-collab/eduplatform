@@ -258,6 +258,69 @@ class PresentationViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
         resp['Content-Disposition'] = f"attachment; filename=\"presentation.pptx\"; filename*=UTF-8''{quote(safe_fname + '.pptx')}"
         return resp
 
+    @action(detail=False, methods=['post'], url_path='export-html', permission_classes=[permissions.IsAuthenticated], throttle_classes=[throttling.UserRateThrottle])
+    def export_html_payload(self, request):
+        """POST /api/presentations/export-html/ — автономный офлайн HTML прямо из редактора."""
+        from urllib.parse import quote
+        import logging
+        from .services.html_export import build_slides_html
+
+        title = str(request.data.get('title') or 'Презентация').strip() or 'Презентация'
+        description = str(request.data.get('description') or '').strip()
+        slides_data = request.data.get('slides')
+        if not isinstance(slides_data, list):
+            return Response({'error': 'slides должен быть списком'}, status=400)
+        if len(slides_data) > 150:
+            return Response({'error': 'Слишком много слайдов (макс 150)'}, status=400)
+        author = (f'{request.user.first_name} {request.user.last_name}').strip() or request.user.username
+        try:
+            html_str = build_slides_html(title=title, slides_data=slides_data, description=description, author=author)
+        except Exception:
+            logging.getLogger(__name__).exception('export_html_payload failed')
+            return Response({'error': 'Ошибка экспорта HTML'}, status=500)
+        safe_fname = re.sub(r'[\\/:*?"<>|\r\n]+', '_', title)[:80].strip() or 'presentation'
+        resp = HttpResponse(html_str.encode('utf-8'), content_type='text/html; charset=utf-8')
+        resp['Content-Disposition'] = (
+            f"attachment; filename=\"presentation.html\"; filename*=UTF-8''{quote(safe_fname + '.html')}"
+        )
+        resp['X-Content-Type-Options'] = 'nosniff'
+        return resp
+
+    @action(detail=True, methods=['get'], url_path='export-html', permission_classes=[permissions.AllowAny])
+    def export_html(self, request, pk=None):
+        """GET /api/presentations/<id>/export-html/ — скачать автономный офлайн HTML-файл презентации."""
+        from urllib.parse import quote
+        import logging
+        from .services.html_export import build_presentation_html
+
+        pres = self.get_object()
+        user = request.user
+        is_staff_or_admin = bool(
+            user and user.is_authenticated and (user.is_staff or getattr(user, 'role', None) == 'admin')
+        )
+        is_owner = bool(user and user.is_authenticated and pres.owner_id is not None and pres.owner_id == user.id)
+        is_public_lesson = bool(
+            pres.is_lesson_private
+            and pres.lesson_id is not None
+            and getattr(pres.lesson, 'is_published', False)
+            and (getattr(pres.lesson, 'is_public', False) or (user and user.is_authenticated))
+        )
+        if not (pres.is_public or is_owner or is_staff_or_admin or is_public_lesson):
+            return Response({'error': 'Нет доступа к приватной презентации'}, status=403)
+
+        try:
+            html_str = build_presentation_html(pres)
+        except Exception:
+            logging.getLogger(__name__).exception('export_html failed pres=%s', pres.id)
+            return Response({'error': 'Ошибка экспорта HTML'}, status=500)
+        safe_fname = re.sub(r'[\\/:*?"<>|\r\n]+', '_', pres.title or 'presentation')[:80].strip() or 'presentation'
+        resp = HttpResponse(html_str.encode('utf-8'), content_type='text/html; charset=utf-8')
+        resp['Content-Disposition'] = (
+            f"attachment; filename=\"presentation.html\"; filename*=UTF-8''{quote(safe_fname + '.html')}"
+        )
+        resp['X-Content-Type-Options'] = 'nosniff'
+        return resp
+
 class SlideViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
     queryset = Slide.objects.select_related('presentation', 'presentation__lesson').all()
     serializer_class = SlideSerializer

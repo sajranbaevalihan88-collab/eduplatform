@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { Lab3DContext, Lab3DViewport, loadGLB } from './components/Lab3DViewport'
 import { loadCompletedTasks, saveCompletedTasks } from './components/labStorage'
+import { LabLMSBar } from './components/LabLMSBar'
 import { makeVolcanicSmokeTexture } from './components/labTextures'
 import { isLabMuted, playBulbClick, playTaskSuccess, setLabMuted } from './components/labAudio'
 import {
@@ -426,6 +427,15 @@ export default function StateSimLab3D() {
 
         {/* Time & Sandbox Controls */}
         <div className="flex items-center gap-1.5 flex-wrap">
+          <LabLMSBar
+            labSlug="economy"
+            labTitle="Симулятор государства 3D"
+            tasksCompleted={doneIds.length}
+            totalTasks={tasks.length}
+            details={{ year: yr, quarter: qNum }}
+            theme="dark"
+            compact
+          />
           <button
             type="button"
             data-testid="sim-sandbox-toggle"

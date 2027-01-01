@@ -15,13 +15,18 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError as _VE
 from django.db.models import Avg, Count, Q
 from django.utils import timezone
-from rest_framework import permissions, status
+from rest_framework import permissions, serializers as drf_serializers, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
 from .models import ParentLink
 from .permissions import IsAdmin
-from .serializers import UserSerializer
+from .serializers import (
+    UserSerializer,
+    _clean_person_name,
+    normalize_and_validate_email,
+    validate_telegram_chat_id_value,
+)
 
 User = get_user_model()
 _USERNAME_VALIDATOR = UnicodeUsernameValidator()
@@ -451,7 +456,13 @@ def admin_users_list_view(request):
 
     if q:
         qs = qs.filter(
-            Q(username__icontains=q) | Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(email__icontains=q)
+            Q(username__icontains=q)
+            | Q(first_name__icontains=q)
+            | Q(last_name__icontains=q)
+            | Q(email__icontains=q)
+            | Q(grade__icontains=q)
+            | Q(school_name__icontains=q)
+            | Q(region__icontains=q)
         )
     if role == 'admin':
         qs = qs.filter(Q(role='admin') | Q(is_staff=True) | Q(is_superuser=True))
@@ -477,6 +488,10 @@ def admin_users_list_view(request):
             'first_name': u.first_name or '',
             'last_name': u.last_name or '',
             'email': u.email or '',
+            'grade': u.grade or '',
+            'school_name': u.school_name or '',
+            'region': u.region or '',
+            'telegram_chat_id': u.telegram_chat_id or '',
             'role': u.role,
             'is_active': u.is_active,
             'is_staff': u.is_staff,
@@ -500,6 +515,11 @@ def admin_user_create_view(request):
     raw_p = request.data.get('password')
     raw_fn = request.data.get('first_name') or ''
     raw_ln = request.data.get('last_name') or ''
+    raw_email = request.data.get('email') or ''
+    raw_grade = request.data.get('grade') or ''
+    raw_school = request.data.get('school_name') or ''
+    raw_region = request.data.get('region') or ''
+    raw_tg = request.data.get('telegram_chat_id') or ''
     raw_role = (request.data.get('role') or 'student').strip()
 
     if not isinstance(raw_u, str) or not isinstance(raw_p, str):
@@ -518,16 +538,32 @@ def admin_user_create_view(request):
     if User.objects.filter(username__iexact=username).exists():
         return Response({'error': 'Этот логин уже занят'}, status=status.HTTP_400_BAD_REQUEST)
     try:
-        validate_password(raw_p, user=User(username=username, first_name=str(raw_fn)[:150]))
+        email = normalize_and_validate_email(str(raw_email))
+        first_name = _clean_person_name(str(raw_fn), 'Имя', max_len=150)
+        last_name = _clean_person_name(str(raw_ln), 'Фамилия', max_len=150)
+        grade = _clean_person_name(str(raw_grade), 'Класс', max_len=16)
+        school_name = _clean_person_name(str(raw_school), 'Школа', max_len=160)
+        region = _clean_person_name(str(raw_region), 'Область / город', max_len=80)
+        telegram_chat_id = validate_telegram_chat_id_value(str(raw_tg))
+    except drf_serializers.ValidationError as exc:
+        detail = exc.detail[0] if isinstance(exc.detail, list) else exc.detail
+        return Response({'error': str(detail)}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        validate_password(raw_p, user=User(username=username, email=email, first_name=first_name))
     except _VE as e:
         return Response({'error': ' '.join(getattr(e, 'messages', [str(e)]))}, status=status.HTTP_400_BAD_REQUEST)
 
     u = User.objects.create_user(
         username=username,
+        email=email,
         password=raw_p,
         role=raw_role,
-        first_name=str(raw_fn).strip()[:150],
-        last_name=str(raw_ln).strip()[:150],
+        first_name=first_name,
+        last_name=last_name,
+        grade=grade,
+        school_name=school_name,
+        region=region,
+        telegram_chat_id=telegram_chat_id,
         is_staff=(raw_role == 'admin'),
     )
     record_admin_audit(request.user, 'create_user', u.username, f'Роль: {raw_role}')
@@ -578,9 +614,40 @@ def admin_user_update_view(request, user_id: int):
             target.is_active = new_active
             changes.append('разблокирован' if new_active else 'заблокирован (бан)')
 
-    for field in ('first_name', 'last_name', 'email'):
+    if 'email' in data and isinstance(data['email'], str):
+        try:
+            new_email = normalize_and_validate_email(data['email'], exclude_user_id=target.pk)
+        except drf_serializers.ValidationError as exc:
+            detail = exc.detail[0] if isinstance(exc.detail, list) else exc.detail
+            return Response({'error': str(detail)}, status=status.HTTP_400_BAD_REQUEST)
+        if target.email != new_email:
+            target.email = new_email
+            changes.append('email обновлён')
+
+    if 'telegram_chat_id' in data and isinstance(data['telegram_chat_id'], str):
+        try:
+            new_tg = validate_telegram_chat_id_value(data['telegram_chat_id'])
+        except drf_serializers.ValidationError as exc:
+            detail = exc.detail[0] if isinstance(exc.detail, list) else exc.detail
+            return Response({'error': str(detail)}, status=status.HTTP_400_BAD_REQUEST)
+        if target.telegram_chat_id != new_tg:
+            target.telegram_chat_id = new_tg
+            changes.append('telegram_chat_id обновлён')
+
+    field_specs = (
+        ('first_name', 'Имя', 150),
+        ('last_name', 'Фамилия', 150),
+        ('grade', 'Класс', 16),
+        ('school_name', 'Школа', 160),
+        ('region', 'Область / город', 80),
+    )
+    for field, label, max_len in field_specs:
         if field in data and isinstance(data[field], str):
-            val = data[field].strip()[:150]
+            try:
+                val = _clean_person_name(data[field], label, max_len=max_len)
+            except drf_serializers.ValidationError as exc:
+                detail = exc.detail[0] if isinstance(exc.detail, list) else exc.detail
+                return Response({'error': str(detail)}, status=status.HTTP_400_BAD_REQUEST)
             if getattr(target, field) != val:
                 setattr(target, field, val)
                 changes.append(f'{field} обновлён')
@@ -610,6 +677,10 @@ def admin_user_update_view(request, user_id: int):
             'first_name': target.first_name or '',
             'last_name': target.last_name or '',
             'email': target.email or '',
+            'grade': target.grade or '',
+            'school_name': target.school_name or '',
+            'region': target.region or '',
+            'telegram_chat_id': target.telegram_chat_id or '',
             'role': target.role,
             'is_active': target.is_active,
             'is_staff': target.is_staff,

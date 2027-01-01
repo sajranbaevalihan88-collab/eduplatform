@@ -1,12 +1,50 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import client from '../api/client'
 import { toast } from '../context/UIContext'
 import { useLang } from '../context/LangContext'
-import { Medal, FolderKanban, TrendingUp, Star, Printer, Plus, Trash2, User as UserIcon, ChevronRight, X, FileText, Paperclip, Eye, Download, Loader2 } from 'lucide-react'
+import { Medal, FolderKanban, TrendingUp, Star, Printer, Plus, Trash2, User as UserIcon, ChevronRight, X, FileText, Paperclip, Eye, Download, Loader2, FlaskConical, Clock } from 'lucide-react'
 import PdfModal from '../components/PdfModal'
 
-type Work = { assignment_id: number; title: string; kind: string; classroom: string; topic: string; score: number | null; max_score: number; pct: number | null; answer?: string; url?: string; submitted_at: string }
+const PF_LAB_TXT = {
+  ru: {
+    title: '3D-лаборатории и симуляции',
+    summary: (done: number, total: number, avg: number) => `Пройдено ${done} из ${total} · средний балл ${avg}%`,
+    statLabel: '3D-лабораторий',
+    tasks: 'заданий',
+    open: 'Открыть',
+    attachments: (n: number) => `📎 Прикреплено файлов: ${n}`,
+  },
+  kg: {
+    title: '3D-лабораториялар жана симуляциялар',
+    summary: (done: number, total: number, avg: number) => `${total} ичинен ${done} өтүлдү · орточо балл ${avg}%`,
+    statLabel: '3D-лаборатория',
+    tasks: 'тапшырма',
+    open: 'Ачуу',
+    attachments: (n: number) => `📎 Тиркелген файлдар: ${n}`,
+  },
+  en: {
+    title: '3D Labs & Simulations',
+    summary: (done: number, total: number, avg: number) => `Completed ${done} of ${total} · avg ${avg}%`,
+    statLabel: '3D Labs',
+    tasks: 'tasks',
+    open: 'Open',
+    attachments: (n: number) => `📎 Attached files: ${n}`,
+  },
+} as const
+
+function labRouteFor(slug: string): string {
+  return slug === 'president-sim' ? '/games/president-sim' : `/labs-3d/${slug}`
+}
+
+function fmtLabDur(sec: number): string {
+  if (!sec || sec <= 0) return '—'
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  return m > 0 ? `${m}м ${s}с` : `${s}с`
+}
+
+type Work = { assignment_id: number; title: string; kind: string; classroom: string; topic: string; score: number | null; max_score: number; pct: number | null; answer?: string; attachments?: Array<{ url: string; name: string; mime: string; size: number }>; url?: string; submitted_at: string }
 type Ach = { id: number; title: string; kind: string; description: string; event_date: string | null; added_by_name: string; created_at: string; file?: string | null; file_name?: string; is_image?: boolean; is_pdf?: boolean }
 type Student = { id: number; username: string; first_name: string; classes?: string[] }
 type TopicRow = { topic_id: number; title: string; pct: number; status: string; subject_name?: string; grade?: string; criteria?: string; kr_grade?: number }
@@ -15,11 +53,31 @@ type LinguaSummary = {
   ky_best_band: number | null; ky_cefr: string | null
   lessons_completed: number; essays_evaluated: number; total_attempts: number; target_band: number
 }
+type LabItem = {
+  id: number
+  lab_slug: string
+  lab_title: string
+  score: number
+  max_score: number
+  pct: number
+  tasks_completed: number
+  total_tasks: number
+  duration_sec: number
+  completed_at: string
+  updated_at: string
+}
+type LabsSummary = {
+  completed_count: number
+  total_available: number
+  avg_pct: number
+  items: LabItem[]
+}
 type Data = {
   username: string; first_name: string; is_self: boolean; diag_avg: number | null
   progress?: { topics?: TopicRow[]; mastered?: TopicRow[]; gaps?: TopicRow[]; diagnostics?: any[] }
   works: Work[]; achievements: Ach[]
   lingua_summary?: LinguaSummary | null
+  labs_summary?: LabsSummary | null
 }
 
 const KIND_META: Record<string, { emoji: string; tKey: string }> = {
@@ -37,7 +95,8 @@ const FILE_OK = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'pdf']
 const FILE_MAX = 8 * 1024 * 1024
 
 export default function Portfolio() {
-  const { t } = useLang()
+  const { t, lang } = useLang()
+  const lt = PF_LAB_TXT[lang] || PF_LAB_TXT.ru
   const [params, setParams] = useSearchParams()
   const [data, setData] = useState<Data | null>(null)
   const [people, setPeople] = useState<any[]>([])       // чьё портфолио можно открыть (учитель/админ)
@@ -317,7 +376,7 @@ export default function Portfolio() {
           <div className="text-lg font-bold dark:text-white" data-testid="pf-name">{data.first_name || data.username}</div>
           <div className="text-xs text-slate-400">{data.username}</div>
         </div>
-        <div className="w-full sm:w-auto grid grid-cols-3 gap-2 sm:gap-3 text-center pt-2 sm:pt-0 border-t sm:border-t-0 dark:border-slate-800">
+        <div className="w-full sm:w-auto grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 text-center pt-2 sm:pt-0 border-t sm:border-t-0 dark:border-slate-800">
           <div>
             <div className="text-xl font-bold text-emerald-600" data-testid="pf-count-mastered">{mastered.length || 0}</div>
             <div className="text-[11px] text-slate-400">{t('pf_topics_mastered')}</div>
@@ -327,11 +386,66 @@ export default function Portfolio() {
             <div className="text-[11px] text-slate-400">{t('pf_works')}</div>
           </div>
           <div>
+            <div className="text-xl font-bold text-cyan-600 dark:text-cyan-400" data-testid="pf-count-labs">{data.labs_summary?.completed_count || 0}</div>
+            <div className="text-[11px] text-slate-400">{lt.statLabel}</div>
+          </div>
+          <div>
             <div className="text-xl font-bold text-amber-600" data-testid="pf-count-ach">{data.achievements.length}</div>
             <div className="text-[11px] text-slate-400">{t('pf_ach')}</div>
           </div>
         </div>
       </div>
+
+      {/* Пройденные 3D-лаборатории и симуляции */}
+      {data.labs_summary && data.labs_summary.items.length > 0 && (
+        <div
+          data-testid="pf-labs-card"
+          className="bg-gradient-to-r from-cyan-50/80 via-indigo-50/70 to-emerald-50/70 dark:from-cyan-950/30 dark:via-indigo-950/30 dark:to-emerald-950/30 rounded-2xl border border-cyan-200/80 dark:border-cyan-800/60 p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+              <FlaskConical size={16} className="text-cyan-600 dark:text-cyan-400" />
+              {lt.title}
+            </h2>
+            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              {lt.summary(data.labs_summary.completed_count, data.labs_summary.total_available, data.labs_summary.avg_pct)}
+            </span>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-2.5">
+            {data.labs_summary.items.map((lc) => (
+              <div
+                key={lc.id}
+                data-testid={`pf-lab-${lc.lab_slug}`}
+                className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="font-bold text-sm text-slate-900 dark:text-white truncate">{lc.lab_title}</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2 mt-0.5">
+                    {lc.total_tasks > 0 && (
+                      <span>{lc.tasks_completed}/{lc.total_tasks} {lt.tasks}</span>
+                    )}
+                    <span className="inline-flex items-center gap-0.5">
+                      <Clock size={11} /> {fmtLabDur(lc.duration_sec)}
+                    </span>
+                    <span>{new Date(lc.updated_at || lc.completed_at).toLocaleDateString()}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs">
+                    ✓ {lc.pct}%
+                  </span>
+                  <Link
+                    to={labRouteFor(lc.lab_slug)}
+                    className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-slate-700 dark:text-slate-200 text-xs font-semibold print:hidden"
+                  >
+                    {lt.open}
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Языковые сертификаты и результаты BilimLingua / IELTS */}
       {data.lingua_summary && (
@@ -536,6 +650,11 @@ export default function Portfolio() {
                 <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
                   <span className="text-[10px] uppercase font-bold text-indigo-600 block mb-0.5">Работа ученика:</span>
                   {w.answer}
+                </div>
+              )}
+              {w.attachments && w.attachments.length > 0 && (
+                <div className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                  {lt.attachments(w.attachments.length)}
                 </div>
               )}
               {w.url && (

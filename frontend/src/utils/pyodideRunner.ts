@@ -1,6 +1,13 @@
 /**
  * In-browser Python execution sandbox via Pyodide (WebAssembly).
  * Zero server load, 100% isolated from backend.
+ *
+ * Rural mobile-traffic safeguards:
+ * - NEVER auto-loads on import or page mount; loads strictly on explicit user action.
+ * - Supports self-hosted / local school mirror via `VITE_PYODIDE_INDEX_URL` env var
+ *   with graceful fallback to jsDelivr CDN.
+ * - Reports human-friendly loading status via `onStatus` callback & subscribers
+ *   (including cache detection when Service Worker already cached Pyodide for 0 MB repeat runs).
  */
 
 export interface CodeTestCase {
@@ -28,33 +35,178 @@ export interface CodeRunResult {
   results: TestCaseResult[]
 }
 
+export type PyodideStatusStage =
+  | 'idle'
+  | 'loading_script'
+  | 'initializing'
+  | 'ready'
+  | 'ready_cached'
+  | 'error'
+
+export interface PyodideStatusUpdate {
+  stage: PyodideStatusStage
+  message: string
+  fromCache?: boolean
+}
+
+export type PyodideStatusCallback = (update: PyodideStatusUpdate) => void
+
+export interface GetPyodideOptions {
+  onStatus?: PyodideStatusCallback
+}
+
 declare global {
   interface Window {
     loadPyodide?: (opts?: { indexURL?: string }) => Promise<any>
   }
 }
 
-const PYODIDE_CDN = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/'
-let pyodidePromise: Promise<any> | null = null
+const DEFAULT_PYODIDE_CDN = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/'
 
-export async function getPyodide(): Promise<any> {
-  if (pyodidePromise) return pyodidePromise
+let pyodidePromise: Promise<any> | null = null
+let pyodideReadyInstance: any = null
+let lastStatus: PyodideStatusUpdate = { stage: 'idle', message: '' }
+const statusSubscribers = new Set<PyodideStatusCallback>()
+
+export function getPyodideIndexUrl(): string {
+  const raw =
+    typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_PYODIDE_INDEX_URL
+      ? String((import.meta as any).env.VITE_PYODIDE_INDEX_URL).trim()
+      : ''
+  if (!raw) return DEFAULT_PYODIDE_CDN
+  return raw.endsWith('/') ? raw : `${raw}/`
+}
+
+export function isPyodideReady(): boolean {
+  return Boolean(pyodideReadyInstance)
+}
+
+export function getPyodideStatus(): PyodideStatusUpdate {
+  return lastStatus
+}
+
+export function subscribePyodideStatus(cb: PyodideStatusCallback): () => void {
+  statusSubscribers.add(cb)
+  return () => {
+    statusSubscribers.delete(cb)
+  }
+}
+
+function notifyStatus(update: PyodideStatusUpdate, onStatus?: PyodideStatusCallback): void {
+  lastStatus = update
+  if (onStatus) {
+    try {
+      onStatus(update)
+    } catch {}
+  }
+  statusSubscribers.forEach((fn) => {
+    try {
+      fn(update)
+    } catch {}
+  })
+}
+
+async function isPyodideScriptCached(indexURL: string): Promise<boolean> {
+  try {
+    if (typeof window === 'undefined' || !('caches' in window)) return false
+    const hit = await caches.match(`${indexURL}pyodide.js`, { ignoreVary: true })
+    return Boolean(hit)
+  } catch {
+    return false
+  }
+}
+
+function loadPyodideScript(indexURL: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = `${indexURL}pyodide.js`
+    script.async = true
+    script.crossOrigin = 'anonymous'
+    script.onload = () => resolve()
+    script.onerror = () => reject(new Error('Не удалось загрузить Pyodide (проверьте интернет)'))
+    document.head.appendChild(script)
+  })
+}
+
+export async function getPyodide(opts?: GetPyodideOptions): Promise<any> {
+  const onStatus = opts?.onStatus
+
+  if (pyodideReadyInstance) {
+    notifyStatus({ stage: 'ready_cached', message: 'Готово (из кэша)', fromCache: true }, onStatus)
+    return pyodideReadyInstance
+  }
+
+  if (pyodidePromise) {
+    if (lastStatus.stage !== 'idle') notifyStatus(lastStatus, onStatus)
+    const py = await pyodidePromise
+    notifyStatus({ stage: 'ready_cached', message: 'Готово (из кэша)', fromCache: true }, onStatus)
+    return py
+  }
+
+  const primaryIndexUrl = getPyodideIndexUrl()
+  const fallbackIndexUrl = primaryIndexUrl !== DEFAULT_PYODIDE_CDN ? DEFAULT_PYODIDE_CDN : null
+
   pyodidePromise = (async () => {
+    let activeIndexUrl = primaryIndexUrl
+    const cached = await isPyodideScriptCached(activeIndexUrl)
+
+    notifyStatus(
+      {
+        stage: 'loading_script',
+        message: cached
+          ? 'Загрузка Python-среды из кэша браузера (0 МБ трафика)…'
+          : 'Загрузка Python-среды (~15–25 МБ, кэшируется в браузере один раз)…',
+        fromCache: cached,
+      },
+      onStatus,
+    )
+
     if (!window.loadPyodide) {
-      await new Promise<void>((resolve, reject) => {
-        const script = document.createElement('script')
-        script.src = `${PYODIDE_CDN}pyodide.js`
-        script.async = true
-        script.onload = () => resolve()
-        script.onerror = () => reject(new Error('Не удалось загрузить Pyodide (проверьте интернет)'))
-        document.head.appendChild(script)
-      })
+      try {
+        await loadPyodideScript(activeIndexUrl)
+      } catch (primaryErr) {
+        if (!fallbackIndexUrl) throw primaryErr
+        activeIndexUrl = fallbackIndexUrl
+        await loadPyodideScript(activeIndexUrl)
+      }
     }
-    return window.loadPyodide!({ indexURL: PYODIDE_CDN })
-  })().catch((e) => {
+
+    notifyStatus(
+      {
+        stage: 'initializing',
+        message: cached
+          ? 'Инициализация Python (из кэша)…'
+          : 'Инициализация Python-интерпретатора (~15–25 МБ, сохраняется в кэш)…',
+        fromCache: cached,
+      },
+      onStatus,
+    )
+
+    const py = await window.loadPyodide!({ indexURL: activeIndexUrl })
+    pyodideReadyInstance = py
+
+    notifyStatus(
+      {
+        stage: cached ? 'ready_cached' : 'ready',
+        message: cached ? 'Готово (из кэша)' : 'Готово (кэшировано в браузере)',
+        fromCache: cached,
+      },
+      onStatus,
+    )
+    return py
+  })().catch((e: any) => {
     pyodidePromise = null
+    pyodideReadyInstance = null
+    notifyStatus(
+      {
+        stage: 'error',
+        message: e?.message || 'Не удалось загрузить Python-среду',
+      },
+      onStatus,
+    )
     throw e
   })
+
   return pyodidePromise
 }
 
@@ -164,8 +316,9 @@ export async function runPythonChallenge(
   functionName: string,
   visibleTests: CodeTestCase[],
   hiddenTests: CodeTestCase[],
+  onStatus?: PyodideStatusCallback,
 ): Promise<CodeRunResult> {
-  const py = await getPyodide()
+  const py = await getPyodide({ onStatus })
   if (!harnessLoaded) {
     await py.runPythonAsync(HARNESS_PY)
     harnessLoaded = true
@@ -179,8 +332,11 @@ export async function runPythonChallenge(
   return JSON.parse(String(raw))
 }
 
-export async function runSimplePython(code: string): Promise<{ stdout: string; error?: string }> {
-  const py = await getPyodide()
+export async function runSimplePython(
+  code: string,
+  onStatus?: PyodideStatusCallback,
+): Promise<{ stdout: string; error?: string }> {
+  const py = await getPyodide({ onStatus })
   if (!harnessLoaded) {
     await py.runPythonAsync(HARNESS_PY)
     harnessLoaded = true
@@ -224,4 +380,3 @@ export function explainPythonError(rawError?: string, actual?: string): string {
   }
   return ''
 }
-

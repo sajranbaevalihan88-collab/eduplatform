@@ -1,9 +1,78 @@
+import os
+import re
 from rest_framework import serializers
-from .models import Classroom, Enrollment, Assignment, Submission, Announcement, AnnouncementComment
+from .models import (
+    Classroom, Enrollment, Assignment, Submission,
+    Announcement, AnnouncementComment, LabCompletion,
+)
+
+MAX_SUBMISSION_ATTACHMENTS = 6
+MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
+ALLOWED_ATTACHMENT_MIMES = {
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'application/pdf',
+}
+_EXT_TO_ATTACHMENT_MIME = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.pdf': 'application/pdf',
+}
+_SAFE_MEDIA_URL_RE = re.compile(r'^/(?:api/)?media/[A-Za-z0-9_./-]+$')
+_SAFE_SLUG_RE = re.compile(r'^[a-zA-Z0-9_-]{1,80}$')
+
+
+def validate_attachments(raw):
+    """Валидация списка вложений ДЗ: [{url, name, mime, size}].
+    Разрешены ТОЛЬКО безопасные внутренние /media/... или /api/media/... URL,
+    форматы jpeg/png/webp/pdf, макс 6 файлов на сдачу."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise serializers.ValidationError('attachments должен быть списком файлов')
+    if len(raw) > MAX_SUBMISSION_ATTACHMENTS:
+        raise serializers.ValidationError(f'Максимум {MAX_SUBMISSION_ATTACHMENTS} файлов на одну сдачу')
+    cleaned = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise serializers.ValidationError('Каждый файл должен быть объектом {url, name, mime, size}')
+        url = str(item.get('url') or '').strip()
+        if (
+            not url
+            or len(url) > 500
+            or '//' in url
+            or '\\' in url
+            or '..' in url.split('/')
+            or not _SAFE_MEDIA_URL_RE.match(url)
+        ):
+            raise serializers.ValidationError(
+                'Недопустимый URL вложения: разрешены только внутренние /media/... или /api/media/...'
+            )
+        ext = os.path.splitext(url)[1].lower()
+        inferred_mime = _EXT_TO_ATTACHMENT_MIME.get(ext)
+        if not inferred_mime:
+            raise serializers.ValidationError('Допустимы только файлы JPEG, PNG, WEBP или PDF')
+        mime = str(item.get('mime') or inferred_mime).strip().lower()
+        if mime not in ALLOWED_ATTACHMENT_MIMES:
+            raise serializers.ValidationError('Допустимы только форматы image/jpeg, image/png, image/webp или application/pdf')
+        name = os.path.basename(str(item.get('name') or os.path.basename(url)).strip())[:180] or os.path.basename(url)
+        raw_size = item.get('size', 0)
+        try:
+            size = int(raw_size)
+        except (TypeError, ValueError):
+            size = 0
+        if size < 0 or size > MAX_ATTACHMENT_BYTES:
+            raise serializers.ValidationError('Размер файла не должен превышать 8 МБ')
+        cleaned.append({'url': url, 'name': name, 'mime': mime, 'size': size})
+    return cleaned
 
 
 class ClassroomSerializer(serializers.ModelSerializer):
     owner_name = serializers.CharField(source='owner.username', read_only=True, default='')
+    owner_first_name = serializers.CharField(source='owner.first_name', read_only=True, default='')
     owner_username = serializers.CharField(source='owner.username', read_only=True, default='')
     subject_name = serializers.CharField(source='subject.name', read_only=True, default='')
     members_count = serializers.SerializerMethodField()
@@ -40,7 +109,7 @@ class ClassroomSerializer(serializers.ModelSerializer):
     class Meta:
         model = Classroom
         fields = ['id', 'title', 'description', 'subject', 'subject_name', 'owner', 'owner_name',
-                  'owner_username', 'students', 'invite_code', 'code_fmt', 'color', 'created_at',
+                  'owner_first_name', 'owner_username', 'students', 'invite_code', 'code_fmt', 'color', 'created_at',
                   'members_count', 'assignments_count', 'is_paid', 'price', 'payment_details',
                   'payment_qr', 'my_status', 'pending_count']
         read_only_fields = ['id', 'owner', 'invite_code', 'created_at']
@@ -96,6 +165,7 @@ class AssignmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Assignment
         fields = ['id', 'classroom', 'kind', 'lesson', 'test', 'title', 'object_id', 'manual_title', 'url',
+                  'target_slug', 'target_config',
                   'topic', 'topic_title', 'topic_criteria', 'assigned_to', 'assigned_to_name', 'instructions', 'deadline',
                   'max_score', 'created_at', 'submitted_count', 'graded_count']
         read_only_fields = ['id', 'created_at']
@@ -116,6 +186,8 @@ class AssignmentSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         kind = attrs.get('kind', getattr(self.instance, 'kind', None))
+        if 'target_config' in attrs and attrs['target_config'] is not None and not isinstance(attrs['target_config'], dict):
+            raise serializers.ValidationError({'target_config': 'Ожидается JSON-объект'})
         if kind == 'manual':
             title = str(self._field(attrs, 'manual_title') or '').strip()
             if not title:
@@ -131,6 +203,31 @@ class AssignmentSerializer(serializers.ModelSerializer):
             if not str(self._field(attrs, 'manual_title') or '').strip():
                 raise serializers.ValidationError({'manual_title': 'Назови задание'})
             return attrs
+        if kind == 'lab3d':
+            slug = str(self._field(attrs, 'target_slug') or '').strip().lower()
+            if not slug or not _SAFE_SLUG_RE.match(slug):
+                raise serializers.ValidationError({'target_slug': 'Выбери 3D-лабораторию или симулятор'})
+            attrs['target_slug'] = slug
+            if not str(self._field(attrs, 'manual_title') or '').strip():
+                attrs['manual_title'] = Assignment.LAB3D_TITLES.get(slug, '3D-лаборатория')
+            return attrs
+        if kind == 'duo':
+            slug = str(self._field(attrs, 'target_slug') or '').strip().lower()
+            if not slug or not _SAFE_SLUG_RE.match(slug):
+                raise serializers.ValidationError({'target_slug': 'Выбери интерактивный курс'})
+            attrs['target_slug'] = slug
+            if not str(self._field(attrs, 'manual_title') or '').strip():
+                attrs['manual_title'] = Assignment.DUO_TITLES.get(slug, 'Интерактивный курс')
+            return attrs
+        if kind == 'code':
+            slug = str(self._field(attrs, 'target_slug') or '').strip().lower()
+            if slug and not _SAFE_SLUG_RE.match(slug):
+                raise serializers.ValidationError({'target_slug': 'Некорректный идентификатор задачи по коду'})
+            if slug:
+                attrs['target_slug'] = slug
+            if not str(self._field(attrs, 'manual_title') or '').strip():
+                attrs['manual_title'] = f'Задача по коду ({slug})' if slug else 'Задача по коду'
+            return attrs
         lesson = attrs.get('lesson') or (self.instance.lesson if self.instance else None)
         test = attrs.get('test') or (self.instance.test if self.instance else None)
         if kind == 'lesson' and not lesson:
@@ -138,7 +235,7 @@ class AssignmentSerializer(serializers.ModelSerializer):
         if kind == 'test' and not test:
             raise serializers.ValidationError({'test': 'Выбери тест для задания'})
         if kind not in ('lesson', 'test'):
-            raise serializers.ValidationError({'kind': 'kind: lesson, test, manual, link или write'})
+            raise serializers.ValidationError({'kind': 'kind: lesson, test, manual, link, write, lab3d, duo или code'})
         return attrs
 
 
@@ -149,8 +246,30 @@ class SubmissionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Submission
         fields = ['id', 'assignment', 'student', 'student_name', 'assignment_title',
-                  'status', 'score', 'mark', 'answer', 'attempt', 'created_at', 'updated_at']
+                  'status', 'score', 'mark', 'answer', 'attachments', 'attempt', 'created_at', 'updated_at']
         read_only_fields = ['id', 'student', 'status', 'score', 'attempt', 'created_at', 'updated_at']
+
+    def validate_attachments(self, value):
+        return validate_attachments(value)
+
+
+class LabCompletionSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source='user.username', read_only=True, default='')
+    pct = serializers.SerializerMethodField()
+
+    def get_pct(self, obj):
+        if not obj.max_score:
+            return 100
+        return round((obj.score / obj.max_score) * 100)
+
+    class Meta:
+        model = LabCompletion
+        fields = [
+            'id', 'user', 'username', 'lab_slug', 'lab_title',
+            'score', 'max_score', 'pct', 'tasks_completed', 'total_tasks',
+            'duration_sec', 'details', 'completed_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'user', 'username', 'pct', 'completed_at', 'updated_at']
 
 
 class AnnouncementSerializer(serializers.ModelSerializer):

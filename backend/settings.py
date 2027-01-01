@@ -494,6 +494,26 @@ CODE_ALLOW_PIP_INSTALL = os.environ.get('CODE_ALLOW_PIP_INSTALL', 'False') == 'T
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')
 
+# === Почта (SMTP для продакшена, console-бэкенд в DEBUG без EMAIL_HOST) ===
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '').strip()
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').strip().lower() in ('1', 'true', 'yes')
+EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'False').strip().lower() in ('1', 'true', 'yes')
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '').strip()
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'noreply@eduplatform.kg').strip()
+EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '10'))
+if EMAIL_HOST:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+elif DEBUG:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+else:
+    EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
+
+# === Бесплатные уведомления родителям (Telegram Bot API) и ASR (Groq) ===
+TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '').strip()
+GROQ_API_KEY = os.environ.get('GROQ_API_KEY', '').strip()
+
 # Bootstrap первого админа на прод-базе: пока env BOOTSTRAP_ADMIN_KEY пуст — эндпоинт мёртв (403).
 # Задать ключ → POST /api/auth/bootstrap-admin/ {key, username, password?} → повысить/создать админа
 # → УДАЛИТЬ переменную из env, чтобы эндпоинт навсегда отключился.

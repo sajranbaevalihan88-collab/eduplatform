@@ -1,13 +1,46 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import client from '../api/client'
 import { toast } from '../context/UIContext'
 import { useLang } from '../context/LangContext'
 import { sfx } from '../utils/sfx'
 import {
   MessageSquare, Send, Plus, ChevronLeft, Check, CheckCheck, Trash2,
-  Search, Smile, Zap, Reply, Pencil, Copy, X, ArrowDown, Users, RefreshCw
+  Search, Smile, Zap, Reply, Pencil, Copy, X, ArrowDown, Users, RefreshCw, GraduationCap
 } from 'lucide-react'
+
+const MSG_LOCAL = {
+  ru: {
+    roleStudent: 'Ученик',
+    studentSubtitle: 'Строгий чат: только с преподавателями ваших классов',
+    generalSubtitle: 'Связь: ученик ↔ преподаватель класса · родитель ↔ учитель · администрация',
+    studentNoClassesTitle: 'Пока нет преподавателей для переписки',
+    studentNoClassesHint: 'Вступите в класс по коду, чтобы написать преподавателю',
+    studentJoinBtn: 'Перейти к классам',
+    studentPickPrompt: 'Выберите преподавателя слева, чтобы задать вопрос по уроку или домашнему заданию.',
+    studentSearchPh: 'Поиск преподавателя или класса…',
+  },
+  kg: {
+    roleStudent: 'Окуучу',
+    studentSubtitle: 'Так чат: сиз окуган класстардын мугалимдери менен гана',
+    generalSubtitle: 'Байланыш: окуучу ↔ класс мугалими · ата-эне ↔ мугалим · администрация',
+    studentNoClassesTitle: 'Азырынча байланыша турган мугалим жок',
+    studentNoClassesHint: 'Мугалимге жазуу үчүн код аркылуу класска кошулуңуз',
+    studentJoinBtn: 'Класстарга өтүү',
+    studentPickPrompt: 'Сабак же үй тапшырмасы боюнча суроо берүү үчүн сол жактан мугалимди тандаңыз.',
+    studentSearchPh: 'Мугалимди же классты издөө…',
+  },
+  en: {
+    roleStudent: 'Student',
+    studentSubtitle: 'Direct class chat: message your classroom teachers only',
+    generalSubtitle: 'Direct messaging: student ↔ class teacher · parent ↔ teacher · admin',
+    studentNoClassesTitle: 'No teachers available yet',
+    studentNoClassesHint: 'Join a class by invite code to message your teacher',
+    studentJoinBtn: 'Go to Classes',
+    studentPickPrompt: 'Choose a teacher on the left to ask a question about a lesson or homework.',
+    studentSearchPh: 'Search teacher or classroom…',
+  },
+} as const
 
 type Thread = {
   user: number
@@ -49,8 +82,14 @@ type PeerInfo = {
 const msgStatus = (m: Msg): 'sent' | 'delivered' | 'read' =>
   m.read_at ? 'read' : m.delivered_at ? 'delivered' : 'sent'
 
-const roleLabel = (role: string, t: (k: string) => string) =>
-  role === 'teacher' ? t('msg_role_teacher') : role === 'parent' ? t('msg_role_parent') : t('msg_role_admin')
+const roleLabel = (role: string, t: (k: string) => string, studentLabel: string) =>
+  role === 'teacher'
+    ? t('msg_role_teacher')
+    : role === 'parent'
+      ? t('msg_role_parent')
+      : role === 'student'
+        ? studentLabel
+        : t('msg_role_admin')
 
 const AVATAR_GRADIENTS = [
   'from-indigo-500 to-violet-600',
@@ -83,6 +122,13 @@ const ADMIN_TEMPLATES = [
   'Здравствуйте! Напоминаем об обновлении расписания и заполнении журнала посещаемости. 📌',
   'Добрый день! Пожалуйста, проверьте отчёт по успеваемости класса до конца недели. ✅',
   'Спасибо за оперативную работу! 👍',
+]
+
+const STUDENT_TEMPLATES = [
+  'Здравствуйте! У меня вопрос по домашнему заданию, подскажите, пожалуйста. 📚',
+  'Добрый день! Я сдал(а) работу с фото тетради, посмотрите, пожалуйста. ✅',
+  'Здравствуйте! Не совсем понял(а) сегодняшнюю тему — можете объяснить коротко? 💡',
+  'Спасибо большое за объяснение! 🙏',
 ]
 
 function formatDayLabel(iso: string): string {
@@ -131,10 +177,12 @@ function renderTextWithLinks(text: string, isMine: boolean) {
 }
 
 export default function Messages() {
-  const { t } = useLang()
+  const { t, lang } = useLang()
+  const ml = MSG_LOCAL[lang] || MSG_LOCAL.ru
   const [searchParams, setSearchParams] = useSearchParams()
   const [threads, setThreads] = useState<Thread[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
+  const [contactsLoaded, setContactsLoaded] = useState(false)
   const [peer, setPeer] = useState<PeerInfo | null>(null)
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [text, setText] = useState('')
@@ -174,7 +222,11 @@ export default function Messages() {
   const loadContacts = useCallback(() => {
     client.get('/messages/contacts/').then(r => {
       setContacts(r.data || [])
-    }).catch(() => setContacts([]))
+      setContactsLoaded(true)
+    }).catch(() => {
+      setContacts([])
+      setContactsLoaded(true)
+    })
   }, [])
 
   useEffect(() => {
@@ -184,19 +236,32 @@ export default function Messages() {
     return () => clearInterval(iv)
   }, [loadThreads, loadContacts])
 
-  // Автооткрытие диалога при переходе по ссылке /messages?with=<id> (например из «Мои дети» -> «Написать учителю»)
+  // Автооткрытие диалога при переходе по ссылке /messages?to=<id> или /messages?with=<id>
   useEffect(() => {
-    const withId = Number(searchParams.get('with') || '0')
-    if (!withId || peer?.id === withId) return
-    const fromContact = contacts.find(c => c.id === withId)
+    const rawTarget = searchParams.get('to') || searchParams.get('with') || ''
+    const targetId = Number(rawTarget || '0')
+    if (!targetId || peer?.id === targetId) return
+    const fromContact = contacts.find(c => c.id === targetId)
     if (fromContact) {
-      setPeer({ id: fromContact.id, username: fromContact.username, first_name: fromContact.first_name, role: fromContact.role, via_children: fromContact.via_children })
+      setPeer({
+        id: fromContact.id,
+        username: fromContact.username,
+        first_name: fromContact.first_name,
+        role: fromContact.role,
+        via_children: fromContact.via_children,
+      })
       setSearchParams({}, { replace: true })
       return
     }
-    const fromThread = threads.find(th => th.user === withId)
+    const fromThread = threads.find(th => th.user === targetId)
     if (fromThread) {
-      setPeer({ id: fromThread.user, username: fromThread.username, first_name: fromThread.first_name, role: fromThread.role, via_children: fromThread.via_children })
+      setPeer({
+        id: fromThread.user,
+        username: fromThread.username,
+        first_name: fromThread.first_name,
+        role: fromThread.role,
+        via_children: fromThread.via_children,
+      })
       setSearchParams({}, { replace: true })
     }
   }, [searchParams, contacts, threads, peer, setSearchParams])
@@ -321,6 +386,7 @@ export default function Messages() {
 
   const roleCls = (r: string) => r === 'teacher' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300'
     : r === 'parent' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+    : r === 'student' ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300'
     : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
 
   useEffect(() => {
@@ -378,7 +444,14 @@ export default function Messages() {
     return msgs.filter(m => !m.is_deleted && m.text.toLowerCase().includes(q))
   }, [msgs, chatSearch])
 
-  const templates = meRole === 'parent' ? PARENT_TEMPLATES : meRole === 'admin' ? ADMIN_TEMPLATES : TEACHER_TEMPLATES
+  const templates = meRole === 'student'
+    ? STUDENT_TEMPLATES
+    : meRole === 'parent'
+      ? PARENT_TEMPLATES
+      : meRole === 'admin'
+        ? ADMIN_TEMPLATES
+        : TEACHER_TEMPLATES
+  const isStudentWithoutClasses = meRole === 'student' && contactsLoaded && contacts.length === 0 && threads.length === 0
 
   return (
     <div className="max-w-6xl mx-auto">
@@ -394,10 +467,32 @@ export default function Messages() {
             </span>
           )}
         </h1>
-        <p className="text-xs text-slate-400">
-          Быстрая связь: учитель ↔ родитель ↔ коллеги ↔ администрация
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {meRole === 'student' ? ml.studentSubtitle : ml.generalSubtitle}
         </p>
       </div>
+
+      {isStudentWithoutClasses && (
+        <div
+          data-testid="msg-student-no-classes"
+          className="mb-4 p-5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 flex flex-col sm:flex-row sm:items-center gap-4"
+        >
+          <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+            <GraduationCap size={24} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="font-bold text-slate-900 dark:text-white text-sm sm:text-base">{ml.studentNoClassesTitle}</div>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">{ml.studentNoClassesHint}</p>
+          </div>
+          <Link
+            to="/classes"
+            className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shrink-0"
+          >
+            <GraduationCap size={16} />
+            <span>{ml.studentJoinBtn}</span>
+          </Link>
+        </div>
+      )}
 
       <div className="rounded-2xl sm:rounded-3xl border dark:border-slate-700/80 bg-white dark:bg-slate-900 shadow-xl overflow-hidden grid grid-cols-1 md:grid-cols-[310px_1fr] h-[calc(100dvh-215px)] min-h-[400px] md:h-[calc(100dvh-155px)] md:min-h-[540px] max-h-[820px]">
         {/* ЛЕВАЯ ПАНЕЛЬ: ДИАЛОГИ И КОНТАКТЫ */}
@@ -411,7 +506,7 @@ export default function Messages() {
                   <input
                     value={searchSide}
                     onChange={e => setSearchSide(e.target.value)}
-                    placeholder="Поиск чата, имени, ребёнка…"
+                    placeholder={meRole === 'student' ? ml.studentSearchPh : 'Поиск чата, имени, класса…'}
                     className="w-full pl-9 pr-7 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 dark:text-white text-xs outline-none focus:ring-2 focus:ring-indigo-400"
                   />
                   {searchSide && (
@@ -480,7 +575,7 @@ export default function Messages() {
                           <div className="flex items-center gap-1.5">
                             <b className="text-sm dark:text-white truncate">{disp}</b>
                             <span className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 font-semibold ${roleCls(c.role)}`}>
-                              {roleLabel(c.role, t)}
+                              {roleLabel(c.role, t, ml.roleStudent)}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-400 truncate">
@@ -492,7 +587,9 @@ export default function Messages() {
                     )
                   })}
                   {filteredContacts.length === 0 && (
-                    <div className="text-center text-xs text-slate-400 py-8">Контакты не найдены</div>
+                    <div className="text-center text-xs text-slate-400 py-8 px-3">
+                      {meRole === 'student' ? ml.studentNoClassesHint : 'Контакты не найдены'}
+                    </div>
                   )}
                 </div>
               )}
@@ -592,7 +689,9 @@ export default function Messages() {
                 Выберите диалог слева
               </div>
               <p className="text-xs max-w-xs">
-                Или нажмите <b>«+ Новый»</b>, чтобы написать родителю, учителю или администратору школы.
+                {meRole === 'student'
+                  ? (contacts.length === 0 ? ml.studentNoClassesHint : ml.studentPickPrompt)
+                  : <>Или нажмите <b>«+ Новый»</b>, чтобы написать преподавателю, ученику, родителю или администратору.</>}
               </p>
             </div>
           ) : (
@@ -615,7 +714,7 @@ export default function Messages() {
                   <div className="flex items-center gap-2">
                     <b className="dark:text-white truncate text-sm sm:text-base">{peer.first_name || peer.username}</b>
                     <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 ${roleCls(peer.role)}`}>
-                      {roleLabel(peer.role, t)}
+                      {roleLabel(peer.role, t, ml.roleStudent)}
                     </span>
                   </div>
                   <div className="text-[11px] text-slate-400 truncate">

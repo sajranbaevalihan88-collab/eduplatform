@@ -47,6 +47,7 @@ import {
   WORLD_COUNTRIES,
 } from './worldData'
 import { WorldMapSVG } from './WorldMapSVG'
+import { LabLMSBar } from '../../labs3d/components/LabLMSBar'
 
 type GameTab = 'map' | 'economy' | 'build' | 'politics' | 'world'
 
@@ -242,7 +243,14 @@ export default function PresidentSimGame() {
             </h1>
             <p className="text-[11px] text-slate-400 hidden sm:block">Реальная карта мира · Цены и налоги · Стройка · Дипломатия · Песочница</p>
           </div>
-          <div className="w-20 hidden sm:block" />
+          <LabLMSBar
+            labSlug="president-sim"
+            labTitle="Симулятор Президента"
+            scorePct={100}
+            details={{ country: pickCountry, stage: 'lobby' }}
+            theme="dark"
+            compact
+          />
         </header>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5">
@@ -403,7 +411,22 @@ export default function PresidentSimGame() {
         </div>
 
         {/* Turn / Tour / Undo / Save */}
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex flex-wrap items-center gap-1 shrink-0">
+          <LabLMSBar
+            labSlug="president-sim"
+            labTitle="Симулятор Президента"
+            scorePct={Math.min(100, Math.max(60, Math.round((game.approval + game.stability) / 2)))}
+            details={{
+              country: playerCountry?.id || pickCountry,
+              year: game.year,
+              month: game.month,
+              gdp: Number(game.gdp.toFixed(1)),
+              approval: game.approval,
+              stability: game.stability,
+            }}
+            theme="dark"
+            compact
+          />
           <button
             type="button"
             data-testid="es4-tour-btn"

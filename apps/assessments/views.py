@@ -1,24 +1,173 @@
-from rest_framework import viewsets, permissions, status, throttling
+import io
+import logging
+import os
+import uuid
+
+from django.conf import settings as dj_settings
+from django.db import transaction
+from django.db.models import Count, Max, Q, Subquery
+from rest_framework import permissions, status, throttling, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Test, TestAttempt, Question
-from .serializers import TestSerializer, TestDetailSerializer, TestAttemptSerializer, TestPublicSerializer
+
 from apps.accounts.permissions import TeacherWriteMixin
+from .models import AnswerOption, Question, Test, TestAttempt
+from .serializers import (
+    TestAttemptSerializer,
+    TestDetailSerializer,
+    TestPublicSerializer,
+    TestSerializer,
+    compute_can_retake,
+)
+
+logger = logging.getLogger(__name__)
+
+_MAX_QUESTION_IMAGE_BYTES = 5 * 1024 * 1024
+_ALLOWED_IMAGE_EXTS = {'.png', '.jpg', '.jpeg', '.gif', '.webp'}
+_FORMAT_TO_EXT_MIME = {
+    'PNG': ('.png', 'image/png'),
+    'JPEG': ('.jpg', 'image/jpeg'),
+    'GIF': ('.gif', 'image/gif'),
+    'WEBP': ('.webp', 'image/webp'),
+}
+
+
+def _fetch_options_by_question(questions):
+    q_ids = [q.id for q in questions]
+    opts_by_q = {}
+    if q_ids:
+        for opt in (
+            AnswerOption.objects.filter(question_id__in=q_ids)
+            .only('id', 'question_id', 'is_correct', 'text', 'order')
+            .order_by('order', 'id')
+        ):
+            opts_by_q.setdefault(opt.question_id, []).append(opt)
+    return opts_by_q
+
+
+def _grade_and_build_review(questions, opts_by_q, answers):
+    """Оценивает ответы и формирует подробный массив review для разбора ошибок."""
+    answers = answers if isinstance(answers, dict) else {}
+    total = 0
+    earned = 0
+    details = []
+    topic_scores = {}
+    review = []
+
+    for q in questions:
+        total += q.points
+        key_str, key_int = str(q.id), q.id
+        if key_str in answers:
+            user_answer = answers[key_str]
+        elif key_int in answers:
+            user_answer = answers[key_int]
+        else:
+            user_answer = None
+
+        q_opts = opts_by_q.get(q.id, [])
+        correct_option_ids = [o.id for o in q_opts if o.is_correct]
+        selected_option_ids = []
+        is_correct = False
+
+        try:
+            if q.type in ('single', 'true_false'):
+                if user_answer is not None and user_answer != '':
+                    val = user_answer[0] if isinstance(user_answer, list) and len(user_answer) == 1 else user_answer
+                    try:
+                        parsed_id = int(val)
+                        selected_option_ids = [parsed_id]
+                        is_correct = parsed_id in correct_option_ids
+                    except (TypeError, ValueError):
+                        selected_option_ids = []
+                        is_correct = False
+            elif q.type == 'multiple':
+                if user_answer:
+                    if isinstance(user_answer, (list, tuple)):
+                        raw = list(user_answer)
+                    elif isinstance(user_answer, str):
+                        raw = [p.strip() for p in user_answer.replace(';', ',').split(',') if p.strip() != '']
+                    else:
+                        raw = [user_answer]
+                    seen = set()
+                    parsed_list = []
+                    try:
+                        for x in raw:
+                            ix = int(x)
+                            if ix not in seen:
+                                seen.add(ix)
+                                parsed_list.append(ix)
+                    except (TypeError, ValueError):
+                        parsed_list = []
+                        seen = set()
+                    selected_option_ids = parsed_list
+                    is_correct = seen == set(correct_option_ids) and len(seen) > 0
+            elif q.type == 'text':
+                # legacy: текстовый тип отключён для новых вопросов,
+                # ветка оставлена чтобы старые тесты продолжали оцениваться
+                correct_opts = [o for o in q_opts if o.is_correct]
+                if correct_opts:
+                    correct_texts = [o.text.strip().lower() for o in correct_opts]
+                    given = str(user_answer).strip().lower() if user_answer not in (None, '') else ''
+                    is_correct = given in correct_texts
+                else:
+                    is_correct = bool(user_answer)
+        except Exception:
+            logger.exception("submit scoring failed q=%s", q.id)
+            is_correct = False
+
+        points_earned = q.points if is_correct else 0
+        if is_correct:
+            earned += q.points
+
+        details.append({'question_id': q.id, 'correct': is_correct, 'points': points_earned})
+        review.append({
+            'question_id': q.id,
+            'text': q.text,
+            'image_url': q.image_url or '',
+            'selected_option_ids': selected_option_ids,
+            'correct_option_ids': correct_option_ids,
+            'is_correct': is_correct,
+            'explanation': q.explanation or '',
+            'points_earned': points_earned,
+            'max_points': q.points,
+            'options': [
+                {'id': o.id, 'text': o.text, 'is_correct': bool(o.is_correct)}
+                for o in q_opts
+            ],
+        })
+
+        if getattr(q, 'topic_id', None):
+            rec = topic_scores.setdefault(
+                str(q.topic_id),
+                {'earned': 0, 'total': 0, 'title': q.topic.title if q.topic else ''},
+            )
+            rec['total'] += q.points
+            if is_correct:
+                rec['earned'] += q.points
+
+    return earned, total, details, topic_scores, review
+
 
 class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
-    teacher_extra_actions = frozenset({'generate'})
-    queryset = Test.objects.select_related('lesson', 'subject').prefetch_related('questions__options', 'questions__topic').all().order_by('-created_at')
+    teacher_extra_actions = frozenset({'generate', 'clone', 'upload_image'})
+    queryset = (
+        Test.objects.select_related('lesson', 'subject')
+        .prefetch_related('questions__options', 'questions__topic')
+        .all()
+        .order_by('-created_at')
+    )
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     throttle_classes = [throttling.UserRateThrottle, throttling.AnonRateThrottle]
-    
+
     def get_serializer_class(self):
-        if self.action in ['create','update','partial_update']:
+        if self.action in ['create', 'update', 'partial_update']:
             return TestDetailSerializer
-        # для list/retrieve показываем public без is_correct если не владелец/админ
-        if self.action in ['list','retrieve']:
+        # для list/retrieve показываем public без is_correct и explanation если не владелец/админ
+        if self.action in ['list', 'retrieve']:
             user = self.request.user
-            if user.is_authenticated and (user.is_staff or getattr(user,'role',None)=='admin'):
+            if user.is_authenticated and (user.is_staff or getattr(user, 'role', None) == 'admin'):
                 return TestSerializer
             # владелец теста видит ответы (лёгкая проверка без повторного get_object())
             if self.action == 'retrieve' and user.is_authenticated:
@@ -29,9 +178,13 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
         return TestSerializer
 
     def get_queryset(self):
-        from django.db.models import Count, Q, Subquery
         qs = super().get_queryset().annotate(questions_count_ann=Count('questions', distinct=True))
         user = self.request.user
+        if user.is_authenticated:
+            qs = qs.annotate(
+                my_attempts_count_ann=Count('attempts', filter=Q(attempts__user=user), distinct=True),
+                best_score_ann=Max('attempts__score', filter=Q(attempts__user=user)),
+            )
         # гость: публичное + уроковое только из публичных опубликованных уроков (ответы скрывает сериалайзер)
         # зарегистрированный: + своё + тесты, назначенные в классы с активным доступом
         if not user.is_authenticated:
@@ -90,7 +243,7 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         obj = self.get_object()
-        is_admin = self.request.user.is_staff or getattr(self.request.user,'role',None)=='admin'
+        is_admin = self.request.user.is_staff or getattr(self.request.user, 'role', None) == 'admin'
         if obj.owner_id is None:
             if not is_admin:
                 from rest_framework.exceptions import PermissionDenied
@@ -101,7 +254,7 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
         serializer.save()
 
     def perform_destroy(self, instance):
-        is_admin = self.request.user.is_staff or getattr(self.request.user,'role',None)=='admin'
+        is_admin = self.request.user.is_staff or getattr(self.request.user, 'role', None) == 'admin'
         if instance.owner_id is None:
             if not is_admin:
                 from rest_framework.exceptions import PermissionDenied
@@ -111,13 +264,18 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
             raise PermissionDenied("Только владелец")
         instance.delete()
 
-    @action(detail=True, methods=['post'], permission_classes=[permissions.AllowAny], throttle_classes=[throttling.AnonRateThrottle, throttling.UserRateThrottle])
+    @action(
+        detail=True,
+        methods=['post'],
+        permission_classes=[permissions.AllowAny],
+        throttle_classes=[throttling.AnonRateThrottle, throttling.UserRateThrottle],
+    )
     def submit(self, request, pk=None):
-        from django.db import IntegrityError, transaction
-        import logging
-        logger = logging.getLogger(__name__)
         if request.user.is_authenticated and getattr(request.user, 'role', None) == 'parent':
-            return Response({'error': 'Родительский аккаунт предназначен для наблюдения — проходить тесты может ученик.'}, status=status.HTTP_403_FORBIDDEN)
+            return Response(
+                {'error': 'Родительский аккаунт предназначен для наблюдения — проходить тесты может ученик.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         test = self.get_object()
         # Защита от подбора ключей анонимными запросами (answer-key oracle):
         # диагностические и назначенные в классах тесты сдают ТОЛЬКО авторизованные пользователи.
@@ -128,98 +286,17 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
                 {'error': 'Войдите в аккаунт, чтобы сдать оцениваемый или диагностический тест.'},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        # Только одна попытка для авторизованных — как просили "только один раз и всё"
-        # (двойная защита: проверка + транзакция + unique на уровне приложения)
-        if request.user.is_authenticated and TestAttempt.objects.filter(test=test, user=request.user).exists():
-            return Response({'error':'Вы уже проходили этот тест. Повторное прохождение запрещено — только один раз.', 'already_attempted': True}, status=403)
         answers = request.data.get('answers', {})
         if not isinstance(answers, dict):
-            return Response({'error':'answers должен быть объектом'}, status=400)
+            return Response({'error': 'answers должен быть объектом'}, status=400)
         # лимит размера answers
         if len(str(answers)) > 10000:
-            return Response({'error':'Слишком много данных'}, status=400)
-        total = 0
-        earned = 0
-        details = []
-        topic_scores = {}
-        # используем prefetched options из queryset (prefetch_related), без N+1
+            return Response({'error': 'Слишком много данных'}, status=400)
+
         questions = list(test.questions.all())
-        # собрать все options одним запросом
-        from .models import AnswerOption
-        q_ids = [q.id for q in questions]
-        opts_by_q = {}
-        if q_ids:
-            for opt in AnswerOption.objects.filter(question_id__in=q_ids).only('id', 'question_id', 'is_correct', 'text'):
-                opts_by_q.setdefault(opt.question_id, []).append(opt)
-        for q in questions:
-            total += q.points
-            # явная проверка ключей: ответ 0/""/[] не должен теряться через `or`
-            key_str, key_int = str(q.id), q.id
-            if key_str in answers:
-                user_answer = answers[key_str]
-            elif key_int in answers:
-                user_answer = answers[key_int]
-            else:
-                user_answer = None
-            is_correct = False
-            try:
-                q_opts = opts_by_q.get(q.id, [])
-                if q.type == 'single':
-                    correct = [o.id for o in q_opts if o.is_correct]
-                    if user_answer is not None and user_answer != '':
-                        if isinstance(user_answer, list) and len(user_answer) == 1:
-                            user_answer = user_answer[0]
-                        try:
-                            is_correct = int(user_answer) in correct
-                        except (TypeError, ValueError):
-                            is_correct = False
-                elif q.type == 'multiple':
-                    correct = {o.id for o in q_opts if o.is_correct}
-                    given = set()
-                    if user_answer:
-                        # нормализация: list | int | str (строку "1,2" парсим, а не разбиваем на символы)
-                        if isinstance(user_answer, (list, tuple)):
-                            raw = list(user_answer)
-                        elif isinstance(user_answer, str):
-                            raw = [p.strip() for p in user_answer.replace(';', ',').split(',') if p.strip() != '']
-                        else:
-                            raw = [user_answer]
-                        try:
-                            given = {int(x) for x in raw}
-                        except (TypeError, ValueError):
-                            given = set()
-                    is_correct = given == correct and len(given) > 0
-                elif q.type == 'true_false':
-                    correct = [o.id for o in q_opts if o.is_correct]
-                    if user_answer is not None and user_answer != '':
-                        if isinstance(user_answer, list) and len(user_answer) == 1:
-                            user_answer = user_answer[0]
-                        try:
-                            is_correct = int(user_answer) in correct
-                        except (TypeError, ValueError):
-                            is_correct = False
-                elif q.type == 'text':
-                    # legacy: текстовый тип отключён для новых вопросов,
-                    # ветка оставлена чтобы старые тесты продолжали оцениваться
-                    correct_opts = [o for o in q_opts if o.is_correct]
-                    if correct_opts:
-                        correct_texts = [o.text.strip().lower() for o in correct_opts]
-                        given = str(user_answer).strip().lower() if user_answer not in (None, '') else ""
-                        is_correct = given in correct_texts
-                    else:
-                        is_correct = bool(user_answer)
-            except Exception:
-                logger.exception("submit scoring failed q=%s", q.id)
-                is_correct = False
-            if is_correct:
-                earned += q.points
-            details.append({'question_id': q.id, 'correct': is_correct, 'points': q.points if is_correct else 0})
-            if getattr(q, 'topic_id', None):
-                rec = topic_scores.setdefault(str(q.topic_id), {'earned': 0, 'total': 0, 'title': q.topic.title if q.topic else ''})
-                rec['total'] += q.points
-                if is_correct:
-                    rec['earned'] += q.points
-        
+        opts_by_q = _fetch_options_by_question(questions)
+        earned, total, details, topic_scores, review = _grade_and_build_review(questions, opts_by_q, answers)
+
         # Античит ShotGuard: валидируем и сохраняем нарушения в TestAttempt
         raw_viols = request.data.get('violations')
         clean_viols = []
@@ -238,35 +315,58 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
             raw_vcount = 0
         violation_count = max(len(clean_viols), min(50, max(0, raw_vcount)))
 
-        score_pct = (earned/total*100) if total else 0
+        score_pct = (earned / total * 100) if total else 0
         passed = score_pct >= test.pass_score
+
         with transaction.atomic():
-            # повторная проверка внутри транзакции + DB-констрейнт против race двойного сабмита
-            if request.user.is_authenticated and TestAttempt.objects.filter(test=test, user=request.user).exists():
-                return Response({'error':'Вы уже проходили этот тест. Повторное прохождение запрещено — только один раз.', 'already_attempted': True}, status=403)
-            try:
-                with transaction.atomic():
-                    attempt = TestAttempt.objects.create(
-                        test=test,
-                        user=request.user if request.user.is_authenticated else None,
-                        score=round(score_pct,1),
-                        max_score=total,
-                        passed=passed,
-                        violation_count=violation_count,
-                        violations=clean_viols,
-                        answers=answers,
-                        topic_scores=topic_scores
+            if request.user.is_authenticated:
+                # Блокируем строку теста + попытки пользователя, чтобы исключить гонку параллельных сабмитов
+                Test.objects.select_for_update().filter(pk=test.pk).exists()
+                existing_count = TestAttempt.objects.select_for_update().filter(test=test, user=request.user).count()
+                if not test.allow_retake and existing_count >= 1:
+                    return Response(
+                        {
+                            'error': 'Этот тест можно пройти только 1 раз (экзаменационный режим)',
+                            'already_attempted': True,
+                            'attempts_used': existing_count,
+                            'max_attempts': 1,
+                        },
+                        status=status.HTTP_403_FORBIDDEN,
                     )
-            except IntegrityError:
-                return Response({'error':'Вы уже проходили этот тест. Повторное прохождение запрещено — только один раз.', 'already_attempted': True}, status=403)
+                if test.allow_retake and test.max_attempts > 0 and existing_count >= test.max_attempts:
+                    return Response(
+                        {
+                            'error': f'Исчерпан лимит попыток ({test.max_attempts})',
+                            'already_attempted': True,
+                            'attempts_used': existing_count,
+                            'max_attempts': test.max_attempts,
+                        },
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+                attempt_number = existing_count + 1
+            else:
+                attempt_number = 1
+
+            attempt = TestAttempt.objects.create(
+                test=test,
+                user=request.user if request.user.is_authenticated else None,
+                attempt_number=attempt_number,
+                score=round(score_pct, 1),
+                max_score=total,
+                passed=passed,
+                violation_count=violation_count,
+                violations=clean_viols,
+                answers=answers,
+                topic_scores=topic_scores,
+            )
+
             # Класс-рум: тест назначен заданием — отметка «Сдано» происходит сразу здесь,
-            # а не отдельным кликом в классе. Счётчик отдаём фронту для тоста.
+            # а не отдельным кликом в классе. Для тренировочных пересдач сохраняем лучший результат.
             assigned_done = 0
             if request.user.is_authenticated:
                 try:
                     with transaction.atomic():
                         from apps.classroom.models import Assignment, Enrollment, Submission
-                        from django.db.models import Q
                         from django.utils import timezone as _tz
                         eligible_room_ids = list(
                             Enrollment.objects.filter(student=request.user)
@@ -274,33 +374,262 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
                             .values_list('classroom_id', flat=True)
                         )
                         if eligible_room_ids:
-                            eligible_assignments = Assignment.objects.filter(
-                                kind='test',
-                                test=test,
-                                classroom_id__in=eligible_room_ids,
-                            ).filter(
-                                Q(assigned_to__isnull=True) | Q(assigned_to=request.user)
-                            ).only('id', 'deadline', 'max_score')
+                            eligible_assignments = (
+                                Assignment.objects.filter(
+                                    kind='test',
+                                    test=test,
+                                    classroom_id__in=eligible_room_ids,
+                                )
+                                .filter(Q(assigned_to__isnull=True) | Q(assigned_to=request.user))
+                                .only('id', 'deadline', 'max_score')
+                            )
                             for a in eligible_assignments:
                                 late = bool(a.deadline and _tz.now() > a.deadline)
                                 scaled_score = round((attempt.score / 100.0) * (a.max_score or 100), 1)
-                                Submission.objects.update_or_create(
-                                    assignment=a, student=request.user,
-                                    defaults={'status': 'late' if late else 'submitted',
-                                              'score': scaled_score, 'attempt': attempt})
+                                existing_sub = Submission.objects.filter(assignment=a, student=request.user).first()
+                                if existing_sub is None:
+                                    Submission.objects.create(
+                                        assignment=a,
+                                        student=request.user,
+                                        status='late' if late else 'submitted',
+                                        score=scaled_score,
+                                        attempt=attempt,
+                                    )
+                                elif existing_sub.score is None or scaled_score >= existing_sub.score:
+                                    existing_sub.score = scaled_score
+                                    existing_sub.attempt = attempt
+                                    if existing_sub.status not in ('submitted', 'late', 'graded'):
+                                        existing_sub.status = 'late' if late else 'submitted'
+                                    existing_sub.save(update_fields=['score', 'attempt', 'status'])
                                 assigned_done += 1
                 except Exception:
                     logger.exception('classroom auto-submit failed for test %s', test.id)
-        return Response({
+
+        attempts_used = attempt_number
+        can_retake = compute_can_retake(test, attempts_used)
+        is_owner_or_staff = bool(
+            request.user.is_authenticated
+            and (
+                request.user.is_staff
+                or getattr(request.user, 'role', None) == 'admin'
+                or test.owner_id == request.user.id
+            )
+        )
+        can_see_explanations = bool(test.show_explanations or is_owner_or_staff)
+
+        resp_data = {
             'attempt_id': attempt.id,
+            'attempt_number': attempt.attempt_number,
+            'attempts_used': attempts_used,
+            'max_attempts': test.max_attempts,
+            'allow_retake': test.allow_retake,
+            'can_retake': can_retake,
+            'show_explanations': test.show_explanations,
             'score': attempt.score,
             'earned': earned,
             'total': total,
             'passed': passed,
             'violation_count': attempt.violation_count,
             'details': details,
-            'assignments_done': assigned_done
-        })
+            'assignments_done': assigned_done,
+        }
+        if can_see_explanations:
+            resp_data['review'] = review
+        return Response(resp_data)
+
+    @action(
+        detail=True,
+        methods=['get'],
+        url_path='my-attempts',
+        permission_classes=[permissions.IsAuthenticated],
+        throttle_classes=[throttling.UserRateThrottle],
+    )
+    def my_attempts(self, request, pk=None):
+        """Список попыток текущего ученика по тесту + лучший результат + разбор последней попытки."""
+        test = self.get_object()
+        attempts = list(
+            TestAttempt.objects.filter(test=test, user=request.user).order_by('-attempt_number', '-created_at', '-id')
+        )
+        attempts_used = len(attempts)
+        best_score = max((a.score for a in attempts), default=None)
+        can_retake = compute_can_retake(test, attempts_used)
+        is_owner_or_staff = bool(
+            request.user.is_staff
+            or getattr(request.user, 'role', None) == 'admin'
+            or test.owner_id == request.user.id
+        )
+        can_see_explanations = bool(test.show_explanations or is_owner_or_staff)
+
+        attempts_data = [
+            {
+                'id': a.id,
+                'attempt_number': a.attempt_number,
+                'score': a.score,
+                'max_score': a.max_score,
+                'passed': a.passed,
+                'violation_count': a.violation_count,
+                'created_at': a.created_at,
+            }
+            for a in attempts
+        ]
+
+        last_attempt_data = None
+        last_review = None
+        if attempts:
+            latest = attempts[0]
+            questions = list(test.questions.all())
+            opts_by_q = _fetch_options_by_question(questions)
+            earned, total, _, _, review = _grade_and_build_review(questions, opts_by_q, latest.answers)
+            last_attempt_data = {
+                'id': latest.id,
+                'attempt_number': latest.attempt_number,
+                'score': latest.score,
+                'earned': earned if total == latest.max_score else round(latest.score * latest.max_score / 100.0, 1),
+                'total': latest.max_score,
+                'max_score': latest.max_score,
+                'passed': latest.passed,
+                'violation_count': latest.violation_count,
+                'created_at': latest.created_at,
+            }
+            if can_see_explanations:
+                last_review = review
+
+        payload = {
+            'test_id': test.id,
+            'allow_retake': test.allow_retake,
+            'max_attempts': test.max_attempts,
+            'show_explanations': test.show_explanations,
+            'attempts_used': attempts_used,
+            'best_score': best_score,
+            'can_retake': can_retake,
+            'attempts': attempts_data,
+            'last_attempt': last_attempt_data,
+        }
+        if last_review is not None:
+            payload['review'] = last_review
+            payload['last_review'] = last_review
+        return Response(payload)
+
+    @action(
+        detail=True,
+        methods=['post'],
+        url_path='clone',
+        throttle_classes=[throttling.UserRateThrottle],
+    )
+    def clone(self, request, pk=None):
+        """Копирование публичного (или своего) теста со всеми вопросами, вариантами и картинками в библиотеку учителя."""
+        src = self.get_object()
+        is_admin = request.user.is_staff or getattr(request.user, 'role', None) == 'admin'
+        if not src.is_public and src.owner_id != request.user.id and not is_admin:
+            return Response(
+                {'error': 'Можно копировать только публичные или собственные тесты'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        custom_title = str(request.data.get('title') or '').strip() if isinstance(request.data, dict) else ''
+        new_title = (custom_title or f"{src.title[:285]} (копия)")[:300]
+
+        with transaction.atomic():
+            cloned = Test.objects.create(
+                title=new_title,
+                description=src.description,
+                owner=request.user,
+                subject=src.subject,
+                is_diagnostic=False,
+                diagnostic_grade='',
+                is_public=False,
+                is_lesson_private=False,
+                lesson=None,
+                pass_score=src.pass_score,
+                time_limit=src.time_limit,
+                time_per_question=src.time_per_question,
+                allow_retake=src.allow_retake,
+                max_attempts=src.max_attempts,
+                show_explanations=src.show_explanations,
+            )
+            src_questions = list(src.questions.prefetch_related('options').order_by('order', 'id'))
+            for q in src_questions:
+                new_q = Question.objects.create(
+                    test=cloned,
+                    topic=q.topic,
+                    text=q.text,
+                    type=q.type,
+                    points=q.points,
+                    order=q.order,
+                    explanation=q.explanation,
+                    image_url=q.image_url,
+                )
+                opts = list(q.options.order_by('order', 'id'))
+                if opts:
+                    AnswerOption.objects.bulk_create([
+                        AnswerOption(
+                            question=new_q,
+                            text=o.text,
+                            is_correct=o.is_correct,
+                            order=o.order,
+                        )
+                        for o in opts
+                    ])
+        cloned = Test.objects.select_related('lesson', 'subject').prefetch_related('questions__options').get(pk=cloned.pk)
+        ser = TestSerializer(cloned, context={'request': request})
+        return Response(ser.data, status=status.HTTP_201_CREATED)
+
+    @action(
+        detail=False,
+        methods=['post'],
+        url_path='upload-image',
+        parser_classes=[MultiPartParser, FormParser],
+        throttle_classes=[throttling.UserRateThrottle],
+    )
+    def upload_image(self, request):
+        """Загрузка картинки к вопросу теста (PNG/JPG/GIF/WEBP до 5 МБ, с дублированием в MediaBlob)."""
+        file_obj = request.FILES.get('file') or request.FILES.get('image')
+        if not file_obj:
+            return Response({'error': 'Файл изображения не передан'}, status=status.HTTP_400_BAD_REQUEST)
+        if file_obj.size <= 0:
+            return Response({'error': 'Пустой файл'}, status=status.HTTP_400_BAD_REQUEST)
+        if file_obj.size > _MAX_QUESTION_IMAGE_BYTES:
+            return Response({'error': 'Размер картинки не должен превышать 5 МБ'}, status=status.HTTP_400_BAD_REQUEST)
+
+        orig_ext = os.path.splitext(file_obj.name or '')[1].lower()
+        if orig_ext not in _ALLOWED_IMAGE_EXTS:
+            return Response(
+                {'error': 'Разрешены только изображения PNG, JPG, GIF или WEBP'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_bytes = file_obj.read()
+        if not raw_bytes or len(raw_bytes) > _MAX_QUESTION_IMAGE_BYTES:
+            return Response({'error': 'Размер картинки не должен превышать 5 МБ'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            from PIL import Image
+            with Image.open(io.BytesIO(raw_bytes)) as im:
+                im.verify()
+                fmt = (im.format or '').upper()
+        except Exception:
+            return Response({'error': 'Файл повреждён или не является корректным изображением'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if fmt not in _FORMAT_TO_EXT_MIME:
+            return Response({'error': 'Неподдерживаемый формат изображения'}, status=status.HTTP_400_BAD_REQUEST)
+
+        ext, mime = _FORMAT_TO_EXT_MIME[fmt]
+        rel_path = f"test_images/{uuid.uuid4().hex}{ext}"
+
+        disk_path = os.path.join(str(getattr(dj_settings, 'MEDIA_ROOT', 'media')), rel_path.replace('/', os.sep))
+        try:
+            os.makedirs(os.path.dirname(disk_path), exist_ok=True)
+            with open(disk_path, 'wb') as fh:
+                fh.write(raw_bytes)
+        except Exception:
+            logger.exception("failed to write test image to disk: %s", rel_path)
+
+        from apps.content.media_views import store_media_blob
+        store_media_blob(rel_path, raw_bytes)
+
+        return Response(
+            {'url': f'/media/{rel_path}', 'size': len(raw_bytes), 'mime': mime},
+            status=status.HTTP_201_CREATED,
+        )
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated], throttle_classes=[throttling.UserRateThrottle])
     def answer(self, request, pk=None):
@@ -339,10 +668,8 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
         from .services.generator import (
             extract_requested_count,
             generate_smart_topic_questions,
-            generate_smart_topic_words,
         )
         from .services.gemini_gen import generate_with_gemini
-        from django.conf import settings as _dj
         text = request.data.get('text', '')
         lesson_id = request.data.get('lesson_id')
         if lesson_id and not text:
@@ -352,7 +679,6 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
                 user = request.user
                 is_admin = user.is_staff or getattr(user, 'role', None) == 'admin'
                 if lesson.owner_id is not None and lesson.owner_id != user.id and not is_admin:
-                    # чужие уроки тоже можно использовать как источник, если они опубликованы/публичны
                     if not getattr(lesson, 'is_published', False):
                         return Response({'error': 'Нет доступа к уроку'}, status=403)
                 parts = []
@@ -367,8 +693,7 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
             except Lesson.DoesNotExist:
                 return Response({'error': 'Урок не найден'}, status=404)
             except Exception:
-                import logging as _lg
-                _lg.getLogger(__name__).exception("generate lesson load failed")
+                logger.exception("generate lesson load failed")
                 return Response({'error': 'Не удалось загрузить урок'}, status=400)
         prompt = request.data.get('prompt', '')
         if not isinstance(prompt, str):
@@ -382,18 +707,15 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
             raw_count = int(request.data.get('count') or 5)
         except Exception:
             raw_count = 5
-        # Если учитель в самом промпте написал "сделай мне вопросы по пайтону 14 вопросов",
-        # приоритет отдаём числу из текста промпта!
         count = extract_requested_count(prompt, fallback=raw_count, min_val=1, max_val=40)
         try:
-            api_key = getattr(_dj, 'GEMINI_API_KEY', '')
-            model = getattr(_dj, 'GEMINI_MODEL', 'gemini-2.5-flash')
+            api_key = getattr(dj_settings, 'GEMINI_API_KEY', '')
+            model = getattr(dj_settings, 'GEMINI_MODEL', 'gemini-2.5-flash')
             questions, used = (None, None)
             if api_key:
                 questions, used = generate_with_gemini((text or '')[:20000], count, api_key, model, prompt)
             if questions and len(questions) >= count:
                 return Response({'questions': questions[:count], 'count': count, 'source': f'gemini:{used}'})
-            # Если Gemini вернул меньше count или ключ не задан — генерируем/добираем до РОВНО count вопросов
             smart_qs = generate_smart_topic_questions(prompt=prompt, text=(text or '')[:20000], count=count)
             if questions:
                 seen_t = {(q.get('text') or '').strip() for q in questions}
@@ -408,9 +730,9 @@ class TestViewSet(TeacherWriteMixin, viewsets.ModelViewSet):
                 return Response({'error': 'Не удалось сгенерировать вопросы по этой теме'}, status=400)
             return Response({'questions': smart_qs[:count], 'count': len(smart_qs[:count]), 'source': 'smart-ai'})
         except Exception:
-            import logging as _lg2
-            _lg2.getLogger(__name__).exception("generate failed")
+            logger.exception("generate failed")
             return Response({'error': 'Не удалось сгенерировать вопросы, попробуй позже'}, status=500)
+
 
 class AttemptViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = TestAttempt.objects.select_related('test').all().order_by('-created_at')
@@ -441,7 +763,6 @@ class WordGenView(APIView):
         u = request.user
         if not (u.is_staff or getattr(u, 'role', None) in ('teacher', 'admin')):
             return Response({'error': 'ИИ-генератор доступен только учителям'}, status=403)
-        from django.conf import settings as _dj
         from .services.gemini_text import generate_text
         from .services.generator import extract_requested_count, generate_smart_topic_words
         prompt = str(request.data.get('prompt') or '').strip()[:300]
@@ -452,7 +773,7 @@ class WordGenView(APIView):
         except Exception:
             raw_count = 10
         count = extract_requested_count(prompt, fallback=raw_count, min_val=3, max_val=20)
-        api_key = getattr(_dj, 'GEMINI_API_KEY', '')
+        api_key = getattr(dj_settings, 'GEMINI_API_KEY', '')
         words = []
         used = None
         if api_key:
@@ -463,7 +784,7 @@ class WordGenView(APIView):
                 "длина 3-12 букв; дубликаты запрещены; язык роли — как в теме (русский/кыргызский/английский). "
                 "Ответ — ТОЛЬКО JSON-массив строк, без пояснений."
             )
-            items, used = generate_text(gprompt, api_key, getattr(_dj, 'GEMINI_MODEL', ''), expect_json=True)
+            items, used = generate_text(gprompt, api_key, getattr(dj_settings, 'GEMINI_MODEL', ''), expect_json=True)
             import re as _re
             seen = set()
             if isinstance(items, list):

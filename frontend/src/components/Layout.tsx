@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { BookOpen, LayoutDashboard, PenTool, Presentation, FlaskConical, LogOut, Menu, X, User, ChevronLeft, PanelLeftClose, PanelLeft, Sun, Moon, Languages, Sparkles, Code2, FileText, Gamepad2, Accessibility, GraduationCap, Info, Database, Volume2, VolumeX, Music, FolderLock, BookOpenCheck, UsersRound, ListTree, TrendingUp, MessageSquare, Medal, Download, RefreshCw, ShieldCheck } from 'lucide-react'
+import { BookOpen, LayoutDashboard, PenTool, Presentation, FlaskConical, LogOut, Menu, X, User, ChevronLeft, PanelLeftClose, PanelLeft, Sun, Moon, Languages, Sparkles, Code2, FileText, Gamepad2, Accessibility, GraduationCap, Info, Database, Volume2, VolumeX, Music, FolderLock, BookOpenCheck, UsersRound, ListTree, TrendingUp, MessageSquare, Medal, Download, RefreshCw, ShieldCheck, Globe } from 'lucide-react'
 import A11yPanel from './A11yPanel'
 import { useState, useEffect, useRef } from 'react'
 import client, { mediaSrc } from '../api/client'
@@ -104,39 +104,92 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   // Админ-аккаунт: админские фичи + предметы/уроки/тесты/книжки + классы + игры.
   const isAdminUser = !!me && (me.role === 'admin' || me.is_staff || me.is_superuser)
   const adminLimited = me?.role === 'admin'
-  const ADMIN_ALLOWED = new Set(['/', '/dashboard', '/admin-panel', '/subjects', '/duo-courses', '/labs-3d', '/tests', '/classes', '/kundoluk', '/my-lessons', '/games', '/about', '/programs', '/messages', '/portfolio', '/ai-assistant'])
-  const PARENT_ALLOWED = new Set(['/', '/children', '/kundoluk', '/labs-3d', '/games', '/about', '/messages', '/portfolio'])
-  const items = [
-    ...(!me ? [{ to: '/', label: t('home'), icon: Sparkles }] : []),
-    { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
-    ...(isAdminUser ? [{ to: '/admin-panel', label: 'Админ-панель', icon: ShieldCheck }] : []),
-    { to: '/subjects', label: t('subjects'), icon: BookOpen },
-    { to: '/duo-courses', label: lang === 'kg' ? 'Курстар (A1–C2)' : lang === 'en' ? 'Courses (A1–C2)' : 'Курсы (A1–C2)', icon: Sparkles },
-    { to: '/labs-3d', label: lang === 'kg' ? '3D-лабораториялар' : lang === 'en' ? '3D Labs' : '3D-лаборатории', icon: FlaskConical },
-    // Мои уроки — приватные уроки учителя (у ученика раздела нет)
-    ...(!student && !isParent ? [{ to: '/my-lessons', label: t('my_lessons'), icon: FolderLock }] : []),
-    { to: '/presentations', label: t('presentations'), icon: Presentation },
-    { to: '/tests', label: t('tests'), icon: FlaskConical },
-    { to: '/classes', label: t('classes'), icon: GraduationCap },
-    { to: '/kundoluk', label: t('kundoluk_nav'), icon: BookOpenCheck },
-    ...(!student && !isParent ? [{ to: '/programs', label: t('prog_t'), icon: ListTree }] : []),
-    ...(!student && !isParent ? [{ to: '/ai-assistant', label: t('ai_nav'), icon: Sparkles }] : []),
-    // Путь обучения: диагностика, карта знаний, персональные задания
-    ...(student ? [{ to: '/progress', label: t('progress_t'), icon: TrendingUp }] : []),
-    // Страница родителя: дети + успеваемость
-    ...(isParent ? [{ to: '/children', label: t('children_nav'), icon: UsersRound }] : []),
-    // Сообщения родитель↔учитель (ученику нет)
-    ...(!student ? [{ to: '/messages', label: t('msg_t'), icon: MessageSquare }] : []),
-    // Портфолио: ученик — свой; родитель выбирает ребёнка; учитель выбирает ученика
-    { to: '/portfolio', label: t('pf_title'), icon: Medal },
-    // доска — только учителям (у ученика её нет)
-    ...(!student && !isParent ? [{ to: '/board', label: t('board'), icon: PenTool }] : []),
-    { to: '/word', label: 'Word', icon: FileText },
-    { to: '/games', label: t('games'), icon: Gamepad2 },
-    { to: '/editor', label: t('editor'), icon: Code2 },
-    { to: '/sql', label: t('sql_lab'), icon: Database },
-    { to: '/about', label: t('ab_menu'), icon: Info },
-  ].filter(it => adminLimited? ADMIN_ALLOWED.has(it.to) : isParent? PARENT_ALLOWED.has(it.to) : true)
+  const ADMIN_ALLOWED = new Set(['/', '/dashboard', '/admin-panel', '/subjects', '/duo-courses', '/bilimlingua', '/labs-3d', '/tests', '/classes', '/kundoluk', '/my-lessons', '/games', '/about', '/programs', '/messages', '/portfolio', '/ai-assistant'])
+  const PARENT_ALLOWED = new Set(['/', '/children', '/kundoluk', '/bilimlingua', '/labs-3d', '/games', '/about', '/messages', '/portfolio'])
+  const sectionLabels = lang === 'kg'
+    ? {
+        study: 'Окуу',
+        practice: 'Практика жана ЖИ',
+        school: 'Мектеп жана журнал',
+        tools: 'Куралдар',
+        management: 'Башкаруу',
+      }
+    : lang === 'en'
+      ? {
+          study: 'Learning',
+          practice: 'Practice & AI',
+          school: 'School & Journal',
+          tools: 'Tools',
+          management: 'Management',
+        }
+      : {
+          study: 'Учёба',
+          practice: 'Практика и ИИ',
+          school: 'Школа и журнал',
+          tools: 'Инструменты',
+          management: 'Управление',
+        }
+  const canSeePath = (p: string) => (adminLimited ? ADMIN_ALLOWED.has(p) : isParent ? PARENT_ALLOWED.has(p) : true)
+  const rawSections = [
+    {
+      id: 'study',
+      title: sectionLabels.study,
+      items: [
+        ...(!me ? [{ to: '/', label: t('home'), icon: Sparkles }] : []),
+        { to: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
+        { to: '/subjects', label: t('subjects'), icon: BookOpen },
+        { to: '/duo-courses', label: lang === 'kg' ? 'Курстар (A1–C2)' : lang === 'en' ? 'Courses (A1–C2)' : 'Курсы (A1–C2)', icon: Sparkles },
+        { to: '/bilimlingua', label: 'BilimLingua', icon: Globe },
+        ...(!student && !isParent ? [{ to: '/my-lessons', label: t('my_lessons'), icon: FolderLock }] : []),
+        { to: '/presentations', label: t('presentations'), icon: Presentation },
+      ],
+    },
+    {
+      id: 'practice',
+      title: sectionLabels.practice,
+      items: [
+        { to: '/tests', label: t('tests'), icon: FlaskConical },
+        { to: '/labs-3d', label: lang === 'kg' ? '3D-лабораториялар' : lang === 'en' ? '3D Labs' : '3D-лаборатории', icon: FlaskConical },
+        { to: '/games', label: t('games'), icon: Gamepad2 },
+        ...(!student && !isParent ? [{ to: '/ai-assistant', label: t('ai_nav'), icon: Sparkles }] : []),
+        ...(student ? [{ to: '/progress', label: t('progress_t'), icon: TrendingUp }] : []),
+      ],
+    },
+    {
+      id: 'school',
+      title: sectionLabels.school,
+      items: [
+        { to: '/classes', label: t('classes'), icon: GraduationCap },
+        { to: '/kundoluk', label: t('kundoluk_nav'), icon: BookOpenCheck },
+        ...(isParent ? [{ to: '/children', label: t('children_nav'), icon: UsersRound }] : []),
+        { to: '/messages', label: t('msg_t'), icon: MessageSquare },
+        { to: '/portfolio', label: t('pf_title'), icon: Medal },
+        ...(!student && !isParent ? [{ to: '/programs', label: t('prog_t'), icon: ListTree }] : []),
+      ],
+    },
+    {
+      id: 'tools',
+      title: sectionLabels.tools,
+      items: [
+        ...(!student && !isParent ? [{ to: '/board', label: t('board'), icon: PenTool }] : []),
+        { to: '/word', label: 'Word', icon: FileText },
+        { to: '/editor', label: t('editor'), icon: Code2 },
+        { to: '/sql', label: t('sql_lab'), icon: Database },
+      ],
+    },
+    {
+      id: 'management',
+      title: sectionLabels.management,
+      items: [
+        ...(isAdminUser ? [{ to: '/admin-panel', label: lang === 'en' ? 'Admin Panel' : 'Админ-панель', icon: ShieldCheck }] : []),
+        { to: '/about', label: t('ab_menu'), icon: Info },
+      ],
+    },
+  ]
+  const navSections = rawSections
+    .map(sec => ({ ...sec, items: sec.items.filter(it => canSeePath(it.to)) }))
+    .filter(sec => sec.items.length > 0)
+  const items = navSections.flatMap(sec => sec.items)
   // Нижняя навигация телефона: 5 самых нужных разделов крупным тапом (включая 3D-Лабы и Курсы в 1 клик)
   const bottomItems = isParent
     ? [
@@ -338,11 +391,18 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <div className="flex-1 min-w-0"><div className="font-display font-bold leading-tight dark:text-white text-[15px]">EduPlatform</div><div className="text-xs text-slate-500 dark:text-slate-400">{t('tagline')}</div></div>
           <button onClick={toggleSidebar} aria-label={t('hide_tabs')} className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 btn-hover" title={t('hide_tabs')}><PanelLeftClose size={18}/></button>
         </div>
-        <nav id="main-navigation" aria-label={t('main_navigation')} className="flex-1 p-3 space-y-1.5 overflow-auto scrollbar-thin">
-          {items.map(it => (
-            <Link key={it.to} to={it.to} onMouseEnter={()=>prefetchByPath(it.to)} onFocus={()=>prefetchByPath(it.to)} aria-current={isActive(it.to) ? 'page' : undefined} aria-label={it.label} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${isActive(it.to) ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200/70 dark:hover:border-slate-700'}`}>
-              <span className={`p-1.5 rounded-lg ${isActive(it.to) ? 'bg-white/15 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}><it.icon size={16} /></span> {it.label}
-            </Link>
+        <nav id="main-navigation" aria-label={t('main_navigation')} className="flex-1 p-3 space-y-4 overflow-auto scrollbar-thin">
+          {navSections.map(sec => (
+            <div key={sec.id} className="space-y-1">
+              <div className="px-3 pt-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none">
+                {sec.title}
+              </div>
+              {sec.items.map(it => (
+                <Link key={it.to} to={it.to} onMouseEnter={()=>prefetchByPath(it.to)} onFocus={()=>prefetchByPath(it.to)} aria-current={isActive(it.to) ? 'page' : undefined} aria-label={it.label} className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors ${isActive(it.to) ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200/70 dark:hover:border-slate-700'}`}>
+                  <span className={`p-1.5 rounded-lg ${isActive(it.to) ? 'bg-white/15 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}><it.icon size={16} /></span> {it.label}
+                </Link>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="p-4 border-t border-slate-100 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/60 space-y-2">
@@ -388,9 +448,16 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               <span className="font-bold dark:text-white flex items-center gap-2.5"><img src="/logo.svg" alt="EduPlatform" className="w-10 h-10 drop-shadow-md" />EduPlatform</span>
               <button onClick={()=>setOpen(false)} className="dark:text-white p-2" aria-label={t('close_menu')}><X size={20}/></button>
             </div>
-            <nav id="mobile-navigation" tabIndex={-1} aria-label={t('main_navigation')} className="flex-1 p-3 space-y-1 overflow-auto outline-none">
-              {items.map(it=>(
-                <Link key={it.to} to={it.to} onClick={()=>setOpen(false)} aria-current={isActive(it.to) ? 'page' : undefined} className={`flex items-center gap-3 px-3 py-3 rounded-xl min-h-[48px] ${isActive(it.to)?'bg-indigo-600 text-white':'text-slate-600 dark:text-slate-300'}`}><it.icon size={18}/>{it.label}</Link>
+            <nav id="mobile-navigation" tabIndex={-1} aria-label={t('main_navigation')} className="flex-1 p-3 space-y-4 overflow-auto outline-none">
+              {navSections.map(sec => (
+                <div key={sec.id} className="space-y-1">
+                  <div className="px-3 pt-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none">
+                    {sec.title}
+                  </div>
+                  {sec.items.map(it=>(
+                    <Link key={it.to} to={it.to} onClick={()=>setOpen(false)} aria-current={isActive(it.to) ? 'page' : undefined} className={`flex items-center gap-3 px-3 py-3 rounded-xl min-h-[48px] text-sm font-medium ${isActive(it.to)?'bg-indigo-600 text-white':'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}><it.icon size={18}/>{it.label}</Link>
+                  ))}
+                </div>
               ))}
             </nav>
             <div className="p-3 pb-[calc(12px+env(safe-area-inset-bottom))] border-t dark:border-slate-700 shrink-0 space-y-2">

@@ -58,7 +58,7 @@ def _best_works(student, limit=12):
     from apps.classroom.models import Submission
     subs = (Submission.objects.filter(student=student, status__in=['submitted', 'late'],
                                       assignment__isnull=False)
-            .filter(models.Q(score__isnull=False) | ~models.Q(answer=''))
+            .filter(models.Q(score__isnull=False) | ~models.Q(answer='') | ~models.Q(attachments=[]))
             .select_related('assignment__classroom', 'assignment__topic')
             .order_by('-created_at'))
     works = []
@@ -77,6 +77,7 @@ def _best_works(student, limit=12):
             'classroom': a.classroom.title, 'topic': a.topic.title if a.topic else '',
             'score': s.score, 'max_score': mx, 'pct': pct,
             'answer': (s.answer or '')[:400],
+            'attachments': s.attachments or [],
             'url': a.url or '',
             'submitted_at': s.created_at,
         })
@@ -131,6 +132,39 @@ class PortfolioView(APIView):
         except Exception:
             lingua_summary = None
 
+        labs_summary = None
+        try:
+            from apps.classroom.models import LabCompletion
+            labs_qs = list(LabCompletion.objects.filter(user=student).order_by('-updated_at'))
+            if labs_qs:
+                avg_pct = round(
+                    sum((lc.score / (lc.max_score or 100)) * 100.0 for lc in labs_qs) / len(labs_qs),
+                    1,
+                )
+                labs_summary = {
+                    'completed_count': len(labs_qs),
+                    'total_available': 11,
+                    'avg_pct': avg_pct,
+                    'items': [
+                        {
+                            'id': lc.id,
+                            'lab_slug': lc.lab_slug,
+                            'lab_title': lc.lab_title,
+                            'score': lc.score,
+                            'max_score': lc.max_score,
+                            'pct': round((lc.score / (lc.max_score or 100)) * 100) if lc.max_score else 100,
+                            'tasks_completed': lc.tasks_completed,
+                            'total_tasks': lc.total_tasks,
+                            'duration_sec': lc.duration_sec,
+                            'completed_at': lc.completed_at,
+                            'updated_at': lc.updated_at,
+                        }
+                        for lc in labs_qs
+                    ],
+                }
+        except Exception:
+            labs_summary = None
+
         return Response({
             'username': student.username,
             'first_name': student.first_name or '',
@@ -141,6 +175,7 @@ class PortfolioView(APIView):
             'achievements': ach,
             'diag_avg': diag_avg,
             'lingua_summary': lingua_summary,
+            'labs_summary': labs_summary,
         })
 
 

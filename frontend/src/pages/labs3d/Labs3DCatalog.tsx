@@ -1,10 +1,31 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ArrowRight, Atom, Box, Compass, Cpu, Dna, Flame, FlaskConical, Hand, Landmark, MousePointerClick,
+  ArrowRight, Atom, Box, CheckCircle2, Compass, Cpu, Dna, Flame, FlaskConical, Hand, Landmark, MousePointerClick,
   Orbit, Rotate3d, Sparkles, Trees, Zap, ZoomIn,
 } from 'lucide-react'
+import client from '../../api/client'
+import { useLang } from '../../context/LangContext'
 import { loadCompletedTasks } from './components/labStorage'
+import type { LabCompletionRecord } from './components/LabLMSBar'
+
+const CAT_TXT = {
+  ru: {
+    progressLabel: (done: number, total: number) => `Пройдено ${done} из ${total} лабораторий`,
+    passedBadge: (pct: number) => `✓ Пройдено · ${pct}%`,
+    tasksOf: (d: number, t: number) => `${d} / ${t} заданий`,
+  },
+  kg: {
+    progressLabel: (done: number, total: number) => `${total} лабораториянын ${done} өтүлдү`,
+    passedBadge: (pct: number) => `✓ Өтүлдү · ${pct}%`,
+    tasksOf: (d: number, t: number) => `${d} / ${t} тапшырма`,
+  },
+  en: {
+    progressLabel: (done: number, total: number) => `Completed ${done} of ${total} labs`,
+    passedBadge: (pct: number) => `✓ Completed · ${pct}%`,
+    tasksOf: (d: number, t: number) => `${d} / ${t} tasks`,
+  },
+} as const
 
 interface LabCard {
   id: string
@@ -114,7 +135,7 @@ const LABS: LabCard[] = [
     desc: 'Солнце, все 8 планет, Луна, кольца Сатурна и пояс астероидов. Управление временем, клик по любой планете и 9-шаговая 3D-экскурсия.',
     gradient: 'from-slate-950 via-purple-950 to-amber-600',
     badgeColor: 'bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300',
-    totalTasks: 0,
+    totalTasks: 9,
     icon: Orbit,
     highlights: ['8 планет + Луна', 'Ускорение времени', '9 шагов экскурсии'],
   },
@@ -134,16 +155,67 @@ const LABS: LabCard[] = [
 const SUBJECTS = ['Все', 'Физика', 'Химия', 'Биология', 'География', 'Экономика', 'Информатика', 'Астрономия', 'Математика'] as const
 
 export default function Labs3DCatalog() {
+  const { lang } = useLang()
+  const ct = CAT_TXT[lang] || CAT_TXT.ru
   const [filter, setFilter] = useState<(typeof SUBJECTS)[number]>('Все')
+  const [completions, setCompletions] = useState<Record<string, LabCompletionRecord>>({})
+
+  useEffect(() => {
+    const hasToken = (() => {
+      try {
+        return Boolean(localStorage.getItem('token') || localStorage.getItem('access'))
+      } catch {
+        return false
+      }
+    })()
+    if (!hasToken) return
+    let active = true
+    client
+      .get('/classrooms/lab-completions/')
+      .then((r) => {
+        if (!active) return
+        const arr: LabCompletionRecord[] = Array.isArray(r.data) ? r.data : r.data?.results || []
+        const bySlug: Record<string, LabCompletionRecord> = {}
+        arr.forEach((item) => {
+          if (item.lab_slug) bySlug[item.lab_slug] = item
+        })
+        setCompletions(bySlug)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const completedLabsCount = LABS.filter((l) => Boolean(completions[l.id])).length
+  const progressPct = Math.round((completedLabsCount / LABS.length) * 100)
   const visible = filter === 'Все' ? LABS : LABS.filter((l) => l.subject === filter)
 
   return (
     <div className="max-w-6xl mx-auto p-3 sm:p-6 space-y-6 overflow-x-hidden">
       {/* Hero */}
       <div className="rounded-3xl bg-gradient-to-br from-indigo-600 via-blue-600 to-emerald-600 p-5 sm:p-8 text-white shadow-lg space-y-4">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur text-xs font-extrabold uppercase tracking-wider">
-          <Sparkles size={13} /> 3D-Лаборатории EduPlatform
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur text-xs font-extrabold uppercase tracking-wider">
+            <Sparkles size={13} /> 3D-Лаборатории EduPlatform
+          </div>
+          <div
+            data-testid="labs-progress-counter"
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/25 border border-emerald-200/40 backdrop-blur text-xs font-extrabold text-white"
+          >
+            <CheckCircle2 size={14} className="text-emerald-200" />
+            <span>{ct.progressLabel(completedLabsCount, LABS.length)}</span>
+            <span className="px-1.5 py-0.5 rounded-md bg-white/20 text-[10px]">{progressPct}%</span>
+          </div>
         </div>
+        {completedLabsCount > 0 && (
+          <div className="w-full max-w-md h-2 rounded-full bg-white/20 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-emerald-300 transition-all duration-500"
+              style={{ width: `${Math.max(4, progressPct)}%` }}
+            />
+          </div>
+        )}
         <h1 className="text-2xl sm:text-4xl font-extrabold leading-tight">
           Изучайте науку в 3D своими руками
         </h1>
@@ -214,24 +286,38 @@ export default function Labs3DCatalog() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
         {visible.map((lab) => {
           const Icon = lab.icon
-          const done = lab.totalTasks > 0 ? loadCompletedTasks(lab.id).length : 0
+          const srv = completions[lab.id]
+          const localDone = lab.totalTasks > 0 ? loadCompletedTasks(lab.id).length : 0
+          const done = Math.max(localDone, srv?.tasks_completed || 0)
           return (
             <div
               key={lab.id}
               data-testid={`lab-card-${lab.id}`}
-              className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-md hover:border-indigo-400 transition flex flex-col justify-between"
+              className={`bg-white dark:bg-slate-900 rounded-3xl border overflow-hidden shadow-sm hover:shadow-md hover:border-indigo-400 transition flex flex-col justify-between ${
+                srv ? 'border-emerald-300 dark:border-emerald-800/80' : 'border-slate-200 dark:border-slate-800'
+              }`}
             >
               <div>
                 <div className={`h-36 bg-gradient-to-br ${lab.gradient} p-4 flex flex-col justify-between relative overflow-hidden`}>
-                  <div className="flex items-center justify-between z-10">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 z-10">
                     <span className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold ${lab.badgeColor}`}>
                       {lab.subject}
                     </span>
-                    {lab.totalTasks > 0 && (
-                      <span className="px-2.5 py-1 rounded-full bg-black/30 text-white text-[11px] font-extrabold backdrop-blur">
-                        {done} / {lab.totalTasks} заданий
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {srv && (
+                        <span
+                          data-testid={`lab-done-badge-${lab.id}`}
+                          className="px-2.5 py-1 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold shadow-sm inline-flex items-center gap-1"
+                        >
+                          {ct.passedBadge(srv.pct)}
+                        </span>
+                      )}
+                      {lab.totalTasks > 0 && (
+                        <span className="px-2.5 py-1 rounded-full bg-black/35 text-white text-[11px] font-extrabold backdrop-blur">
+                          {ct.tasksOf(done, lab.totalTasks)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <Icon size={64} className="text-white/25 absolute -right-2 -bottom-2" />
                   <div className="flex flex-wrap gap-1.5 z-10">

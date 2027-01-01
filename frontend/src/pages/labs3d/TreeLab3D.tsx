@@ -9,6 +9,7 @@ import {
 import { Lab3DContext, Lab3DViewport, loadGLB } from './components/Lab3DViewport'
 import { GuidedTourCard, TourStep } from './components/GuidedTourCard'
 import { loadCompletedTasks, resetCompletedTasks, saveCompletedTasks } from './components/labStorage'
+import { LabLMSBar } from './components/LabLMSBar'
 import {
   makeOakBarkTextures,
   makeOakFoliageClusterTexture,
@@ -741,7 +742,16 @@ export default function TreeLab3D() {
           })}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <LabLMSBar
+            labSlug="tree"
+            labTitle="Строение дерева 3D"
+            tasksCompleted={doneIds.length}
+            totalTasks={tasks.length}
+            details={{ mode }}
+            theme="auto"
+            compact
+          />
           <button
             type="button"
             data-testid="tree-quiz-btn"

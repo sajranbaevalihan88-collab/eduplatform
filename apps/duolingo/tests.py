@@ -156,5 +156,95 @@ class DuolingoIntegrationTests(TestCase):
                     self.assertEqual(fn(*tc['args']), tc['expected'], f'Lv {idx}')
 
         self.assertTrue(evaluate_speech('Менин атым Алихан.', 'Менин атым Алихан.')['passed'])
+        self.assertTrue(evaluate_speech('Чоң ыракмат', 'Чоң рахмат!')['passed'])
         self.assertTrue(evaluate_speech("I'm a student.", 'I am a student.')['passed'])
         self.assertFalse(evaluate_speech('привет мир', 'Саламатсызбы, байке!')['passed'])
+
+    def test_static_audio_has_no_tmp_or_corrupt_files(self):
+        from .tts_service import STATIC_AUDIO_DIR
+
+        self.assertTrue(STATIC_AUDIO_DIR.exists())
+        all_files = list(STATIC_AUDIO_DIR.iterdir())
+        self.assertGreater(len(all_files), 100)
+        tmp_files = [f.name for f in all_files if '.tmp.' in f.name or f.name.endswith('.tmp.mp3')]
+        empty_files = [f.name for f in all_files if f.stat().st_size < 100]
+        self.assertEqual(tmp_files, [], f'Found leftover temp files: {tmp_files}')
+        self.assertEqual(empty_files, [], f'Found empty/corrupt audio files: {empty_files}')
+
+    def test_tts_static_audio_normalization_lookup(self):
+        from .tts_service import find_static_audio, normalize_lookup_key
+
+        # Unit check for normalization rules: case, whitespace, punctuation, ё↔е, рахмат↔ыракмат
+        self.assertEqual(normalize_lookup_key('  Чоң  ыракмат!!! ', 'ky'), 'чоң рахмат')
+        self.assertEqual(normalize_lookup_key('Чоң рахмат!', 'ky'), 'чоң рахмат')
+        self.assertEqual(normalize_lookup_key('Её тётя?', 'ky'), 'ее тетя')
+
+        # Static audio lookup hits existing pre-generated mp3 despite casing/punctuation/ыракмат
+        exact = find_static_audio('Чоң рахмат!', 'ky')
+        self.assertIsNotNone(exact)
+        for variant in ('чоң рахмат', '  ЧОҢ   РАХМАТ!!! ', 'Чоң ыракмат!', 'чоң ыракмат', 'Чоң рахмат.'):
+            matched = find_static_audio(variant, 'ky')
+            self.assertIsNotNone(matched, f'Variant did not resolve static audio: {variant!r}')
+            self.assertEqual(matched[0], exact[0])
+
+        # English case & punctuation tolerance
+        en_exact = find_static_audio('Good morning!', 'en')
+        self.assertIsNotNone(en_exact)
+        en_var = find_static_audio('  good   morning  ', 'en')
+        self.assertIsNotNone(en_var)
+        self.assertEqual(en_var[0], en_exact[0])
+
+        # HTTP endpoint serves actual audio for normalized variant
+        anon = APIClient()
+        r_tts = anon.get('/api/duo/tts/', {'lang': 'ky', 'text': 'чоң ыракмат'})
+        self.assertEqual(r_tts.status_code, 200)
+        self.assertTrue(r_tts['Content-Type'].startswith('audio/'))
+
+    def test_tts_graceful_fallback_without_heavy_deps(self):
+        from unittest.mock import patch
+        from .tts_service import TTSUnavailableError
+
+        anon = APIClient()
+        # Unknown phrase + missing torch/transformers -> HTTP 200 structured fallback JSON (never 500/503)
+        with patch('apps.duolingo.tts_service._synth_kyrgyz_wav', side_effect=TTSUnavailableError('torch not installed')):
+            r_ky = anon.get('/api/duo/tts/', {'lang': 'ky', 'text': 'Уникальная фраза без статики 98765'})
+        self.assertEqual(r_ky.status_code, 200)
+        self.assertEqual(r_ky.data['ok'], False)
+        self.assertEqual(r_ky.data['fallback'], 'browser_tts')
+        self.assertEqual(r_ky.data['lang'], 'ky')
+        self.assertIn('reason', r_ky.data)
+
+        with patch('apps.duolingo.tts_service._synth_english_mp3', side_effect=TTSUnavailableError('edge-tts offline')):
+            r_en = anon.get('/api/duo/tts/', {'lang': 'en', 'text': 'Completely unknown english phrase 98765'})
+        self.assertEqual(r_en.status_code, 200)
+        self.assertEqual(r_en.data['ok'], False)
+        self.assertEqual(r_en.data['fallback'], 'browser_tts')
+        self.assertEqual(r_en.data['lang'], 'en')
+
+    def test_asr_graceful_fallback_without_groq_and_torch(self):
+        import os
+        from unittest.mock import patch
+
+        fake_audio = SimpleUploadedFile('speech.webm', b'OggS' + b'\x00' * 500, content_type='audio/webm')
+        env_without_groq = {k: v for k, v in os.environ.items() if k != 'GROQ_API_KEY'}
+        with patch.dict(os.environ, env_without_groq, clear=True):
+            with patch('apps.duolingo.asr_service._transcribe_local_kyrgyz_whisper', side_effect=ImportError('No module named av')):
+                r = self.client.post(
+                    '/api/duo/asr/',
+                    {'audio': fake_audio, 'target_text': 'Чоң рахмат!', 'lang': 'ky'},
+                )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['ok'], False)
+        self.assertEqual(r.data['fallback'], 'browser_asr')
+        self.assertEqual(r.data['reason'], 'GROQ_API_KEY not configured')
+
+        # Browser Web Speech Recognition transcript evaluation path works without audio/GROQ
+        r_tr = self.client.post(
+            '/api/duo/asr/',
+            {'transcript': 'Чоң рахмат', 'target_text': 'Чоң рахмат!', 'lang': 'ky'},
+            format='json',
+        )
+        self.assertEqual(r_tr.status_code, 200)
+        self.assertTrue(r_tr.data['ok'])
+        self.assertTrue(r_tr.data['passed'])
+        self.assertEqual(r_tr.data['engine'], 'browser-speech-recognition')

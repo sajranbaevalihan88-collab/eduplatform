@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import type { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import { ArrowLeft, Box, CheckCircle2, Layers, Scissors, Tag } from 'lucide-react'
 import { Lab3DContext, Lab3DViewport } from './components/Lab3DViewport'
+import { LabLMSBar } from './components/LabLMSBar'
 import { loadCompletedTasks, resetCompletedTasks, saveCompletedTasks } from './components/labStorage'
 import { makeLabTileTexture } from './components/labTextures'
 import { playTaskSuccess } from './components/labAudio'
@@ -494,7 +495,14 @@ export default function MathLab3D() {
             <div className="text-[11px] text-slate-500 dark:text-slate-400">Стереометрия · Точные развёртки · Интерактивное сечение</div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <LabLMSBar
+            labSlug="math"
+            labTitle="3D-Геометрия и развёртки"
+            tasksCompleted={doneIds.length}
+            totalTasks={tasks.length}
+            theme="auto"
+          />
           <button
             type="button"
             onClick={() => setShowLabels((v) => !v)}

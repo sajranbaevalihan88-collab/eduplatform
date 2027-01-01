@@ -5,7 +5,7 @@ import {
   Eye, EyeOff, Edit, Search, Filter, Gamepad2, Play, StickyNote, UserPlus, Users,
   Check, X as XIcon, KeyRound, Camera, Image as ImageIcon, Upload, Calendar,
   Loader2, SlidersHorizontal, Plus, ChevronDown, ChevronUp, FileText,
-  Copy, RefreshCw, ArrowRight, Clock, ShieldCheck,
+  Copy, RefreshCw, ArrowRight, Clock, ShieldCheck, GraduationCap, School, MapPin, Send,
 } from 'lucide-react'
 import { useNavigate, Link } from 'react-router-dom'
 import { toast } from '../context/UIContext'
@@ -51,13 +51,75 @@ function syncStoredUser(nextUser: any) {
   } catch { }
 }
 
+const P_DICT = {
+  ru: {
+    grade: 'Класс',
+    grade_ph: 'Например: 9А',
+    school: 'Школа',
+    school_ph: 'Например: Школа-гимназия №1',
+    region: 'Область / город',
+    region_ph: 'Например: Бишкек, Чуйская область',
+    tg_label: 'Telegram Chat ID (для бесплатных сводок Э-Күндөлүк)',
+    tg_ph: 'Например: 512345678',
+    tg_connected: 'Telegram подключён',
+    tg_how_title: 'Как подключить Telegram-уведомления ($0):',
+    tg_step1: '1. Откройте @userinfobot (или школьного бота) в Telegram и нажмите «Start».',
+    tg_step2: '2. Скопируйте числовой Id и вставьте в поле Telegram Chat ID выше.',
+    tg_step3: '3. Сохраните профиль — еженедельные сводки по оценкам, пропускам и ДЗ будут приходить бесплатно.',
+    email_ph: 'Email (необязательно)',
+  },
+  kg: {
+    grade: 'Класс',
+    grade_ph: 'Мисалы: 9А',
+    school: 'Мектеп',
+    school_ph: 'Мисалы: №1 мектеп-гимназия',
+    region: 'Облус / шаар',
+    region_ph: 'Мисалы: Бишкек, Чүй облусу',
+    tg_label: 'Telegram Chat ID (Э-Күндөлүк бекер билдирүүлөрү үчүн)',
+    tg_ph: 'Мисалы: 512345678',
+    tg_connected: 'Telegram туташкан',
+    tg_how_title: 'Telegram билдирүүлөрүн кантип туташтыруу керек ($0):',
+    tg_step1: '1. Telegramдан @userinfobot (же мектеп ботун) ачып, «Start» басыңыз.',
+    tg_step2: '2. Сандык Id номерин көчүрүп, жогорудагы Telegram Chat ID талаасына чаптаңыз.',
+    tg_step3: '3. Профилди сактаңыз — баалар, катышуу жана үй тапшырмасы боюнча жумалык жыйынтык бекер келет.',
+    email_ph: 'Email (милдеттүү эмес)',
+  },
+  en: {
+    grade: 'Grade',
+    grade_ph: 'e.g. 9A',
+    school: 'School',
+    school_ph: 'e.g. School #1',
+    region: 'Region / city',
+    region_ph: 'e.g. Bishkek, Chui region',
+    tg_label: 'Telegram Chat ID (for free weekly E-Kundoluk digests)',
+    tg_ph: 'e.g. 512345678',
+    tg_connected: 'Telegram connected',
+    tg_how_title: 'How to enable Telegram notifications ($0):',
+    tg_step1: '1. Open @userinfobot (or your school bot) in Telegram and press Start.',
+    tg_step2: '2. Copy your numeric Id and paste it into the Telegram Chat ID field above.',
+    tg_step3: '3. Save your profile to receive free weekly grade, attendance, and homework digests.',
+    email_ph: 'Email (optional)',
+  },
+} as const
+
 export default function Profile() {
-  const { t } = useLang()
+  const { t, lang } = useLang()
+  const pt = P_DICT[lang] || P_DICT.ru
   const nav = useNavigate()
   const [me, setMe] = useState<any>(null)
   const [stats, setStats] = useState({ lessons: 0, pres: 0, tests: 0 })
   const [edit, setEdit] = useState(false)
-  const [form, setForm] = useState({ username: '', first_name: '', last_name: '', bio: '', email: '' })
+  const [form, setForm] = useState({
+    username: '',
+    first_name: '',
+    last_name: '',
+    bio: '',
+    email: '',
+    grade: '',
+    school_name: '',
+    region: '',
+    telegram_chat_id: '',
+  })
   const [myLessons, setMyLessons] = useState<any[]>([])
   const [myPres, setMyPres] = useState<any[]>([])
   const [myPresDrafts, setMyPresDrafts] = useState<any[]>([])
@@ -120,7 +182,7 @@ export default function Profile() {
 
   // Помощники / Админ
   const isAdmin = !!me && (me.role === 'admin' || me.is_staff)
-  const [asst, setAsst] = useState({ username: '', password: '', first_name: '' })
+  const [asst, setAsst] = useState({ username: '', password: '', first_name: '', email: '' })
   const [asstRole, setAsstRole] = useState<'teacher' | 'assistant'>('teacher')
   const [asstBusy, setAsstBusy] = useState(false)
   const createAssistant = async () => {
@@ -129,9 +191,15 @@ export default function Profile() {
     if (asst.password.length < 8) { toast(t('assistant_err_pass'), 'error'); return }
     setAsstBusy(true)
     try {
-      await client.post('/auth/create-assistant/', { username: asst.username.trim(), password: asst.password, first_name: asst.first_name.trim(), role: asstRole })
+      await client.post('/auth/create-assistant/', {
+        username: asst.username.trim(),
+        password: asst.password,
+        first_name: asst.first_name.trim(),
+        email: asst.email.trim().toLowerCase(),
+        role: asstRole,
+      })
       toast(t(asstRole === 'teacher' ? 'assistant_created_teacher' : 'assistant_created'), 'success')
-      setAsst({ username: '', password: '', first_name: '' })
+      setAsst({ username: '', password: '', first_name: '', email: '' })
     } catch (e: any) {
       toast(e?.response?.data?.error || e?.response?.data?.detail || t('error'), 'error')
     }
@@ -181,7 +249,7 @@ export default function Profile() {
     setLinkBusy(false)
   }
 
-  const [par, setPar] = useState({ username: '', password: '', first_name: '' })
+  const [par, setPar] = useState({ username: '', password: '', first_name: '', email: '' })
   const [parBusy, setParBusy] = useState(false)
   const createParent = async () => {
     if (parBusy) return
@@ -189,9 +257,14 @@ export default function Profile() {
     if (par.password.length < 8) { toast(t('assistant_err_pass'), 'error'); return }
     setParBusy(true)
     try {
-      await client.post('/auth/parents/create/', { username: par.username.trim(), password: par.password, first_name: par.first_name.trim() })
+      await client.post('/auth/parents/create/', {
+        username: par.username.trim(),
+        password: par.password,
+        first_name: par.first_name.trim(),
+        email: par.email.trim().toLowerCase(),
+      })
       toast(t('parents_created'), 'success')
-      setPar({ username: '', password: '', first_name: '' })
+      setPar({ username: '', password: '', first_name: '', email: '' })
       loadParents(); refreshUsers()
     } catch (e: any) {
       toast(e?.response?.data?.error || e?.response?.data?.detail || t('error'), 'error')
@@ -277,6 +350,10 @@ export default function Profile() {
         last_name: r.data.last_name || '',
         bio: r.data.bio || '',
         email: r.data.email || '',
+        grade: r.data.grade || '',
+        school_name: r.data.school_name || '',
+        region: r.data.region || '',
+        telegram_chat_id: r.data.telegram_chat_id || '',
       })
       client.get('/subjects/').then(rr => {
         const arr = Array.isArray(rr.data) ? rr.data : rr.data.results || []
@@ -453,7 +530,16 @@ export default function Profile() {
       toast('Профиль сохранён', 'success')
     } catch (e: any) {
       const d = e?.response?.data || {}
-      const msg = d.username?.[0] || d.email?.[0] || d.detail || JSON.stringify(d) || t('prof_save_err')
+      const msg =
+        d.username?.[0] ||
+        d.email?.[0] ||
+        d.telegram_chat_id?.[0] ||
+        d.grade?.[0] ||
+        d.school_name?.[0] ||
+        d.region?.[0] ||
+        d.detail ||
+        JSON.stringify(d) ||
+        t('prof_save_err')
       setSaveError(msg)
     } finally {
       setSavingProfile(false)
@@ -780,6 +866,29 @@ export default function Profile() {
                 <Mail size={14} className="text-slate-400 shrink-0" />
                 {me.email || t('prof_no_email')}
               </span>
+              {me.grade && (
+                <span className="inline-flex items-center gap-1.5">
+                  <GraduationCap size={14} className="text-indigo-500 shrink-0" />
+                  {me.grade}
+                </span>
+              )}
+              {me.school_name && (
+                <span className="inline-flex items-center gap-1.5">
+                  <School size={14} className="text-slate-400 shrink-0" />
+                  {me.school_name}
+                </span>
+              )}
+              {me.region && (
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin size={14} className="text-slate-400 shrink-0" />
+                  {me.region}
+                </span>
+              )}
+              {me.telegram_chat_id && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/70 text-xs font-semibold">
+                  <Send size={11} /> {pt.tg_connected}
+                </span>
+              )}
               <span className="inline-flex items-center gap-1.5 font-mono">
                 <User size={14} className="text-slate-400 shrink-0" />
                 ID {me.id}
@@ -877,6 +986,67 @@ export default function Profile() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none"
                   />
                 </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 block mb-1">{pt.grade}</label>
+                  <input
+                    placeholder={pt.grade_ph}
+                    maxLength={16}
+                    value={form.grade}
+                    onChange={e => setForm({ ...form, grade: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 block mb-1">{pt.school}</label>
+                  <input
+                    placeholder={pt.school_ph}
+                    maxLength={160}
+                    value={form.school_name}
+                    onChange={e => setForm({ ...form, school_name: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 block mb-1">{pt.region}</label>
+                  <input
+                    list="profile-kr-regions"
+                    placeholder={pt.region_ph}
+                    maxLength={80}
+                    value={form.region}
+                    onChange={e => setForm({ ...form, region: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none"
+                  />
+                  <datalist id="profile-kr-regions">
+                    <option value="Бишкек" />
+                    <option value="Ош" />
+                    <option value="Чуйская область" />
+                    <option value="Ошская область" />
+                    <option value="Джалал-Абадская область" />
+                    <option value="Иссык-Кульская область" />
+                    <option value="Нарынская область" />
+                    <option value="Таласская область" />
+                    <option value="Баткенская область" />
+                  </datalist>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-500 dark:text-slate-400 block mb-1">{pt.tg_label}</label>
+                  <input
+                    placeholder={pt.tg_ph}
+                    maxLength={64}
+                    value={form.telegram_chat_id}
+                    onChange={e => setForm({ ...form, telegram_chat_id: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-mono focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-sky-50/80 dark:bg-sky-950/35 border border-sky-200/80 dark:border-sky-800/60 text-xs text-sky-900 dark:text-sky-200 space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <Send size={13} className="text-sky-600 dark:text-sky-400" /> {pt.tg_how_title}
+                </div>
+                <div>{pt.tg_step1}</div>
+                <div>{pt.tg_step2}</div>
+                <div>{pt.tg_step3}</div>
               </div>
 
               <div>
@@ -1095,6 +1265,7 @@ export default function Profile() {
               </div>
               <div className="flex flex-wrap gap-2 mt-3">
                 <input value={asst.username} onChange={e => setAsst({ ...asst, username: e.target.value })} placeholder={asstRole === 'teacher' ? t('assistant_username_teacher_ph') : t('assistant_username_ph')} className="flex-1 min-w-[140px] px-3 py-2.5 rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-sm" />
+                <input type="email" value={asst.email} onChange={e => setAsst({ ...asst, email: e.target.value })} placeholder={pt.email_ph} className="flex-1 min-w-[160px] px-3 py-2.5 rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-sm" />
                 <input value={asst.first_name} onChange={e => setAsst({ ...asst, first_name: e.target.value })} placeholder={t('assistant_name_ph')} className="flex-1 min-w-[140px] px-3 py-2.5 rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-sm" />
                 <input type="password" value={asst.password} onChange={e => setAsst({ ...asst, password: e.target.value })} placeholder={t('assistant_pass_ph')} className="flex-1 min-w-[160px] px-3 py-2.5 rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-sm" />
                 <button onClick={createAssistant} disabled={asstBusy} className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold disabled:opacity-50">{asstBusy ? '...' : (asstRole === 'teacher' ? t('assistant_create_teacher') : t('assistant_create'))}</button>
@@ -1186,6 +1357,7 @@ export default function Profile() {
               <p className="text-xs text-slate-500 mt-1">{t('parents_create_hint')}</p>
               <div className="flex flex-wrap gap-2 mt-2">
                 <input value={par.username} onChange={e => setPar({ ...par, username: e.target.value })} placeholder={t('parents_nick_ph')} className="flex-1 min-w-[140px] px-3 py-2.5 rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-sm" />
+                <input type="email" value={par.email} onChange={e => setPar({ ...par, email: e.target.value })} placeholder={pt.email_ph} className="flex-1 min-w-[160px] px-3 py-2.5 rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-sm" />
                 <input value={par.first_name} onChange={e => setPar({ ...par, first_name: e.target.value })} placeholder={t('assistant_name_ph')} className="flex-1 min-w-[140px] px-3 py-2.5 rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-sm" />
                 <input type="password" value={par.password} onChange={e => setPar({ ...par, password: e.target.value })} placeholder={t('assistant_pass_ph')} className="flex-1 min-w-[160px] px-3 py-2.5 rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-800 dark:text-white text-sm" />
                 <button onClick={createParent} disabled={parBusy} className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold disabled:opacity-50">{parBusy ? '...' : t('parents_create_btn')}</button>

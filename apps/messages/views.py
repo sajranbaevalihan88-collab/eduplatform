@@ -12,27 +12,55 @@ from .models import Message
 from .serializers import MessageSerializer
 
 
+def _active_student_enrollments_q():
+    """Условие активного зачисления (для платного класса — доступ подтверждён)."""
+    return models.Q(classroom__is_paid=False) | models.Q(access_granted=True)
+
+
 def _allowed_partners(user):
-    """С кем user может переписываться (см. правила в Message)."""
+    """С кем user может переписываться:
+    - student: СТРОГО ТОЛЬКО преподаватели (owner) классов, в которых ученик зачислен.
+    - teacher: родители учеников своих классов + активные ученики своих классов + коллеги + админы.
+    - parent: учителя классов своих детей + админы.
+    - admin: учителя, родители, админы.
+    """
     U = get_user_model()
     role = getattr(user, 'role', '')
     me = models.Q(pk=user.pk)
     if user.is_staff or role == 'admin':
         return U.objects.filter(role__in=('teacher', 'parent', 'admin')).exclude(me).distinct()
+    if role == 'student':
+        from apps.classroom.models import Enrollment
+        teacher_ids = (
+            Enrollment.objects.filter(student=user)
+            .exclude(access_granted=False)
+            .filter(_active_student_enrollments_q())
+            .values('classroom__owner_id')
+        )
+        return U.objects.filter(pk__in=models.Subquery(teacher_ids)).exclude(me).distinct()
     if role == 'teacher':
         from apps.classroom.models import Enrollment
-        # родители учеников моих классов + коллеги-учителя + админы
-        stu_ids = (Enrollment.objects.filter(classroom__owner=user)
-                   .exclude(access_granted=False).values('student_id'))
+        # родители учеников моих классов + активные ученики моих классов + коллеги-учителя + админы
+        stu_ids = (
+            Enrollment.objects.filter(classroom__owner=user)
+            .exclude(access_granted=False)
+            .filter(_active_student_enrollments_q())
+            .values('student_id')
+        )
+        students = U.objects.filter(pk__in=models.Subquery(stu_ids), role='student')
         parents = U.objects.filter(parent_links__student_id__in=models.Subquery(stu_ids))
         colleagues = U.objects.filter(role__in=('teacher', 'admin'))
-        return (parents | colleagues).exclude(me).distinct()
+        return (students | parents | colleagues).exclude(me).distinct()
     if role == 'parent':
         from apps.classroom.models import Enrollment
         # учителя классов моих детей + админы
         child_ids = user.parent_links.values('student_id')
-        teacher_ids = (Enrollment.objects.filter(student_id__in=models.Subquery(child_ids))
-                       .exclude(access_granted=False).values('classroom__owner_id'))
+        teacher_ids = (
+            Enrollment.objects.filter(student_id__in=models.Subquery(child_ids))
+            .exclude(access_granted=False)
+            .filter(_active_student_enrollments_q())
+            .values('classroom__owner_id')
+        )
         teachers = U.objects.filter(pk__in=models.Subquery(teacher_ids))
         return (teachers | U.objects.filter(role='admin')).exclude(me).distinct()
     return U.objects.none()
@@ -43,33 +71,52 @@ def _check_peer(user, peer_id):
     if _allowed_partners(user).filter(pk=peer_id).exists():
         return None
     if getattr(user, 'role', '') == 'student':
-        raise PermissionDenied('Сообщения доступны учителям, родителям и админу')
+        raise PermissionDenied('Вы можете писать только преподавателю вашего класса')
     raise PermissionDenied('Вы не можете переписываться с этим пользователем '
-                           '(родитель ↔ учитель классов ребёнка / админ)')
+                           '(ученик ↔ преподаватель класса / родитель ↔ учитель / админ)')
 
 
 def _via_children_map(user, partner_objs):
-    """Для удобства в чате: к каким ученикам относится собеседник."""
+    """Для удобства в чате: к каким ученикам или общим классам относится собеседник."""
     from apps.classroom.models import Enrollment
     role = getattr(user, 'role', '')
     out = {}
-    if role == 'parent':
+    if role == 'student':
+        teacher_ids = [p.id for p in partner_objs]
+        if teacher_ids:
+            enr = (
+                Enrollment.objects.filter(student=user, classroom__owner_id__in=teacher_ids)
+                .exclude(access_granted=False)
+                .filter(_active_student_enrollments_q())
+                .select_related('classroom')
+            )
+            for e in enr:
+                lst = out.setdefault(e.classroom.owner_id, [])
+                if e.classroom.title not in lst:
+                    lst.append(e.classroom.title)
+    elif role == 'parent':
         links = list(user.parent_links.select_related('student'))
         for p in partner_objs:
             if getattr(p, 'role', '') != 'teacher':
                 continue
             kids = []
             for ln in links:
-                if Enrollment.objects.filter(classroom__owner=p, student_id=ln.student_id).exclude(access_granted=False).exists():
+                if (Enrollment.objects.filter(classroom__owner=p, student_id=ln.student_id)
+                        .exclude(access_granted=False)
+                        .filter(_active_student_enrollments_q())
+                        .exists()):
                     kids.append(ln.student.first_name or ln.student.username)
             if kids:
                 out[p.id] = kids
     elif role == 'teacher':
+        enr = list(
+            Enrollment.objects.filter(classroom__owner=user)
+            .exclude(access_granted=False)
+            .filter(_active_student_enrollments_q())
+            .select_related('student', 'classroom')
+        )
         parent_ids = [p.id for p in partner_objs if getattr(p, 'role', '') == 'parent']
         if parent_ids:
-            enr = (Enrollment.objects.filter(classroom__owner=user)
-                   .exclude(access_granted=False)
-                   .select_related('student', 'classroom'))
             stu_map = {}
             for e in enr:
                 stu_map.setdefault(e.student_id, []).append(
@@ -78,6 +125,13 @@ def _via_children_map(user, partner_objs):
             from apps.accounts.models import ParentLink
             for pl in ParentLink.objects.filter(parent_id__in=parent_ids, student_id__in=stu_map.keys()):
                 out.setdefault(pl.parent_id, []).extend(stu_map.get(pl.student_id, []))
+        student_partner_ids = {p.id for p in partner_objs if getattr(p, 'role', '') == 'student'}
+        if student_partner_ids:
+            for e in enr:
+                if e.student_id in student_partner_ids:
+                    lst = out.setdefault(e.student_id, [])
+                    if e.classroom.title not in lst:
+                        lst.append(e.classroom.title)
     return out
 
 

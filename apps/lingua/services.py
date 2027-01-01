@@ -1353,7 +1353,7 @@ class DialogueTrainerService:
             if scenario_id not in cls.OFFICIAL_SCENARIOS and not any(w in user_lower for w in ("байке", "эжеке", "саламатсызбы")):
                 missing_tips.append("обращение «байке / эжеке»")
             if not any(w in user_lower for w in ("сураныч", "ыракмат", "рахмат", "кечиресиз", "каалайм")):
-                missing_tips.append("«сураныч» или «рахмат / ыракмат»")
+                missing_tips.append("«сураныч» или «рахмат»")
             if missing_tips:
                 breakdown_parts.append("для 90–100% добавьте " + " и ".join(missing_tips))
         politeness_breakdown = "; ".join(breakdown_parts) + "."
@@ -1376,7 +1376,7 @@ class DialogueTrainerService:
             )
             qty_kg = 2 if ("эки" in user_lower or "2" in user_lower) else (3 if ("үч" in user_lower or "3" in user_lower) else (1 if ("бир" in user_lower or "1" in user_lower) else 2))
             if has_goodbye:
-                tutor_ky = "Чоң ыракмат! Дагы келип туруңуз, жакшы барыңыз!"
+                tutor_ky = "Чоң рахмат! Дагы келип туруңуз, жакшы барыңыз!"
                 tutor_ru = "Большое спасибо! Заходите ещё, счастливого пути!"
                 tutor_en = "Thank you very much! Come again, have a safe trip!"
                 next_prompt = "Диалог ийгиликтүү аяктады! Жаңы сценарий тандасаңыз болот."
@@ -1385,7 +1385,7 @@ class DialogueTrainerService:
                 tutor_ky = f"Албетте, накталай да, QR (МБанк) аркылуу да болот. {qty_kg} кг үчүн {total_som} сом — төлөп коюңуз, черешняны баштыкка салдым!"
                 tutor_ru = f"Конечно, можно и наличными, и по QR (МБанк). За {qty_kg} кг — {total_som} сомов, я уже сложил черешню в пакет!"
                 tutor_en = f"Of course, cash or QR (MBank) both work. {total_som} soms for {qty_kg} kg — your cherries are bagged!"
-                next_prompt = "Ыраазычылык билдирип, коштошуңуз (мисалы: «Чоң ыракмат, байке! Жакшы калыңыз!»)."
+                next_prompt = "Ыраазычылык билдирип, коштошуңуз (мисалы: «Чоң рахмат, байке! Жакшы калыңыз!»)."
             elif has_bargain:
                 unit_price = 250 if qty_kg >= 2 else 260
                 total_som = qty_kg * unit_price
@@ -1399,7 +1399,7 @@ class DialogueTrainerService:
                 tutor_en = "Very sweet, arrived fresh from Aravan this morning! Taste one — how many kilos should I weigh?"
                 next_prompt = "Канча килограмм аларыңызды айтып, баасын сураңыз."
         elif step >= total_steps and any(k in user_lower for k in ("ыракмат", "рахмат", "болду", "жакшы калыңыз")):
-            tutor_ky = "Чоң ыракмат! Сизге ийгилик, жакшы барыңыз!"
+            tutor_ky = "Чоң рахмат! Сизге ийгилик, жакшы барыңыз!"
             tutor_ru = "Большое спасибо! Удачи вам, всего доброго!"
             tutor_en = "Thank you! Good luck and have a nice day!"
             next_prompt = "Диалог аяктады! Башка сценарийди тандап машыгыңыз."
@@ -1414,7 +1414,7 @@ class DialogueTrainerService:
         if ru_hits > 0:
             vocab_notes.append("⚠️ Кыргызча сүйлөмгө орусча сөздөрдү аралаштырбаңыз.")
         if not found_affixes:
-            vocab_notes.append("Сылыктык үчүн «сураныч», «ыракмат», «-ыңыз/-иңиз» мүчөлөрүн кошуңуз.")
+            vocab_notes.append("Сылыктык үчүн «сураныч», «рахмат», «-ыңыз/-иңиз» мүчөлөрүн кошуңуз.")
 
         vocab_notes.extend(reply_step_data.get("notes", []))
 

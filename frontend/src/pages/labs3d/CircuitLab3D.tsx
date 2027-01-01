@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle2, Compass, Power, RotateCcw, Tag, Volume2, Volum
 import { Lab3DContext, Lab3DViewport, loadGLB } from './components/Lab3DViewport'
 import { GuidedTourCard, TourStep } from './components/GuidedTourCard'
 import { loadCompletedTasks, resetCompletedTasks, saveCompletedTasks } from './components/labStorage'
+import { LabLMSBar } from './components/LabLMSBar'
 import {
   makeAmmeterDialTexture,
   makeBatteryLabelTexture,
@@ -686,6 +687,14 @@ export default function CircuitLab3D() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <LabLMSBar
+            labSlug="circuit"
+            labTitle="Электрическая цепь 3D"
+            tasksCompleted={doneIds.length}
+            totalTasks={tasks.length}
+            theme="dark"
+            compact
+          />
           <button
             type="button"
             data-testid="circuit-switch-btn"

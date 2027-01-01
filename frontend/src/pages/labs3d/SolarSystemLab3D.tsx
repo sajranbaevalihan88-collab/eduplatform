@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import type { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import { ArrowLeft, Compass, Orbit, Pause, Play, RotateCcw, Tag } from 'lucide-react'
 import { Lab3DContext, Lab3DViewport } from './components/Lab3DViewport'
+import { LabLMSBar } from './components/LabLMSBar'
+import { loadCompletedTasks, saveCompletedTasks } from './components/labStorage'
 import { GuidedTourCard, TourStep } from './components/GuidedTourCard'
 import { makeGlowSpriteTexture, makePlanetTexture, makeSaturnRingTexture } from './components/labTextures'
 
@@ -92,6 +94,18 @@ export default function SolarSystemLab3D() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [tourIdx, setTourIdx] = useState<number | null>(null)
   const [daysElapsed, setDaysElapsed] = useState(0)
+  const [visitedIds, setVisitedIds] = useState<string[]>(() => loadCompletedTasks('solar'))
+
+  useEffect(() => {
+    const activeBodyId = selectedId || (tourIdx != null ? BODIES[tourIdx]?.id : null)
+    if (!activeBodyId) return
+    setVisitedIds((prev) => {
+      if (prev.includes(activeBodyId)) return prev
+      const next = [...prev, activeBodyId]
+      saveCompletedTasks('solar', next)
+      return next
+    })
+  }, [selectedId, tourIdx])
 
   const ctxRef = useRef<Lab3DContext | null>(null)
   const objsRef = useRef<any>({})
@@ -333,6 +347,14 @@ export default function SolarSystemLab3D() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <LabLMSBar
+            labSlug="solar"
+            labTitle="Солнечная система 3D"
+            tasksCompleted={visitedIds.length}
+            totalTasks={BODIES.length}
+            details={{ visited: visitedIds }}
+            theme="dark"
+          />
           <button
             type="button"
             data-testid="solar-tour-btn"

@@ -1,17 +1,37 @@
-/* EduPlatform PWA Service Worker v3
+/* EduPlatform PWA Service Worker v8
  * - Deploy-safe: Network-First for HTML navigation so new deploys load immediately.
  * - Dev-safe: ignores Vite HMR / @vite / /src/ requests so dev mode never breaks.
- * - Real offline: caches hashed static bundles, icons, fonts, and safe GET API reads
- *   (lessons, subjects, presentations, tests, code-tasks, classrooms, programs).
- * - Privacy-safe: clears API cache on logout via postMessage({ type: 'CLEAR_API_CACHE' }).
+ * - Authenticated educational offline: caches safe read-only educational GET API routes
+ *   (subjects, courses, lessons, duo, lingua, tests metadata, presentations, code-tasks, programs)
+ *   even with Authorization header, keyed safely and isolated per user.
+ * - Strict privacy guard: NEVER caches /api/auth/, /api/messages/, /api/admin/, /api/kundoluk/,
+ *   /api/portfolio/, /api/classrooms/, private media, or any non-GET request.
+ *   Guaranteed cache wipe on logout via postMessage({ type: 'CLEAR_API_CACHE' }) AND on user switch.
+ * - Rural bandwidth saver: Cache-First for 3D models (/models/labs3d/*.glb), Duo audio
+ *   (/api/duo/audio/, /api/duo/tts/), and Pyodide WASM/wheels with automatic size caps.
  */
 
-const CACHE_VERSION = 'edu-v7'
+const CACHE_VERSION = 'edu-v8'
 const SHELL_CACHE = `${CACHE_VERSION}-shell`
 const ASSET_CACHE = `${CACHE_VERSION}-assets`
 const API_CACHE = `${CACHE_VERSION}-api`
+const MEDIA_3D_CACHE = `${CACHE_VERSION}-models-audio`
+const PYODIDE_CACHE = `${CACHE_VERSION}-pyodide`
 const OFFLINE_MEDIA_CACHE = 'edu-offline-media-v1'
-const VALID_CACHES = new Set([SHELL_CACHE, ASSET_CACHE, API_CACHE, OFFLINE_MEDIA_CACHE])
+
+const VALID_CACHES = new Set([
+  SHELL_CACHE,
+  ASSET_CACHE,
+  API_CACHE,
+  MEDIA_3D_CACHE,
+  PYODIDE_CACHE,
+  OFFLINE_MEDIA_CACHE,
+])
+
+const MAX_API_ENTRIES = 160
+const MAX_MEDIA_3D_ENTRIES = 120
+const MAX_PYODIDE_ENTRIES = 80
+const MAX_ASSET_ENTRIES = 140
 
 const PRECACHE_SHELL = [
   '/',
@@ -44,12 +64,62 @@ const OFFLINE_FALLBACK_HTML = `<!doctype html>
 </body>
 </html>`
 
-// Кэшируем ТОЛЬКО публичные образовательные справочники (никогда /api/auth, /api/classrooms, /api/messages, /api/portfolio!)
+// СТРОГО НИКОГДА не кэшируем приватные / персональные / админские / журнальные маршруты!
+const NEVER_CACHE_API_PREFIXES = [
+  '/api/auth',
+  '/api/messages',
+  '/api/admin',
+  '/api/kundoluk',
+  '/api/portfolio',
+  '/api/classrooms',
+  '/api/assignments',
+  '/api/submissions',
+  '/api/announcements',
+  '/api/announcement-comments',
+  '/api/attempts',
+  '/api/code-submissions',
+  '/api/notes',
+  '/api/word-docs',
+  '/api/boards',
+  '/api/files',
+  '/api/ai',
+  '/api/live-quiz',
+  '/api/live-mafia',
+  '/api/duo/profile',
+  '/api/duo/studio',
+  '/api/duo/asr',
+  '/api/lingua/progress',
+  '/api/lingua/ielts/attempts',
+  '/api/lingua/ielts/analytics',
+  '/api/lingua/ielts/settings',
+]
+
+// Подпути внутри учебных маршрутов, которые носят персональный/экспортный/мутирующий характер
+const NEVER_CACHE_API_SUBPATHS = [
+  '/submit',
+  '/my-attempts',
+  '/clone',
+  '/export-html',
+  '/export_pptx',
+  '/reset',
+  '/upload',
+  '/delete',
+  '/complete',
+  '/check',
+  '/evaluate',
+  '/analyze',
+  '/spectrogram',
+]
+
+// Разрешённые read-only учебные GET-маршруты (работают и для авторизованных пользователей!)
 const CACHEABLE_API_PREFIXES = [
   '/api/subjects',
+  '/api/courses',
   '/api/lessons',
-  '/api/presentations',
+  '/api/duo',
+  '/api/lingua',
   '/api/tests',
+  '/api/presentations',
   '/api/code-tasks',
   '/api/programs',
 ]
@@ -59,6 +129,12 @@ const PRIVATE_MEDIA_PREFIXES = [
   '/media/payment_receipts/',
   '/media/achievements/',
 ]
+
+let lastAuthUserKey = null
+
+function matchesPrefix(pathname, prefix) {
+  return pathname === prefix || pathname.startsWith(prefix + '/')
+}
 
 function isDevAsset(url) {
   const p = url.pathname
@@ -80,15 +156,82 @@ function isImmutableStatic(url) {
     p.startsWith('/icons/') ||
     p.startsWith('/fonts/') ||
     p.startsWith('/avatars/') ||
-    p.startsWith('/audio/') ||
     p === '/logo.svg' ||
     p === '/favicon.svg' ||
     p === '/manifest.webmanifest'
   )
 }
 
-function isCacheableApi(url) {
-  return CACHEABLE_API_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))
+function is3DModelRequest(url) {
+  return (
+    url.origin === self.location.origin &&
+    url.pathname.startsWith('/models/labs3d/') &&
+    /\.(glb|gltf|bin|json)$/i.test(url.pathname)
+  )
+}
+
+function isAudioCacheRequest(url) {
+  const p = url.pathname
+  if (url.origin === self.location.origin && p.startsWith('/audio/')) return true
+  if (p.startsWith('/api/duo/audio/') || p.startsWith('/api/duo/tts/')) return true
+  return false
+}
+
+function isPyodideRequest(url) {
+  const p = url.pathname.toLowerCase()
+  const isJsDelivrPyodide = url.hostname === 'cdn.jsdelivr.net' && p.startsWith('/pyodide/')
+  const isMirrorPyodide =
+    p.includes('/pyodide/') &&
+    /\.(js|mjs|wasm|whl|zip|json|data|tar|so)$/i.test(p)
+  return isJsDelivrPyodide || isMirrorPyodide
+}
+
+function isNeverCacheApi(url) {
+  const p = url.pathname
+  if (NEVER_CACHE_API_PREFIXES.some((prefix) => matchesPrefix(p, prefix))) return true
+  if (NEVER_CACHE_API_SUBPATHS.some((sub) => p.includes(sub))) return true
+  if (
+    url.searchParams.get('owner') === 'me' ||
+    url.searchParams.get('is_public') === 'false' ||
+    url.searchParams.has('student_id')
+  ) {
+    return true
+  }
+  return false
+}
+
+function isCacheableEducationalApi(url) {
+  if (isNeverCacheApi(url)) return false
+  return CACHEABLE_API_PREFIXES.some((prefix) => matchesPrefix(url.pathname, prefix))
+}
+
+function extractJwtUserKey(authHeader) {
+  if (!authHeader || typeof authHeader !== 'string') return null
+  const parts = authHeader.replace(/^Bearer\s+/i, '').trim().split('.')
+  if (parts.length < 2) return null
+  try {
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : ''
+    const payload = JSON.parse(atob(b64 + pad))
+    if (payload && (payload.user_id != null || payload.sub != null)) {
+      return String(payload.user_id ?? payload.sub)
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+async function trimCache(cacheName, maxEntries) {
+  try {
+    const cache = await caches.open(cacheName)
+    const keys = await cache.keys()
+    if (keys.length <= maxEntries) return
+    const excess = keys.length - maxEntries
+    await Promise.all(keys.slice(0, excess).map((key) => cache.delete(key)))
+  } catch {
+    // ignore storage pressure errors
+  }
 }
 
 async function fetchWithTimeout(request, ms) {
@@ -125,13 +268,19 @@ self.addEventListener('message', (event) => {
   if (msg.type === 'SKIP_WAITING') {
     self.skipWaiting()
   } else if (msg.type === 'CLEAR_API_CACHE') {
-    caches.delete(API_CACHE).catch(() => {})
-    caches.delete(OFFLINE_MEDIA_CACHE).catch(() => {})
+    lastAuthUserKey = null
+    event.waitUntil(
+      Promise.all([
+        caches.delete(API_CACHE).catch(() => {}),
+        caches.delete(OFFLINE_MEDIA_CACHE).catch(() => {}),
+      ])
+    )
   }
 })
 
 self.addEventListener('fetch', (event) => {
   const req = event.request
+  // Strictly NEVER cache non-GET requests (POST/PUT/PATCH/DELETE)
   if (req.method !== 'GET') return
 
   let url
@@ -159,9 +308,7 @@ self.addEventListener('fetch', (event) => {
           }
           return fresh
         } catch {
-          const cachedShell =
-            (await caches.match(req)) ||
-            (await caches.match('/'))
+          const cachedShell = (await caches.match(req)) || (await caches.match('/'))
           if (cachedShell) return cachedShell
           return new Response(OFFLINE_FALLBACK_HTML, {
             status: 200,
@@ -173,18 +320,21 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // 2. Same-origin hashed/static assets: Cache-First (immutable hashed bundles)
-  if (url.origin === self.location.origin && isImmutableStatic(url)) {
+  // 2. Pyodide WASM / wheels / scripts: Cache-First (saves ~15-40 MB on repeat runs!)
+  if (isPyodideRequest(url)) {
     event.respondWith(
       (async () => {
-        const cached = await caches.match(req)
+        const cache = await caches.open(PYODIDE_CACHE)
+        const cacheKey = new Request(url.href, { method: 'GET' })
+        const cached = await cache.match(cacheKey, { ignoreVary: true })
         if (cached) return cached
         try {
           const fresh = await fetch(req)
-          // Cache only full 200 responses (skip 206 Partial Content from <audio> range requests)
           if (fresh && fresh.status === 200) {
-            const cache = await caches.open(ASSET_CACHE)
-            cache.put(req, fresh.clone()).catch(() => {})
+            cache
+              .put(cacheKey, fresh.clone())
+              .then(() => trimCache(PYODIDE_CACHE, MAX_PYODIDE_ENTRIES))
+              .catch(() => {})
           }
           return fresh
         } catch {
@@ -195,22 +345,94 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // 3. Safe read-only public API endpoints (never cache authenticated / private / no-store responses!)
-  if (isCacheableApi(url)) {
-    const hasAuth = req.headers.has('Authorization')
-    if (hasAuth) return
+  // 3. 3D Lab models (/models/labs3d/*.glb) & Duo/Static Audio (/api/duo/audio/, /api/duo/tts/, /audio/): Cache-First
+  if (is3DModelRequest(url) || isAudioCacheRequest(url)) {
     event.respondWith(
       (async () => {
+        const cache = await caches.open(MEDIA_3D_CACHE)
+        const cacheKey = new Request(url.href, { method: 'GET' })
+        // Skip caching/serving HTTP Range partial requests so <audio> seeking works cleanly
+        if (!req.headers.has('Range')) {
+          const cached = await cache.match(cacheKey, { ignoreVary: true })
+          if (cached) return cached
+        }
         try {
-          const fresh = await fetchWithTimeout(req, 5000)
-          const cc = (fresh.headers.get('Cache-Control') || '').toLowerCase()
-          if (fresh && fresh.status === 200 && !cc.includes('no-store') && !cc.includes('private')) {
-            const cache = await caches.open(API_CACHE)
-            cache.put(req, fresh.clone()).catch(() => {})
+          const fresh = await fetch(req)
+          if (fresh && fresh.status === 200 && !req.headers.has('Range')) {
+            const ct = (fresh.headers.get('Content-Type') || '').toLowerCase()
+            const isAudioEndpoint = url.pathname.startsWith('/api/duo/')
+            // For /api/duo/tts|audio, cache ONLY genuine audio payloads (never JSON fallback error responses)
+            const shouldStore = !isAudioEndpoint || ct.startsWith('audio/') || ct === 'application/octet-stream'
+            if (shouldStore) {
+              cache
+                .put(cacheKey, fresh.clone())
+                .then(() => trimCache(MEDIA_3D_CACHE, MAX_MEDIA_3D_ENTRIES))
+                .catch(() => {})
+            }
           }
           return fresh
         } catch {
-          const cached = await caches.match(req)
+          const fallback = await cache.match(cacheKey, { ignoreVary: true })
+          if (fallback) return fallback
+          return new Response('', { status: 504 })
+        }
+      })()
+    )
+    return
+  }
+
+  // 4. Same-origin hashed/static assets: Cache-First (immutable hashed bundles)
+  if (url.origin === self.location.origin && isImmutableStatic(url)) {
+    event.respondWith(
+      (async () => {
+        const cached = await caches.match(req)
+        if (cached) return cached
+        try {
+          const fresh = await fetch(req)
+          // Cache only full 200 responses (skip 206 Partial Content)
+          if (fresh && fresh.status === 200) {
+            const cache = await caches.open(ASSET_CACHE)
+            cache
+              .put(req, fresh.clone())
+              .then(() => trimCache(ASSET_CACHE, MAX_ASSET_ENTRIES))
+              .catch(() => {})
+          }
+          return fresh
+        } catch {
+          return new Response('', { status: 504 })
+        }
+      })()
+    )
+    return
+  }
+
+  // 5. Safe read-only educational API GET endpoints (Network-First + API_CACHE, works WITH Authorization!)
+  if (isCacheableEducationalApi(url)) {
+    event.respondWith(
+      (async () => {
+        const authHeader = req.headers.get('Authorization')
+        const userKey = extractJwtUserKey(authHeader)
+        // Defense-in-depth on shared school PCs: if authenticated user changes without CLEAR_API_CACHE, wipe API_CACHE
+        if (userKey && lastAuthUserKey && userKey !== lastAuthUserKey) {
+          await caches.delete(API_CACHE).catch(() => {})
+        }
+        if (userKey) lastAuthUserKey = userKey
+
+        const cacheKey = new Request(url.href, { method: 'GET' })
+        try {
+          const fresh = await fetchWithTimeout(req, 5000)
+          const cc = (fresh.headers.get('Cache-Control') || '').toLowerCase()
+          if (fresh && fresh.status === 200 && !cc.includes('no-store')) {
+            const cache = await caches.open(API_CACHE)
+            cache
+              .put(cacheKey, fresh.clone())
+              .then(() => trimCache(API_CACHE, MAX_API_ENTRIES))
+              .catch(() => {})
+          }
+          return fresh
+        } catch {
+          const cache = await caches.open(API_CACHE)
+          const cached = await cache.match(cacheKey, { ignoreVary: true })
           if (cached) return cached
           return new Response(JSON.stringify({ detail: 'Офлайн: данные недоступны' }), {
             status: 503,
@@ -222,7 +444,7 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // 4. Google Fonts / strictly public media only (NEVER cache private uploads, payment receipts, or achievements!)
+  // 6. Google Fonts / strictly public media only (NEVER cache private uploads, payment receipts, or achievements!)
   const isPrivateMedia = PRIVATE_MEDIA_PREFIXES.some((p) => url.pathname.startsWith(p))
   if (
     !isPrivateMedia &&
@@ -238,8 +460,16 @@ self.addEventListener('fetch', (event) => {
         const networkPromise = fetch(req)
           .then((fresh) => {
             const cc = (fresh.headers.get('Cache-Control') || '').toLowerCase()
-            if (fresh && (fresh.status === 200 || fresh.type === 'opaque') && !cc.includes('no-store') && !cc.includes('private')) {
-              cache.put(req, fresh.clone()).catch(() => {})
+            if (
+              fresh &&
+              (fresh.status === 200 || fresh.type === 'opaque') &&
+              !cc.includes('no-store') &&
+              !cc.includes('private')
+            ) {
+              cache
+                .put(req, fresh.clone())
+                .then(() => trimCache(ASSET_CACHE, MAX_ASSET_ENTRIES))
+                .catch(() => {})
             }
             return fresh
           })

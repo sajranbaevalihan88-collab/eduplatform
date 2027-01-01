@@ -114,7 +114,6 @@ const Progress = lazy(() => import('./pages/Progress'))
 const Messages = lazy(() => import('./pages/Messages'))
 const Portfolio = lazy(() => import('./pages/Portfolio'))
 const TeacherAI = lazy(() => import('./pages/TeacherAI'))
-const Diary = lazy(() => import('./pages/Diary'))
 const Kundoluk = lazy(() => import('./pages/Kundoluk'))
 const BilimLingua = lazy(() => import('./pages/BilimLingua'))
 const Children = lazy(() => import('./pages/Children'))
@@ -195,7 +194,7 @@ export default function App() {
                 <Route path="/portfolio" element={<PrivateRoute><Portfolio /></PrivateRoute>} />
                 <Route path="/ai-assistant" element={<TeacherRoute><TeacherAI /></TeacherRoute>} />
                 <Route path="/classes/:id" element={<PrivateRoute><ClassroomDetail /></PrivateRoute>} />
-                <Route path="/diary" element={<PrivateRoute><Diary /></PrivateRoute>} />
+                <Route path="/diary" element={<Navigate to="/kundoluk" replace />} />
                 <Route path="/kundoluk" element={<PrivateRoute><Kundoluk /></PrivateRoute>} />
                 <Route path="/bilimlingua" element={<PrivateRoute><BilimLingua /></PrivateRoute>} />
                 <Route path="/lingua" element={<Navigate to="/bilimlingua" replace />} />

@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import client, { mediaUrl } from '../api/client'
-import { GraduationCap, Megaphone, ClipboardList, Users, BarChart3, Copy, Check, Plus, Clock, ExternalLink, MessageSquare, Send, Sparkles, Share2, Video, PenLine, FlaskConical, BookOpen, X, Wallet, Lock, CalendarCheck, CalendarDays, TrendingUp, Trash2, Settings, Medal, Download, Trophy } from 'lucide-react'
+import {
+  GraduationCap, Megaphone, ClipboardList, Users, BarChart3, Copy, Check, Plus, Clock,
+  ExternalLink, MessageSquare, Send, Sparkles, Share2, Video, PenLine, FlaskConical,
+  BookOpen, X, Wallet, Lock, CalendarCheck, CalendarDays, TrendingUp, Trash2, Settings,
+  Medal, Download, Trophy, Camera, Paperclip, FileText, ZoomIn, ZoomOut, ChevronLeft,
+  ChevronRight, Loader2, Box, Languages, Code2, Image as ImageIcon,
+} from 'lucide-react'
 import { useLang } from '../context/LangContext'
 import { toast } from '../context/UIContext'
 import AttendancePanel from '../components/AttendancePanel'
@@ -9,10 +15,208 @@ import SchedulePanel from '../components/SchedulePanel'
 import ProgressTab from '../components/ProgressTab'
 import ClassroomLeaderboard from '../components/ClassroomLeaderboard'
 import QuizBuilder from '../components/ClassroomQuizBuilder'
+import { LAB3D_CATALOG_META } from './labs3d/components/LabLMSBar'
 import { TABLE_IMPORT_ACCEPT, parseImportedTableFile } from '../utils/tableImport'
 import { playUiSound } from '../utils/sound'
 import { AI_FEATURES } from '../utils/features'
 import { getRole } from '../utils/role'
+
+type HwAttachment = {
+  url: string
+  name: string
+  mime: string
+  size: number
+}
+
+const DUO_COURSE_OPTIONS = [
+  { slug: 'kyrgyz', emoji: '🇰🇬', ru: 'Кыргызский язык (A1 → C2)', kg: 'Кыргыз тили (A1 → C2)', en: 'Kyrgyz Language (A1 → C2)' },
+  { slug: 'english', emoji: '🇬🇧', ru: 'Английский язык (A1 → C2)', kg: 'Англис тили (A1 → C2)', en: 'English Language (A1 → C2)' },
+  { slug: 'python', emoji: '🐍', ru: 'Python (интерактивный курс)', kg: 'Python (интерактивдүү курс)', en: 'Python (interactive course)' },
+] as const
+
+const CODE_LANG_OPTIONS = [
+  { slug: 'python', label: 'Python' },
+  { slug: 'javascript', label: 'JavaScript' },
+  { slug: 'html', label: 'HTML' },
+  { slug: 'css', label: 'CSS' },
+  { slug: 'sql', label: 'SQL (PostgreSQL)' },
+] as const
+
+const CLS_LOCAL = {
+  ru: {
+    writeTeacher: 'Написать преподавателю',
+    writeShort: 'Написать',
+    teacherRole: 'Преподаватель',
+    attachTitle: 'Прикрепить фото тетради / файл',
+    attachHint: 'JPEG, PNG, WebP или PDF · до 6 файлов (фото сжимаются автоматически для экономии трафика)',
+    takePhoto: 'Фото с камеры',
+    chooseFile: 'Выбрать фото / PDF',
+    uploading: 'Сжимаем и загружаем…',
+    maxFilesErr: 'Максимум 6 файлов на одну сдачу',
+    needAnswerOrFile: 'Напишите ответ или прикрепите фото тетради / PDF',
+    studentPhotos: 'Фото тетради / файлы ученика',
+    pageOf: (i: number, n: number) => `Страница ${i} из ${n}`,
+    zoomIn: 'Увеличить',
+    zoomOut: 'Обычный размер',
+    openPdf: 'Открыть PDF',
+    kindLab3d: '3D-лаборатория',
+    kindDuo: 'Интерактивный курс',
+    kindCode: 'Задача по коду',
+    pickLab3d: 'Выберите 3D-лабораторию или симулятор',
+    pickDuo: 'Выберите интерактивный курс',
+    duoLevelPh: 'Номер уровня (необязательно, например 5)',
+    codeLangLabel: 'Язык программирования',
+    codeTaskOpt: 'Привязать задачу из редактора (необязательно)',
+    customTitlePh: 'Название задания (необязательно — заполнится автоматически)',
+    openLabBtn: 'Открыть лабораторию',
+    openDuoBtn: 'Открыть курс',
+    openCodeBtn: 'Открыть редактор кода',
+    attachedCount: (n: number) => `📎 ${n} ф.`,
+  },
+  kg: {
+    writeTeacher: 'Мугалимге жазуу',
+    writeShort: 'Жазуу',
+    teacherRole: 'Мугалим',
+    attachTitle: 'Дептердин сүрөтүн / файл тиркөө',
+    attachHint: 'JPEG, PNG, WebP же PDF · 6 файлга чейин (трафикти үнөмдөө үчүн сүрөт автоматтык кысылат)',
+    takePhoto: 'Камерадан тартуу',
+    chooseFile: 'Сүрөт / PDF тандоо',
+    uploading: 'Кысып жүктөп жатабыз…',
+    maxFilesErr: 'Бир тапшырууга эң көп 6 файл',
+    needAnswerOrFile: 'Жооп жазыңыз же дептердин сүрөтүн / PDF тиркеңиз',
+    studentPhotos: 'Окуучунун дептер сүрөттөрү / файлдары',
+    pageOf: (i: number, n: number) => `${n} ичинен ${i}-бет`,
+    zoomIn: 'Чоңойтуу',
+    zoomOut: 'Кадимки өлчөм',
+    openPdf: 'PDF ачуу',
+    kindLab3d: '3D-лаборатория',
+    kindDuo: 'Интерактивдүү курс',
+    kindCode: 'Код тапшырмасы',
+    pickLab3d: '3D-лабораторияны же симуляторду тандаңыз',
+    pickDuo: 'Интерактивдүү курсту тандаңыз',
+    duoLevelPh: 'Деңгээл номери (милдеттүү эмес, мис. 5)',
+    codeLangLabel: 'Программалоо тили',
+    codeTaskOpt: 'Редактордон тапшырма байлоо (милдеттүү эмес)',
+    customTitlePh: 'Тапшырманын аты (милдеттүү эмес)',
+    openLabBtn: 'Лабораторияны ачуу',
+    openDuoBtn: 'Курсту ачуу',
+    openCodeBtn: 'Код редакторун ачуу',
+    attachedCount: (n: number) => `📎 ${n} ф.`,
+  },
+  en: {
+    writeTeacher: 'Message Teacher',
+    writeShort: 'Message',
+    teacherRole: 'Teacher',
+    attachTitle: 'Attach notebook photo / file',
+    attachHint: 'JPEG, PNG, WebP or PDF · up to 6 files (photos auto-compressed for mobile networks)',
+    takePhoto: 'Take Photo',
+    chooseFile: 'Choose Photo / PDF',
+    uploading: 'Compressing & uploading…',
+    maxFilesErr: 'Maximum 6 files per submission',
+    needAnswerOrFile: 'Write an answer or attach a notebook photo / PDF',
+    studentPhotos: 'Student notebook photos / files',
+    pageOf: (i: number, n: number) => `Page ${i} of ${n}`,
+    zoomIn: 'Zoom in',
+    zoomOut: 'Reset zoom',
+    openPdf: 'Open PDF',
+    kindLab3d: '3D Lab',
+    kindDuo: 'Interactive Course',
+    kindCode: 'Code Task',
+    pickLab3d: 'Select a 3D lab or simulator',
+    pickDuo: 'Select an interactive course',
+    duoLevelPh: 'Level number (optional, e.g. 5)',
+    codeLangLabel: 'Programming language',
+    codeTaskOpt: 'Link existing code task (optional)',
+    customTitlePh: 'Assignment title (optional — auto-filled)',
+    openLabBtn: 'Open 3D Lab',
+    openDuoBtn: 'Open Course',
+    openCodeBtn: 'Open Code Editor',
+    attachedCount: (n: number) => `📎 ${n} files`,
+  },
+} as const
+
+function fmtFileSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} КБ`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`
+}
+
+async function compressNotebookFile(file: File): Promise<File> {
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+  if (isPdf) return file
+  if (!file.type.startsWith('image/')) return file
+
+  // Клиентское сжатие фото тетради через Canvas в WebP ≤ 1280px (<150 КБ на сельском 3G)
+  const imgUrl = URL.createObjectURL(file)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = reject
+      el.src = imgUrl
+    })
+    const maxDim = 1280
+    let w = img.naturalWidth || img.width
+    let h = img.naturalHeight || img.height
+    if (w <= 0 || h <= 0) return file
+    if (w > maxDim || h > maxDim) {
+      const scale = maxDim / Math.max(w, h)
+      w = Math.max(1, Math.round(w * scale))
+      h = Math.max(1, Math.round(h * scale))
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, w, h)
+    ctx.drawImage(img, 0, 0, w, h)
+
+    const toBlob = (type: string, q: number) =>
+      new Promise<Blob | null>((res) => canvas.toBlob((b) => res(b), type, q))
+
+    let blob = await toBlob('image/webp', 0.78)
+    let outMime = 'image/webp'
+    let outExt = '.webp'
+    if (!blob || blob.type !== 'image/webp') {
+      blob = await toBlob('image/jpeg', 0.8)
+      outMime = 'image/jpeg'
+      outExt = '.jpg'
+    } else if (blob.size > 150 * 1024) {
+      const tighter = await toBlob('image/webp', 0.6)
+      if (tighter && tighter.size < blob.size) blob = tighter
+    }
+    if (!blob) return file
+    const baseName = (file.name || 'notebook').replace(/\.[^.]+$/, '')
+    return new File([blob], `${baseName}${outExt}`, { type: outMime })
+  } catch {
+    return file
+  } finally {
+    URL.revokeObjectURL(imgUrl)
+  }
+}
+
+function interactiveTaskHref(a: any): string {
+  if (a.kind === 'lab3d') {
+    const slug = a.target_slug || 'physics'
+    if (slug === 'president-sim') return `/games/president-sim?assignment=${a.id}`
+    return `/labs-3d/${slug}?assignment=${a.id}`
+  }
+  if (a.kind === 'duo') {
+    const slug = a.target_slug || 'python'
+    const lv = a.target_config?.level
+    return lv ? `/duo-courses/${slug}/level/${lv}?assignment=${a.id}` : `/duo-courses/${slug}?assignment=${a.id}`
+  }
+  if (a.kind === 'code') {
+    const slug = a.target_slug || 'python'
+    if (slug === 'sql') return `/sql?assignment=${a.id}`
+    const taskId = a.target_config?.task_id
+    return taskId ? `/code?assignment=${a.id}&task=${taskId}` : `/code?assignment=${a.id}`
+  }
+  return ''
+}
 
 function fmtDl(s?: string) {
   if (!s) return '—'
@@ -39,7 +243,8 @@ const ST_CLS: any = {
 const ST_TXT: any = { submitted: '✓', late: '⏰', overdue: '⏰!', pending: '···' }
 
 export default function ClassroomDetail() {
-  const { t } = useLang()
+  const { t, lang } = useLang()
+  const cl = CLS_LOCAL[lang] || CLS_LOCAL.ru
   const { id } = useParams()
   const nav = useNavigate()
   const [room, setRoom] = useState<any>(null)
@@ -54,9 +259,13 @@ export default function ClassroomDetail() {
   const [addUser, setAddUser] = useState('')
   const [copied, setCopied] = useState(false)
   // assignment form
-  const [akind, setAkind] = useState<'lesson' | 'test' | 'link' | 'write'>('test')
+  const [akind, setAkind] = useState<'lesson' | 'test' | 'link' | 'write' | 'lab3d' | 'duo' | 'code'>('test')
   const [objs, setObjs] = useState<any[]>([])
   const [aobj, setAobj] = useState('')
+  const [atargetSlug, setAtargetSlug] = useState('physics')
+  const [aduoLevel, setAduoLevel] = useState('')
+  const [acodeTasks, setAcodeTasks] = useState<any[]>([])
+  const [acodeTaskId, setAcodeTaskId] = useState('')
   const [adlDate, setAdlDate] = useState('')
   const [adlTime, setAdlTime] = useState('')
   const [ainstr, setAinstr] = useState('')
@@ -75,9 +284,13 @@ export default function ClassroomDetail() {
   const [ecSubject, setEcSubject] = useState('')
   const [ecColor, setEcColor] = useState('#3B82F6')
   const [subjectsList, setSubjectsList] = useState<any[]>([])
-  // письменный ответ ученика (kind=write)
+  // письменный ответ ученика + фото тетради / PDF (kind=write)
   const [wOpen, setWOpen] = useState<number | null>(null)
   const [wText, setWText] = useState('')
+  const [wFiles, setWFiles] = useState<HwAttachment[]>([])
+  const [wUploading, setWUploading] = useState(false)
+  // Полноэкранный лайтбокс для просмотра страниц тетради
+  const [lightbox, setLightbox] = useState<{ items: HwAttachment[]; index: number; zoom: boolean } | null>(null)
   // комментарии к объявлениям (как в Google Classroom)
   const [cmOpen, setCmOpen] = useState<Record<number, boolean>>({})
   const [cmList, setCmList] = useState<Record<number, any[]>>({})
@@ -180,8 +393,28 @@ export default function ClassroomDetail() {
     setAobj('')
     if (akind === 'lesson') client.get('/lessons/?owner=me&page_size=200').then(r => setObjs(r.data.results || r.data || [])).catch(() => { })
     else if (akind === 'test') client.get('/tests/?owner=me&page_size=200').then(r => setObjs(r.data.results || r.data || [])).catch(() => { })
-    setAmax(akind === 'test' ? '100' : '5')
+    else if (akind === 'lab3d') setAtargetSlug('physics')
+    else if (akind === 'duo') { setAtargetSlug('kyrgyz'); setAduoLevel('') }
+    else if (akind === 'code') {
+      setAtargetSlug('python')
+      setAcodeTaskId('')
+      client.get('/code-tasks/?page_size=200').then(r => setAcodeTasks(r.data.results || r.data || [])).catch(() => setAcodeTasks([]))
+    }
+    setAmax(akind === 'test' || akind === 'lab3d' || akind === 'duo' ? '100' : '5')
   }, [akind])
+  useEffect(() => {
+    if (!lightbox) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightbox(null)
+      else if (e.key === 'ArrowRight') {
+        setLightbox(lb => lb && lb.items.length > 1 ? { ...lb, index: (lb.index + 1) % lb.items.length, zoom: false } : lb)
+      } else if (e.key === 'ArrowLeft') {
+        setLightbox(lb => lb && lb.items.length > 1 ? { ...lb, index: (lb.index - 1 + lb.items.length) % lb.items.length, zoom: false } : lb)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lightbox])
   useEffect(() => {
     client.get('/subjects/', { params: { page_size: 100 } })
       .then(r => setSubjectsList(Array.isArray(r.data) ? r.data : r.data.results || [])).catch(() => { })
@@ -300,7 +533,7 @@ export default function ClassroomDetail() {
   }
   const mkTask = async () => {
     const dl = adlDate ? new Date(`${adlDate}T${adlTime || '23:59'}`).toISOString() : null
-    const maxScore = Math.max(1, Number(amax) || (akind === 'test' ? 100 : 5))
+    const maxScore = Math.max(1, Number(amax) || (akind === 'test' || akind === 'lab3d' || akind === 'duo' ? 100 : 5))
     try {
       if (akind === 'link') {
         if (!aurl.trim()) { toast(t('cls_need_url'), 'error'); return }
@@ -308,13 +541,37 @@ export default function ClassroomDetail() {
       } else if (akind === 'write') {
         if (!atitle.trim()) { toast(t('cls_need_task_title'), 'error'); return }
         await client.post('/assignments/', { classroom: id, kind: 'write', manual_title: atitle.trim(), instructions: ainstr, deadline: dl, max_score: maxScore, topic: atopic || null, assigned_to: apersonal || null })
+      } else if (akind === 'lab3d') {
+        if (!atargetSlug) { toast(cl.pickLab3d, 'error'); return }
+        await client.post('/assignments/', {
+          classroom: id, kind: 'lab3d', target_slug: atargetSlug, manual_title: atitle.trim(),
+          instructions: ainstr, deadline: dl, max_score: maxScore, topic: atopic || null, assigned_to: apersonal || null,
+        })
+      } else if (akind === 'duo') {
+        if (!atargetSlug) { toast(cl.pickDuo, 'error'); return }
+        const lvl = aduoLevel.trim() ? Number(aduoLevel.trim()) : null
+        await client.post('/assignments/', {
+          classroom: id, kind: 'duo', target_slug: atargetSlug,
+          target_config: lvl && lvl > 0 ? { level: lvl } : {},
+          manual_title: atitle.trim(), instructions: ainstr, deadline: dl, max_score: maxScore,
+          topic: atopic || null, assigned_to: apersonal || null,
+        })
+      } else if (akind === 'code') {
+        const pickedTask = acodeTasks.find((ct: any) => String(ct.id) === String(acodeTaskId))
+        const titleVal = atitle.trim() || pickedTask?.title || ''
+        await client.post('/assignments/', {
+          classroom: id, kind: 'code', target_slug: atargetSlug || 'python',
+          target_config: pickedTask ? { task_id: pickedTask.id, language: pickedTask.language || atargetSlug } : { language: atargetSlug || 'python' },
+          manual_title: titleVal, instructions: ainstr, deadline: dl, max_score: maxScore,
+          topic: atopic || null, assigned_to: apersonal || null,
+        })
       } else {
         if (!aobj) { toast(t('cls_pick_obj'), 'error'); return }
         await client.post('/assignments/', { classroom: id, kind: akind, [akind]: Number(aobj), deadline: dl, instructions: ainstr, max_score: maxScore, topic: atopic || null, assigned_to: apersonal || null })
       }
-      setAobj(''); setAdlDate(''); setAdlTime(''); setAinstr(''); setAtitle(''); setAurl(''); setAtopic(''); setApersonal(''); setCreating(false); load()
+      setAobj(''); setAdlDate(''); setAdlTime(''); setAinstr(''); setAtitle(''); setAurl(''); setAtopic(''); setApersonal(''); setAduoLevel(''); setAcodeTaskId(''); setCreating(false); load()
       toast(t('cls_added'), 'success')
-    } catch (e: any) { toast(e?.response?.data?.detail || e?.response?.data?.url || e?.response?.data?.manual_title || JSON.stringify(e?.response?.data) || 'err', 'error') }
+    } catch (e: any) { toast(e?.response?.data?.detail || e?.response?.data?.target_slug || e?.response?.data?.url || e?.response?.data?.manual_title || JSON.stringify(e?.response?.data) || 'err', 'error') }
   }
   // тест создан в конструкторе — сразу превращаем его в задание класса (как Google Classroom + Forms)
   const onQuizCreated = async (testId: number) => {
@@ -322,20 +579,66 @@ export default function ClassroomDetail() {
     await client.post('/assignments/', { classroom: id, kind: 'test', test: testId, deadline: dl, instructions: ainstr, max_score: Math.max(1, Number(amax) || 100), topic: atopic || null, assigned_to: apersonal || null })
     setAobj(''); setAdlDate(''); setAdlTime(''); setAinstr(''); setAtopic(''); setApersonal(''); setCreating(false); load()
   }
-  // письменная сдача задания (повторно — подставляем прежний ответ)
+  // письменная сдача задания + фото тетради (повторно — подставляем прежний ответ и вложения)
   const startWrite = async (aid: number) => {
-    setWOpen(aid); setWText('')
+    setWOpen(aid); setWText(''); setWFiles([])
     try {
       const r = await client.get(`/submissions/?assignment=${aid}`)
       const list = r.data.results || r.data || []
-      const mine = list.find((x: any) => x.answer)
-      if (mine) setWText(mine.answer)
+      const mine = list.find((x: any) => String(x.student) === String(meId)) || list[0]
+      if (mine) {
+        if (mine.answer) setWText(mine.answer)
+        if (Array.isArray(mine.attachments)) setWFiles(mine.attachments)
+      }
     } catch { }
   }
+  const uploadHwFiles = async (aid: number, fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return
+    const filesArr = Array.from(fileList)
+    if (wFiles.length + filesArr.length > 6) {
+      toast(cl.maxFilesErr, 'error')
+      return
+    }
+    setWUploading(true)
+    let current = wFiles.length
+    const added: HwAttachment[] = []
+    for (const rawFile of filesArr) {
+      if (current >= 6) break
+      try {
+        const prepared = await compressNotebookFile(rawFile)
+        if (prepared.size > 8 * 1024 * 1024) {
+          toast(`${rawFile.name}: > 8 МБ`, 'error')
+          continue
+        }
+        const fd = new FormData()
+        fd.append('file', prepared)
+        fd.append('current_count', String(current))
+        const r = await client.post(`/assignments/${aid}/upload-attachment/`, fd, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        })
+        if (r.data?.url) {
+          added.push(r.data)
+          current += 1
+        }
+      } catch (e: any) {
+        toast(e?.response?.data?.file || e?.response?.data?.detail || `${rawFile.name}: ошибка загрузки`, 'error')
+      }
+    }
+    if (added.length > 0) {
+      setWFiles(prev => [...prev, ...added].slice(0, 6))
+    }
+    setWUploading(false)
+  }
   const sendAnswer = async (aid: number) => {
-    const v = wText.trim(); if (!v) { toast(t('cls_need_answer'), 'error'); return }
-    try { await client.post(`/assignments/${aid}/submit/`, { answer: v }); setWOpen(null); setWText(''); load(); toast(t('cls_submitted'), 'success') }
-    catch (e: any) { toast(e?.response?.data?.answer || e?.response?.data?.detail || 'err', 'error') }
+    const v = wText.trim()
+    if (!v && wFiles.length === 0) { toast(cl.needAnswerOrFile, 'error'); return }
+    try {
+      await client.post(`/assignments/${aid}/submit/`, { answer: v, attachments: wFiles })
+      setWOpen(null); setWText(''); setWFiles([]); load()
+      toast(t('cls_submitted'), 'success')
+    } catch (e: any) {
+      toast(e?.response?.data?.answer || e?.response?.data?.attachments || e?.response?.data?.detail || 'err', 'error')
+    }
   }
   const dlPreset = (kind: 'none' | 'today' | 'tomorrow' | 'week') => {
     const d = new Date()
@@ -494,7 +797,15 @@ export default function ClassroomDetail() {
     <div className="max-w-5xl mx-auto space-y-5">
       <div className="rounded-2xl p-4 sm:p-6 text-white flex flex-wrap items-end justify-between gap-3" style={{ backgroundColor: room.color }}>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-white/80 text-xs sm:text-sm"><GraduationCap size={16} className="shrink-0" />{room.owner_name} • {room.subject_name || t('cls_no_subject')}</div>
+          <div className="flex flex-wrap items-center gap-2 text-white/90 text-xs sm:text-sm">
+            <GraduationCap size={16} className="shrink-0" />
+            <span className="font-semibold">
+              {cl.teacherRole}: {room.owner_first_name || room.owner_name}
+              {room.owner_first_name && room.owner_name ? ` (@${room.owner_name})` : ''}
+            </span>
+            <span>•</span>
+            <span>{room.subject_name || t('cls_no_subject')}</span>
+          </div>
           <h1 className="text-xl sm:text-2xl font-bold mt-1 break-words">{room.title}</h1>
           {room.description && <p className="text-white/85 text-xs sm:text-sm mt-1">{room.description}</p>}
           {room.is_paid && (
@@ -504,6 +815,16 @@ export default function ClassroomDetail() {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {!isOwner && !isParent && !needsPay && room.owner && (
+            <Link
+              to={`/messages?to=${room.owner}`}
+              data-testid="cls-message-teacher"
+              className="flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl bg-white text-slate-900 hover:bg-indigo-50 text-xs sm:text-sm font-extrabold shadow-sm transition"
+            >
+              <MessageSquare size={15} className="text-indigo-600" />
+              <span>{cl.writeTeacher}</span>
+            </Link>
+          )}
           <Link
             to={`/kundoluk?classroom=${id}`}
             className="flex items-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-white/15 border border-white/30 text-white hover:bg-white/25 text-xs sm:text-sm font-bold transition"
@@ -858,19 +1179,21 @@ export default function ClassroomDetail() {
               {isOwner && !creating && <button onClick={() => setCreating(true)} className="px-4 py-2.5 min-h-[44px] rounded-xl bg-indigo-600 text-white text-sm font-semibold flex items-center gap-1"><Plus size={15} />{t('cls_new_task')}</button>}
               {isOwner && creating && (
                 <div className="p-4 rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 space-y-3">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
                     {([
                       { k: 'test', l: t('tests'), i: FlaskConical },
                       { k: 'lesson', l: t('lessons'), i: BookOpen },
                       { k: 'link', l: t('cls_k_link'), i: Video },
                       { k: 'write', l: t('cls_k_write'), i: PenLine },
+                      { k: 'lab3d', l: cl.kindLab3d, i: Box },
+                      { k: 'duo', l: cl.kindDuo, i: Languages },
+                      { k: 'code', l: cl.kindCode, i: Code2 },
                     ] as any).map((kt: any) => {
                       const Ic = kt.i
                       return (
-                        <button key={kt.k} onClick={() => setAkind(kt.k)} className={`flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold border ${akind === kt.k ? 'bg-indigo-600 text-white border-indigo-700' : 'bg-white dark:bg-slate-900 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}><Ic size={15} />{kt.l}</button>
+                        <button key={kt.k} type="button" onClick={() => setAkind(kt.k)} data-testid={`task-kind-${kt.k}`} className={`flex items-center justify-center gap-1.5 px-2.5 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition ${akind === kt.k ? 'bg-indigo-600 text-white border-indigo-700 shadow-xs' : 'bg-white dark:bg-slate-900 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'}`}><Ic size={15} className="shrink-0" /><span className="truncate">{kt.l}</span></button>
                       )
-                    })
-                    }
+                    })}
                   </div>
                   {akind === 'link' ? (
                     <>
@@ -880,6 +1203,88 @@ export default function ClassroomDetail() {
                     </>
                   ) : akind === 'write' ? (
                     <input value={atitle} onChange={e => setAtitle(e.target.value)} placeholder={t('cls_write_title_ph')} className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 outline-none" />
+                  ) : akind === 'lab3d' ? (
+                    <div className="space-y-2">
+                      <select
+                        value={atargetSlug}
+                        onChange={e => setAtargetSlug(e.target.value)}
+                        data-testid="task-lab3d-select"
+                        className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white outline-none text-sm"
+                      >
+                        {LAB3D_CATALOG_META.map(lab => (
+                          <option key={lab.slug} value={lab.slug}>
+                            {lab.emoji} {lab.titles[lang] || lab.titles.ru} ({lab.subject})
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        value={atitle}
+                        onChange={e => setAtitle(e.target.value)}
+                        placeholder={cl.customTitlePh}
+                        className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 outline-none text-sm"
+                      />
+                    </div>
+                  ) : akind === 'duo' ? (
+                    <div className="space-y-2">
+                      <div className="grid sm:grid-cols-2 gap-2">
+                        <select
+                          value={atargetSlug}
+                          onChange={e => setAtargetSlug(e.target.value)}
+                          data-testid="task-duo-select"
+                          className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white outline-none text-sm"
+                        >
+                          {DUO_COURSE_OPTIONS.map(opt => (
+                            <option key={opt.slug} value={opt.slug}>
+                              {opt.emoji} {opt[lang] || opt.ru}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          value={aduoLevel}
+                          onChange={e => setAduoLevel(e.target.value.replace(/\D/g, ''))}
+                          placeholder={cl.duoLevelPh}
+                          className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 outline-none text-sm"
+                        />
+                      </div>
+                      <input
+                        value={atitle}
+                        onChange={e => setAtitle(e.target.value)}
+                        placeholder={cl.customTitlePh}
+                        className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 outline-none text-sm"
+                      />
+                    </div>
+                  ) : akind === 'code' ? (
+                    <div className="space-y-2">
+                      <div className="grid sm:grid-cols-2 gap-2">
+                        <select
+                          value={atargetSlug}
+                          onChange={e => setAtargetSlug(e.target.value)}
+                          data-testid="task-code-lang"
+                          aria-label={cl.codeLangLabel}
+                          className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white outline-none text-sm"
+                        >
+                          {CODE_LANG_OPTIONS.map(opt => (
+                            <option key={opt.slug} value={opt.slug}>{opt.label}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={acodeTaskId}
+                          onChange={e => setAcodeTaskId(e.target.value)}
+                          className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white outline-none text-sm"
+                        >
+                          <option value="">{cl.codeTaskOpt}</option>
+                          {acodeTasks.map((ct: any) => (
+                            <option key={ct.id} value={ct.id}>{ct.title} ({ct.language})</option>
+                          ))}
+                        </select>
+                      </div>
+                      <input
+                        value={atitle}
+                        onChange={e => setAtitle(e.target.value)}
+                        placeholder={cl.customTitlePh}
+                        className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 outline-none text-sm"
+                      />
+                    </div>
                   ) : (
                     <select value={aobj} onChange={e => setAobj(e.target.value)} className="w-full px-3 py-2.5 min-h-[44px] rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white outline-none">
                       <option value="">{t('cls_pick_obj')}</option>
@@ -962,9 +1367,25 @@ export default function ClassroomDetail() {
                 const st = my?.status || 'pending'
                 const gone = (a.kind === 'lesson' && !a.lesson) || (a.kind === 'test' && !a.test)
                 const openTo = a.kind === 'lesson' ? `/lessons/${a.lesson}` : `/tests/${a.test}/take`
+                const interHref = interactiveTaskHref(a)
                 const cd = countdown(a.deadline)
-                const kindCls = a.kind === 'test' ? 'bg-rose-100 text-rose-700' : a.kind === 'link' ? 'bg-violet-100 text-violet-700' : a.kind === 'write' ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'
-                const kindLbl = a.kind === 'test' ? t('tests') : a.kind === 'lesson' ? t('lessons') : a.kind === 'link' ? t('cls_k_link') : t('cls_k_write')
+                const kindCls =
+                  a.kind === 'test' ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                  : a.kind === 'link' ? 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
+                  : a.kind === 'write' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                  : a.kind === 'lab3d' ? 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300'
+                  : a.kind === 'duo' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : a.kind === 'code' ? 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-950/60 dark:text-fuchsia-300'
+                  : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                const kindLbl =
+                  a.kind === 'test' ? t('tests')
+                  : a.kind === 'lesson' ? t('lessons')
+                  : a.kind === 'link' ? t('cls_k_link')
+                  : a.kind === 'write' ? t('cls_k_write')
+                  : a.kind === 'lab3d' ? cl.kindLab3d
+                  : a.kind === 'duo' ? cl.kindDuo
+                  : a.kind === 'code' ? cl.kindCode
+                  : t('lessons')
                 const sm = a.submitted_count ?? 0
                 const totalTarget = a.assigned_to ? 1 : (room.members_count ?? 0)
                 return (
@@ -997,20 +1418,143 @@ export default function ClassroomDetail() {
                         {!isOwner && st === 'overdue' && <span className="font-semibold text-red-600">{t('cls_overdue')}</span>}
                       </div>
                       {!isOwner && wOpen === a.id && (
-                        <div className="mt-2 flex flex-col sm:flex-row gap-2">
-                          <textarea autoFocus value={wText} onChange={e => setWText(e.target.value)} rows={3} placeholder={t('cls_ans_ph')}
-                            className="flex-1 min-w-0 px-3 py-2 rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 outline-none text-sm" />
-                          <div className="flex sm:flex-col gap-1.5 shrink-0">
-                            <button onClick={() => sendAnswer(a.id)} className="px-4 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 text-white text-sm font-semibold">{t('cls_submit')}</button>
-                            <button onClick={() => setWOpen(null)} className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-semibold">Отмена</button>
+                        <div className="mt-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-3" data-testid={`hw-write-form-${a.id}`}>
+                          <textarea
+                            autoFocus
+                            value={wText}
+                            onChange={e => setWText(e.target.value)}
+                            rows={3}
+                            placeholder={t('cls_ans_ph')}
+                            className="w-full px-3 py-2 rounded-xl border dark:border-slate-700 bg-white dark:bg-slate-900 dark:text-white dark:placeholder-slate-500 outline-none text-sm"
+                          />
+
+                          {/* Блок «Прикрепить фото тетради / файл» */}
+                          <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-dashed border-indigo-300 dark:border-indigo-700/80 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                                  <Camera size={14} className="text-indigo-600 dark:text-indigo-400" />
+                                  <span>{cl.attachTitle}</span>
+                                  <span className="text-[11px] font-normal text-slate-400">({wFiles.length}/6)</span>
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400">{cl.attachHint}</div>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <label
+                                  className={`px-3 py-2 min-h-[38px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${wUploading || wFiles.length >= 6 ? 'opacity-50 pointer-events-none' : ''}`}
+                                  data-testid={`hw-camera-${a.id}`}
+                                >
+                                  <Camera size={14} />
+                                  <span>{cl.takePhoto}</span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    capture="environment"
+                                    className="hidden"
+                                    disabled={wUploading || wFiles.length >= 6}
+                                    onChange={e => { void uploadHwFiles(a.id, e.target.files); e.target.value = '' }}
+                                  />
+                                </label>
+                                <label
+                                  className={`px-3 py-2 min-h-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border dark:border-slate-700 transition ${wUploading || wFiles.length >= 6 ? 'opacity-50 pointer-events-none' : ''}`}
+                                  data-testid={`hw-upload-${a.id}`}
+                                >
+                                  <Paperclip size={14} />
+                                  <span>{cl.chooseFile}</span>
+                                  <input
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
+                                    multiple
+                                    className="hidden"
+                                    disabled={wUploading || wFiles.length >= 6}
+                                    onChange={e => { void uploadHwFiles(a.id, e.target.files); e.target.value = '' }}
+                                  />
+                                </label>
+                              </div>
+                            </div>
+
+                            {wUploading && (
+                              <div className="flex items-center gap-2 text-xs text-indigo-600 dark:text-indigo-400 font-semibold">
+                                <Loader2 size={14} className="animate-spin" />
+                                <span>{cl.uploading}</span>
+                              </div>
+                            )}
+
+                            {wFiles.length > 0 && (
+                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1" data-testid={`hw-previews-${a.id}`}>
+                                {wFiles.map((att, idx) => {
+                                  const isPdf = att.mime === 'application/pdf' || /\.pdf$/i.test(att.url)
+                                  return (
+                                    <div key={`${att.url}-${idx}`} className="relative group rounded-xl border dark:border-slate-700 bg-slate-50 dark:bg-slate-800 overflow-hidden">
+                                      <button
+                                        type="button"
+                                        onClick={() => setLightbox({ items: wFiles, index: idx, zoom: false })}
+                                        className="w-full text-left block"
+                                      >
+                                        {isPdf ? (
+                                          <div className="h-24 flex flex-col items-center justify-center gap-1 text-rose-600 dark:text-rose-400 bg-rose-50/70 dark:bg-rose-950/30 p-2">
+                                            <FileText size={26} />
+                                            <span className="text-[10px] font-bold uppercase">PDF</span>
+                                          </div>
+                                        ) : (
+                                          <img
+                                            src={mediaUrl(att.url)}
+                                            alt={att.name}
+                                            className="w-full h-24 object-cover bg-white"
+                                          />
+                                        )}
+                                        <div className="px-2 py-1 text-[10px] text-slate-600 dark:text-slate-300 truncate flex items-center justify-between gap-1">
+                                          <span className="truncate">{att.name}</span>
+                                          {att.size > 0 && <span className="text-slate-400 shrink-0">{fmtFileSize(att.size)}</span>}
+                                        </div>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setWFiles(prev => prev.filter((_, i) => i !== idx))}
+                                        aria-label="Удалить файл"
+                                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/75 hover:bg-red-600 text-white flex items-center justify-center shadow"
+                                      >
+                                        <X size={13} />
+                                      </button>
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={wUploading}
+                              onClick={() => sendAnswer(a.id)}
+                              data-testid={`hw-submit-${a.id}`}
+                              className="px-5 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-bold inline-flex items-center gap-1.5"
+                            >
+                              <Send size={14} /> {t('cls_submit')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setWOpen(null); setWFiles([]) }}
+                              className="px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold"
+                            >
+                              {t('cancel')}
+                            </button>
                           </div>
                         </div>
                       )}
                     </div>
                     {!isOwner && (
-                      <span className={`text-xs px-2.5 py-1 rounded-full border font-semibold ${ST_CLS[st]}`}>
-                        {ST_TXT[st]} {my?.score != null ? `${my.score}/${a.max_score || 100}` : ''}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {my?.attachments_count > 0 && (
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold">
+                            {cl.attachedCount(my.attachments_count)}
+                          </span>
+                        )}
+                        <span className={`text-xs px-2.5 py-1 rounded-full border font-semibold ${ST_CLS[st]}`}>
+                          {ST_TXT[st]} {my?.score != null ? `${my.score}/${a.max_score || 100}` : ''}
+                        </span>
+                      </div>
                     )}
                     {isOwner && (
                       <button onClick={() => delTask(a.id, a.title)} className="p-2 text-slate-400 hover:text-red-500 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/20" title="Удалить задание" aria-label="Удалить задание">
@@ -1021,12 +1565,23 @@ export default function ClassroomDetail() {
                     {!isOwner && (a.kind === 'lesson' || a.kind === 'test') && (gone
                       ? <span className="px-3 py-2.5 min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 text-sm font-semibold flex items-center gap-1" title={t('cls_material_gone')}>{t('cls_material_gone')}</span>
                       : <Link to={openTo} className="px-4 py-2.5 min-h-[44px] rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-sm font-semibold flex items-center gap-1">{t('open')} <ExternalLink size={14} /></Link>)}
+                    {(a.kind === 'lab3d' || a.kind === 'duo' || a.kind === 'code') && interHref && (
+                      <Link
+                        to={interHref}
+                        data-testid={`open-interactive-${a.id}`}
+                        className="px-4 py-2.5 min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold flex items-center gap-1.5 shadow-xs transition"
+                      >
+                        {a.kind === 'lab3d' ? <Box size={15} /> : a.kind === 'duo' ? <Languages size={15} /> : <Code2 size={15} />}
+                        <span>{a.kind === 'lab3d' ? cl.openLabBtn : a.kind === 'duo' ? cl.openDuoBtn : cl.openCodeBtn}</span>
+                        <ExternalLink size={13} />
+                      </Link>
+                    )}
                     {!isOwner && !isParent && a.kind === 'write' && wOpen !== a.id && (
                       st !== 'submitted' && st !== 'late'
                         ? <button onClick={() => startWrite(a.id)} className="px-4 py-2.5 min-h-[44px] rounded-xl bg-amber-500 text-white text-sm font-semibold">{t('cls_write_do')}</button>
                         : my?.score == null && <button onClick={() => startWrite(a.id)} className="px-3 py-2 min-h-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold">Изменить ответ</button>
                     )}
-                    {!isOwner && !isParent && st !== 'submitted' && st !== 'late' && a.kind !== 'write' && <button onClick={() => submit(a.id)} className="px-4 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 text-white text-sm font-semibold">{t('cls_submit')}</button>}
+                    {!isOwner && !isParent && st !== 'submitted' && st !== 'late' && a.kind !== 'write' && a.kind !== 'lab3d' && <button onClick={() => submit(a.id)} className="px-4 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 text-white text-sm font-semibold">{t('cls_submit')}</button>}
                   </div>
                 )
               })}
@@ -1147,8 +1702,19 @@ export default function ClassroomDetail() {
               )}
               <div className="divide-y dark:divide-slate-700">
                 <div className="py-2.5 flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold">{room.owner_name?.[0]?.toUpperCase()}</div>
-                  <div><div className="font-semibold dark:text-white">{room.owner_name}</div><div className="text-xs text-slate-400">{t('cls_owner')}</div></div>
+                  <div className="w-9 h-9 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold">{(room.owner_first_name || room.owner_name)?.[0]?.toUpperCase()}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold dark:text-white truncate">{room.owner_first_name || room.owner_name}</div>
+                    <div className="text-xs text-slate-400">{t('cls_owner')}{room.owner_first_name ? ` · @${room.owner_name}` : ''}</div>
+                  </div>
+                  {!isOwner && !isParent && !needsPay && room.owner && (
+                    <Link
+                      to={`/messages?to=${room.owner}`}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1 shrink-0"
+                    >
+                      <MessageSquare size={13} /> {cl.writeTeacher}
+                    </Link>
+                  )}
                 </div>
                 {members.map((m: any) => (
                   <div key={m.id} className="py-2.5 flex items-center gap-3">
@@ -1162,6 +1728,14 @@ export default function ClassroomDetail() {
                       : <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">не оплатил</span>)}
                     {isOwner && (
                       <div className="ml-auto flex items-center gap-2">
+                        {m.status !== 'pending' && (
+                          <Link
+                            to={`/messages?to=${m.student}`}
+                            className="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 text-xs font-semibold flex items-center gap-1 hover:bg-indigo-100"
+                          >
+                            <MessageSquare size={13} /> {cl.writeShort}
+                          </Link>
+                        )}
                         <Link to={`/portfolio?user=${encodeURIComponent(m.student_name)}`} className="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-xs font-semibold flex items-center gap-1 hover:bg-amber-100">
                           <Medal size={13} /> Портфолио
                         </Link>
@@ -1348,9 +1922,27 @@ export default function ClassroomDetail() {
                                         aria-label={`${t('cls_g_saved')}: ${n}`}>{n}</button>
                                     ))}
                                   </div>
-                                  {a.kind === 'write' && c?.answer && (
+                                  {c?.answer && (
                                     <div className="mt-1 max-w-[230px] text-left text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 border dark:border-slate-700 rounded-lg p-1.5 whitespace-pre-wrap" title={t('cls_g_answer')}>
                                       <span className="font-semibold">{t('cls_g_answer')}: </span>{c.answer}
+                                    </div>
+                                  )}
+                                  {Array.isArray(c?.attachments) && c.attachments.length > 0 && (
+                                    <div className="mt-1 flex flex-wrap justify-center gap-1">
+                                      {c.attachments.map((att: HwAttachment, ai: number) => (
+                                        <button
+                                          key={ai}
+                                          type="button"
+                                          onMouseDown={e => e.preventDefault()}
+                                          onClick={() => setLightbox({ items: c.attachments, index: ai, zoom: false })}
+                                          className="w-10 h-10 rounded-lg overflow-hidden border border-indigo-300 dark:border-indigo-700 bg-white flex items-center justify-center"
+                                          title={att.name}
+                                        >
+                                          {att.mime === 'application/pdf'
+                                            ? <FileText size={16} className="text-rose-600" />
+                                            : <img src={mediaUrl(att.url)} alt={att.name} className="w-full h-full object-cover" />}
+                                        </button>
+                                      ))}
                                     </div>
                                   )}
                                 </td>
@@ -1363,8 +1955,9 @@ export default function ClassroomDetail() {
                                     const initV = c?.mark || (c?.score != null ? String(Math.round(c.score * 10) / 10) : '')
                                     setEditCell({ a: a.id, s: s.id }); setEditVal(initV); setEditOrig(initV)
                                   }}
-                                  className={`inline-flex items-center justify-center min-w-[64px] px-2 py-1 rounded-lg border text-xs font-bold ${c?.mark ? 'bg-amber-50 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800' : ST_CLS[c?.status || 'pending']} hover:ring-2 hover:ring-blue-200 dark:hover:ring-blue-700 transition cursor-pointer`}>
-                                  {c?.mark || (c?.score != null ? Math.round(c.score * 10) / 10 : ST_TXT[c?.status || 'pending'])}
+                                  className={`inline-flex items-center justify-center gap-1 min-w-[64px] px-2 py-1 rounded-lg border text-xs font-bold ${c?.mark ? 'bg-amber-50 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800' : ST_CLS[c?.status || 'pending']} hover:ring-2 hover:ring-blue-200 dark:hover:ring-blue-700 transition cursor-pointer`}>
+                                  <span>{c?.mark || (c?.score != null ? Math.round(c.score * 10) / 10 : ST_TXT[c?.status || 'pending'])}</span>
+                                  {Array.isArray(c?.attachments) && c.attachments.length > 0 && <span title={cl.studentPhotos}>📎</span>}
                                 </button>
                               </td>
                             )
@@ -1439,6 +2032,39 @@ export default function ClassroomDetail() {
                         {c.answer}
                       </div>
                     )}
+                    {Array.isArray(c?.attachments) && c.attachments.length > 0 && (
+                      <div className="space-y-1.5" data-testid={`who-attachments-${s.id}`}>
+                        <div className="text-[10px] uppercase font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
+                          <ImageIcon size={12} /> {cl.studentPhotos} ({c.attachments.length})
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {c.attachments.map((att: HwAttachment, idx: number) => {
+                            const isPdf = att.mime === 'application/pdf' || /\.pdf$/i.test(att.url)
+                            return (
+                              <button
+                                key={`${att.url}-${idx}`}
+                                type="button"
+                                onClick={() => setLightbox({ items: c.attachments, index: idx, zoom: false })}
+                                className="group relative rounded-xl overflow-hidden border dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:ring-2 hover:ring-indigo-500 transition text-left"
+                                title={att.name}
+                              >
+                                {isPdf ? (
+                                  <div className="h-20 flex flex-col items-center justify-center gap-1 bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-300">
+                                    <FileText size={22} />
+                                    <span className="text-[10px] font-bold">PDF</span>
+                                  </div>
+                                ) : (
+                                  <img src={mediaUrl(att.url)} alt={att.name} className="w-full h-20 object-cover bg-white" />
+                                )}
+                                <div className="px-1.5 py-0.5 text-[10px] truncate text-slate-600 dark:text-slate-300 bg-white/90 dark:bg-slate-900/90">
+                                  {idx + 1}. {att.name}
+                                </div>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
                     {/* Быстрая оценка прямо из панели «Кто сдал» */}
                     <div className="flex flex-wrap items-center gap-1.5 pt-1">
                       <span className="text-[11px] text-slate-400">Оценить:</span>
@@ -1466,6 +2092,140 @@ export default function ClassroomDetail() {
           </div>
         </div>
       )}
+
+      {/* Полноэкранный лайтбокс для просмотра фото тетради / PDF */}
+      {lightbox && lightbox.items[lightbox.index] && (() => {
+        const cur = lightbox.items[lightbox.index]
+        const isPdf = cur.mime === 'application/pdf' || /\.pdf$/i.test(cur.url)
+        const total = lightbox.items.length
+        const src = mediaUrl(cur.url)
+        return (
+          <div
+            className="fixed inset-0 z-[60] bg-slate-950/92 backdrop-blur-sm flex flex-col"
+            onClick={() => setLightbox(null)}
+            data-testid="hw-lightbox"
+          >
+            <div
+              className="shrink-0 px-3 sm:px-5 py-3 bg-slate-900/90 border-b border-slate-800 text-white flex flex-wrap items-center justify-between gap-2"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="min-w-0 flex items-center gap-2.5">
+                <span className="px-2.5 py-1 rounded-lg bg-indigo-600 text-xs font-extrabold shrink-0">
+                  {cl.pageOf(lightbox.index + 1, total)}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold truncate">{cur.name}</div>
+                  {cur.size > 0 && <div className="text-[11px] text-slate-400">{fmtFileSize(cur.size)}</div>}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {!isPdf && (
+                  <button
+                    type="button"
+                    onClick={() => setLightbox(lb => lb ? { ...lb, zoom: !lb.zoom } : lb)}
+                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    {lightbox.zoom ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
+                    <span className="hidden sm:inline">{lightbox.zoom ? cl.zoomOut : cl.zoomIn}</span>
+                  </button>
+                )}
+                <a
+                  href={src}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold inline-flex items-center gap-1"
+                >
+                  <ExternalLink size={14} /> <span className="hidden sm:inline">{cl.openPdf}</span>
+                </a>
+                <a
+                  href={src}
+                  download={cur.name}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold inline-flex items-center gap-1"
+                >
+                  <Download size={14} />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLightbox(null)}
+                  aria-label={t('close')}
+                  className="p-2 rounded-xl bg-slate-800 hover:bg-rose-600 text-white"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 min-h-0 relative flex items-center justify-center p-3 sm:p-6 overflow-auto" onClick={e => e.stopPropagation()}>
+              {total > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setLightbox(lb => lb ? { ...lb, index: (lb.index - 1 + total) % total, zoom: false } : lb)}
+                  className="fixed left-3 top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-slate-900/80 hover:bg-indigo-600 text-white border border-slate-700 flex items-center justify-center shadow-lg"
+                  aria-label="Предыдущая страница"
+                >
+                  <ChevronLeft size={22} />
+                </button>
+              )}
+
+              {isPdf ? (
+                <iframe
+                  src={src}
+                  title={cur.name}
+                  className="w-full max-w-4xl h-full rounded-xl bg-white shadow-2xl"
+                />
+              ) : (
+                <img
+                  src={src}
+                  alt={cur.name}
+                  onClick={() => setLightbox(lb => lb ? { ...lb, zoom: !lb.zoom } : lb)}
+                  className={
+                    lightbox.zoom
+                      ? 'max-w-none cursor-zoom-out rounded-xl shadow-2xl bg-white'
+                      : 'max-w-full max-h-[78vh] object-contain cursor-zoom-in rounded-xl shadow-2xl bg-white'
+                  }
+                />
+              )}
+
+              {total > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setLightbox(lb => lb ? { ...lb, index: (lb.index + 1) % total, zoom: false } : lb)}
+                  className="fixed right-3 top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-slate-900/80 hover:bg-indigo-600 text-white border border-slate-700 flex items-center justify-center shadow-lg"
+                  aria-label="Следующая страница"
+                >
+                  <ChevronRight size={22} />
+                </button>
+              )}
+            </div>
+
+            {total > 1 && (
+              <div
+                className="shrink-0 px-4 py-2.5 bg-slate-900/90 border-t border-slate-800 flex items-center justify-center gap-2 overflow-x-auto"
+                onClick={e => e.stopPropagation()}
+              >
+                {lightbox.items.map((item, idx) => {
+                  const thumbPdf = item.mime === 'application/pdf' || /\.pdf$/i.test(item.url)
+                  const active = idx === lightbox.index
+                  return (
+                    <button
+                      key={`${item.url}-${idx}`}
+                      type="button"
+                      onClick={() => setLightbox(lb => lb ? { ...lb, index: idx, zoom: false } : lb)}
+                      className={`w-12 h-12 rounded-lg overflow-hidden border-2 shrink-0 flex items-center justify-center transition ${
+                        active ? 'border-indigo-400 scale-105' : 'border-slate-700 opacity-65 hover:opacity-100'
+                      }`}
+                    >
+                      {thumbPdf
+                        ? <FileText size={18} className="text-rose-400" />
+                        : <img src={mediaUrl(item.url)} alt={item.name} className="w-full h-full object-cover bg-white" />}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )
+      })()}
     </div>
   )
 }

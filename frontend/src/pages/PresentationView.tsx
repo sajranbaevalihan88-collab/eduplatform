@@ -154,7 +154,40 @@ const parseCssGradient = (css: string) => {
 
 
 export default function PresentationView({ embeddedId }: { embeddedId?: string | number } = {}){
-  const {t}=useLang()
+  const {t, lang}=useLang()
+  const htmlI18n = ({
+    ru: {
+      btn: 'Скачать офлайн (HTML)',
+      shortBtn: 'Офлайн HTML',
+      exporting: 'Экспорт…',
+      title: 'Скачать автономную HTML-презентацию — работает в любом браузере без интернета',
+      success: (name: string) => `Скачан офлайн-файл «${name}.html»`,
+      error: 'Не удалось скачать офлайн HTML',
+    },
+    kg: {
+      btn: 'Офлайн жүктөө (HTML)',
+      shortBtn: 'Офлайн HTML',
+      exporting: 'Жүктөлүүдө…',
+      title: 'Интернетсиз каалаган браузерде ачылуучу автономдуу HTML-презентацияны жүктөө',
+      success: (name: string) => `Офлайн-файл «${name}.html» жүктөлдү`,
+      error: 'Офлайн HTML жүктөө ишке ашкан жок',
+    },
+    en: {
+      btn: 'Download Offline (HTML)',
+      shortBtn: 'Offline HTML',
+      exporting: 'Exporting…',
+      title: 'Download standalone offline HTML presentation — works in any browser without internet',
+      success: (name: string) => `Downloaded offline file "${name}.html"`,
+      error: 'Failed to download offline HTML',
+    },
+  } as const)[lang] || {
+    btn: 'Скачать офлайн (HTML)',
+    shortBtn: 'Офлайн HTML',
+    exporting: 'Экспорт…',
+    title: 'Скачать автономную HTML-презентацию — работает в любом браузере без интернета',
+    success: (name: string) => `Скачан офлайн-файл «${name}.html»`,
+    error: 'Не удалось скачать офлайн HTML',
+  }
   const params=useParams()
   const id = embeddedId != null ? String(embeddedId) : params.id
   const embedded = embeddedId != null
@@ -170,6 +203,7 @@ export default function PresentationView({ embeddedId }: { embeddedId?: string |
   const [slideshow,setSlideshow]=useState(false)
   const [modeOv,setModeOv]=useState<any>(null) // 'orig' | 'blocks' | null(auto)
   const [loadErr,setLoadErr]=useState('')
+  const [exportingHtml,setExportingHtml]=useState(false)
 
   useEffect(()=>{
     setLoadErr('')
@@ -548,10 +582,41 @@ export default function PresentationView({ embeddedId }: { embeddedId?: string |
                   toast('Не удалось скачать .pptx', 'error')
                 }
               }}
-              className="px-3 py-2 min-h-[44px] rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 text-sm font-medium flex items-center gap-1.5"
+              className="px-3 py-2 min-h-[44px] rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-sm font-medium flex items-center gap-1.5"
               title="Скачать в формате PowerPoint (.pptx)"
             >
               <Download size={16}/> <span>.pptx</span>
+            </button>
+            <button
+              type="button"
+              data-testid="pv-export-html-btn"
+              disabled={exportingHtml}
+              onClick={async () => {
+                if (exportingHtml) return
+                setExportingHtml(true)
+                try {
+                  const res = await client.get(`/presentations/${id}/export-html/`, { responseType: 'blob' })
+                  const blob = new Blob([res.data], { type: 'text/html; charset=utf-8' })
+                  const url = URL.createObjectURL(blob)
+                  const a = document.createElement('a')
+                  a.href = url
+                  const cleanName = (pres?.title || 'presentation').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'presentation'
+                  a.download = `${cleanName}.html`
+                  document.body.appendChild(a)
+                  a.click()
+                  a.remove()
+                  setTimeout(() => URL.revokeObjectURL(url), 10000)
+                  toast(htmlI18n.success(cleanName), 'success')
+                } catch {
+                  toast(htmlI18n.error, 'error')
+                } finally {
+                  setExportingHtml(false)
+                }
+              }}
+              className="px-3 py-2 min-h-[44px] rounded-xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 disabled:opacity-50 text-sm font-semibold flex items-center gap-1.5"
+              title={htmlI18n.title}
+            >
+              <Download size={16}/> <span className="hidden sm:inline">{exportingHtml ? htmlI18n.exporting : htmlI18n.btn}</span><span className="sm:hidden">{exportingHtml ? '…' : htmlI18n.shortBtn}</span>
             </button>
             <button onClick={()=>setSlideshow(true)} className="px-3 py-2 min-h-[44px] rounded-xl bg-white dark:bg-slate-800 border dark:border-slate-700 dark:text-slate-200 flex items-center gap-1.5 text-sm"><Maximize2 size={16}/> <span className="hidden sm:inline">{t('pv_fullscreen')}</span><span className="sm:hidden">{t('pv_slideshow')}</span></button>
             {isOwner && <Link to={`/presentations/${id}/edit`} className="px-3 py-2 min-h-[44px] rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-sm flex items-center gap-1"><Edit size={16}/> {t('edit')}</Link>}

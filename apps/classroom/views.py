@@ -1,18 +1,44 @@
+import io
+import os
+import re
+import uuid
+from django.conf import settings as django_settings
 from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
+from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied, ValidationError, NotFound
-from apps.accounts.permissions import IsTeacherOrAdmin
 from django.contrib.auth import get_user_model
-from .models import Classroom, Enrollment, Assignment, Submission, Announcement, AnnouncementComment
+from .models import (
+    Classroom, Enrollment, Assignment, Submission,
+    Announcement, AnnouncementComment, LabCompletion,
+)
 from apps.school.views import SchoolMixin
 from backend.pagination import DefaultPagination
+from .serializers import (
+    ClassroomSerializer, EnrollmentSerializer, AssignmentSerializer,
+    SubmissionSerializer, AnnouncementSerializer, AnnouncementCommentSerializer,
+    LabCompletionSerializer, validate_attachments,
+    MAX_SUBMISSION_ATTACHMENTS, MAX_ATTACHMENT_BYTES,
+)
 
 User = get_user_model()
-from .serializers import (ClassroomSerializer, EnrollmentSerializer, AssignmentSerializer,
-                          SubmissionSerializer, AnnouncementSerializer, AnnouncementCommentSerializer)
+_LAB_SLUG_RE = re.compile(r'^[a-z0-9_-]{1,64}$')
+_HW_IMG_FORMAT_MAP = {
+    'JPEG': ('image/jpeg', '.jpg'),
+    'PNG': ('image/png', '.png'),
+    'WEBP': ('image/webp', '.webp'),
+}
+
+
+def _clamp_int(val, lo, hi, default=0):
+    try:
+        n = int(float(val))
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, n))
 
 
 def _is_admin(u):
@@ -418,6 +444,7 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
                     'score': sc,
                     'mark': (sub.mark if sub else ''),
                     'answer': ((sub.answer or '')[:4000] if sub else ''),
+                    'attachments': (sub.attachments or [] if sub else []),
                 })
                 if sc is not None:
                     vals_by_s[sid].append(sc)
@@ -429,6 +456,7 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
         return Response({
             'students': [{'id': e.student.id, 'username': e.student.username, 'first_name': e.student.first_name or ''} for e in students],
             'assignments': [{'id': a.id, 'title': a.title, 'kind': a.kind,
+                             'target_slug': a.target_slug,
                              'deadline': a.deadline, 'max_score': a.max_score} for a in assignments],
             'cells': cells,
             'avg_student': avgs_s,
@@ -464,7 +492,7 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
         if raw is None or raw == '':
             existing = Submission.objects.filter(assignment=a, student=e.student).first()
             if existing:
-                if (existing.answer or '').strip() or existing.attempt_id:
+                if (existing.answer or '').strip() or existing.attempt_id or (existing.attachments or []):
                     existing.score = None
                     existing.mark = ''
                     existing.save(update_fields=['score', 'mark', 'updated_at'])
@@ -527,8 +555,11 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
             out.append({'id': a.id, 'title': a.title, 'kind': a.kind,
                         'object_id': (a.lesson_id if a.kind == 'lesson' else
                                       a.test_id if a.kind == 'test' else a.id),
+                        'target_slug': a.target_slug,
+                        'target_config': a.target_config,
                         'deadline': a.deadline, 'status': st,
-                        'score': s.score if s else None})
+                        'score': s.score if s else None,
+                        'attachments_count': len(s.attachments or []) if s else 0})
         return Response(out)
 
     @action(detail=False, methods=['get'])
@@ -780,6 +811,147 @@ class ClassroomViewSet(SchoolMixin, viewsets.ModelViewSet):
             item['rank'] = idx
         return Response({'standings': standings[:10]})
 
+    @action(detail=False, methods=['get', 'post'], url_path='lab-completions')
+    def lab_completions(self, request):
+        """GET: список LabCompletion текущего пользователя (или ?student_id=... для учителя/админа/родителя).
+        POST: зафиксировать прохождение 3D-лаборатории/симулятора + автозачёт Submission в классе."""
+        u = request.user
+        if request.method == 'GET':
+            target_user = u
+            student_id = _parse_int_param(request.query_params.get('student_id'), 'student_id')
+            if student_id is not None and student_id != u.id:
+                role = getattr(u, 'role', '')
+                if _is_admin(u):
+                    pass
+                elif role == 'teacher':
+                    if not Enrollment.objects.filter(classroom__owner=u, student_id=student_id).exists():
+                        raise PermissionDenied('Этот ученик не состоит в ваших классах')
+                elif role == 'parent':
+                    from apps.accounts.models import ParentLink
+                    if not ParentLink.objects.filter(parent=u, student_id=student_id).exists():
+                        raise PermissionDenied('Этот ученик не привязан к вашему аккаунту')
+                else:
+                    raise PermissionDenied('Нет доступа к результатам другого ученика')
+                target_user = User.objects.filter(pk=student_id).first()
+                if not target_user:
+                    raise NotFound('Ученик не найден')
+            qs = LabCompletion.objects.filter(user=target_user).select_related('user').order_by('-updated_at')
+            return Response(LabCompletionSerializer(qs, many=True).data)
+
+        # POST: сохранить прогресс 3D-лаборатории и (если есть задание) автоматически зачесть в LMS
+        lab_slug = str(request.data.get('lab_slug') or '').strip().lower()
+        if not lab_slug or not _LAB_SLUG_RE.match(lab_slug):
+            raise ValidationError({'lab_slug': 'Укажите корректный идентификатор лаборатории'})
+        raw_title = str(request.data.get('lab_title') or '').strip()[:200]
+        lab_title = raw_title or Assignment.LAB3D_TITLES.get(lab_slug, lab_slug)
+        max_score = _clamp_int(request.data.get('max_score', 100), 1, 1000, default=100)
+        score = _clamp_int(request.data.get('score', max_score), 0, max_score, default=max_score)
+        tasks_completed = _clamp_int(request.data.get('tasks_completed', 0), 0, 1000, default=0)
+        total_tasks = _clamp_int(request.data.get('total_tasks', 0), 0, 1000, default=0)
+        duration_sec = _clamp_int(request.data.get('duration_sec', 0), 0, 86400, default=0)
+        raw_details = request.data.get('details')
+        details = raw_details if isinstance(raw_details, dict) else {}
+
+        existing = LabCompletion.objects.filter(user=u, lab_slug=lab_slug).first()
+        created = existing is None
+        if existing is None:
+            completion = LabCompletion.objects.create(
+                user=u,
+                lab_slug=lab_slug,
+                lab_title=lab_title,
+                score=score,
+                max_score=max_score,
+                tasks_completed=tasks_completed,
+                total_tasks=total_tasks,
+                duration_sec=duration_sec,
+                details=details,
+            )
+        else:
+            old_pct = (existing.score / existing.max_score) if existing.max_score else 0
+            new_pct = (score / max_score) if max_score else 0
+            if new_pct >= old_pct:
+                existing.score = score
+                existing.max_score = max_score
+            if raw_title:
+                existing.lab_title = lab_title
+            existing.tasks_completed = max(existing.tasks_completed, tasks_completed)
+            existing.total_tasks = max(existing.total_tasks, total_tasks)
+            existing.duration_sec = max(existing.duration_sec, duration_sec)
+            if details:
+                merged = dict(existing.details or {})
+                merged.update(details)
+                existing.details = merged
+            existing.save()
+            completion = existing
+
+        # Автозачёт задания в классе (Submission)
+        credited_assignments = []
+        if not _is_admin(u) and getattr(u, 'role', None) != 'parent':
+            now = timezone.now()
+            explicit_aid = _parse_int_param(request.data.get('assignment_id'), 'assignment_id')
+            target_assignments = []
+            seen_aids = set()
+
+            if explicit_aid is not None:
+                a_exp = Assignment.objects.select_related('classroom').filter(pk=explicit_aid).first()
+                if (
+                    a_exp
+                    and a_exp.kind != 'manual'
+                    and a_exp.classroom.owner_id != u.id
+                    and a_exp.classroom.has_access(u)
+                    and (a_exp.assigned_to_id is None or a_exp.assigned_to_id == u.id)
+                ):
+                    target_assignments.append((a_exp, True))
+                    seen_aids.add(a_exp.id)
+
+            active_room_ids = Enrollment.objects.filter(student=u).filter(
+                Q(classroom__is_paid=False) | Q(access_granted=True)
+            ).exclude(access_granted=False).values_list('classroom_id', flat=True)
+            auto_qs = (
+                Assignment.objects.select_related('classroom')
+                .filter(classroom_id__in=active_room_ids, kind='lab3d', target_slug=lab_slug)
+                .filter(Q(assigned_to__isnull=True) | Q(assigned_to=u))
+            )
+            for a_auto in auto_qs:
+                if a_auto.id not in seen_aids and a_auto.classroom.owner_id != u.id:
+                    target_assignments.append((a_auto, False))
+                    seen_aids.add(a_auto.id)
+
+            pct = (score / max_score) if max_score > 0 else 1.0
+            mins, secs = divmod(duration_sec, 60)
+            dur_str = f'{mins} мин {secs} сек' if mins else f'{secs} сек'
+            tasks_part = f'Заданий: {tasks_completed}/{total_tasks} · ' if total_tasks > 0 else ''
+            report = (
+                f'🧪 3D-лаборатория «{completion.lab_title}» выполнена\n'
+                f'Результат: {score}/{max_score} ({round(pct * 100)}%) · {tasks_part}Время: {dur_str}'
+            )
+
+            for asgn, is_explicit in target_assignments:
+                scaled_score = round(pct * (asgn.max_score or 100), 1)
+                sub = Submission.objects.filter(assignment=asgn, student=u).first()
+                late = bool(asgn.deadline and now > asgn.deadline)
+                if sub is None:
+                    Submission.objects.create(
+                        assignment=asgn,
+                        student=u,
+                        status='late' if late else 'submitted',
+                        score=scaled_score,
+                        answer=report,
+                    )
+                    credited_assignments.append(asgn.id)
+                elif is_explicit or sub.score is None or scaled_score > sub.score:
+                    old_score = sub.score
+                    best_sc = scaled_score if old_score is None else max(old_score, scaled_score)
+                    sub.score = best_sc
+                    if old_score is None or scaled_score >= old_score or not (sub.answer or '').strip():
+                        sub.answer = report
+                    sub.save(update_fields=['score', 'answer', 'updated_at'])
+                    credited_assignments.append(asgn.id)
+
+        payload = dict(LabCompletionSerializer(completion).data)
+        payload['credited_assignments'] = credited_assignments
+        return Response(payload, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
 
 class AssignmentViewSet(viewsets.ModelViewSet):
     serializer_class = AssignmentSerializer
@@ -878,10 +1050,97 @@ class AssignmentViewSet(viewsets.ModelViewSet):
         self._owned_room(instance.classroom)
         instance.delete()
 
+    @action(
+        detail=True,
+        methods=['post'],
+        url_path='upload-attachment',
+        parser_classes=[MultiPartParser, FormParser],
+    )
+    def upload_attachment(self, request, pk=None):
+        """Безопасная загрузка фото тетради / PDF к сдаче ДЗ через MediaBlob.
+        Проверки: ученик зачислен с доступом к классу, строго JPEG/PNG/WEBP или PDF,
+        размер <= 8 МБ, максимум 6 файлов на сдачу."""
+        a = self.get_object()
+        u = request.user
+        if not a.classroom.has_access(u):
+            raise PermissionDenied('Нет доступа к заданиям класса')
+        if a.classroom.owner_id == u.id or _is_admin(u) or getattr(u, 'role', None) == 'parent':
+            raise PermissionDenied('Загружать файлы к сдаче может только ученик')
+        if not Enrollment.objects.filter(classroom=a.classroom, student=u).exists():
+            raise PermissionDenied('Вы не зачислены в этот класс')
+        if a.kind == 'manual':
+            raise PermissionDenied('Ручная колонка журнала не сдаётся учеником')
+
+        current_count_raw = request.data.get('current_count')
+        if current_count_raw is not None and str(current_count_raw).strip() != '':
+            current_count = _clamp_int(current_count_raw, 0, 100, default=0)
+        else:
+            existing_sub = Submission.objects.filter(assignment=a, student=u).first()
+            current_count = len(existing_sub.attachments or []) if existing_sub else 0
+        if current_count >= MAX_SUBMISSION_ATTACHMENTS:
+            raise ValidationError({'file': f'Максимум {MAX_SUBMISSION_ATTACHMENTS} файлов на одну сдачу'})
+
+        f = request.FILES.get('file')
+        if not f:
+            raise ValidationError({'file': 'Выберите фото тетради или PDF-файл'})
+        if f.size <= 0:
+            raise ValidationError({'file': 'Файл пустой'})
+        if f.size > MAX_ATTACHMENT_BYTES:
+            raise ValidationError({'file': 'Размер файла не должен превышать 8 МБ'})
+
+        raw = f.read()
+        if not raw or len(raw) > MAX_ATTACHMENT_BYTES:
+            raise ValidationError({'file': 'Размер файла не должен превышать 8 МБ'})
+
+        # Строгая проверка формата по реальным байтам (магические байты / Pillow)
+        mime = None
+        ext = None
+        if raw.startswith(b'%PDF-'):
+            mime = 'application/pdf'
+            ext = '.pdf'
+        else:
+            try:
+                from PIL import Image
+                with Image.open(io.BytesIO(raw)) as img:
+                    fmt = (img.format or '').upper()
+                    img.verify()
+                if fmt in _HW_IMG_FORMAT_MAP:
+                    mime, ext = _HW_IMG_FORMAT_MAP[fmt]
+            except Exception:
+                mime = None
+
+        if not mime or not ext:
+            raise ValidationError({
+                'file': 'Допустимы только изображения JPEG, PNG, WEBP или PDF-документы (до 8 МБ)'
+            })
+
+        rel_path = f'hw_attachments/{a.classroom_id}/{a.id}/{u.id}/{uuid.uuid4().hex}{ext}'
+        from apps.content.models import MediaBlob
+        MediaBlob.objects.update_or_create(
+            key=rel_path,
+            defaults={'data': raw, 'mime': mime, 'size': len(raw)},
+        )
+        # Дублируем на диск для быстрой раздачи; при эфемерном диске Render файл восстановится из MediaBlob
+        try:
+            disk_path = os.path.join(str(getattr(django_settings, 'MEDIA_ROOT', 'media')), rel_path.replace('/', os.sep))
+            os.makedirs(os.path.dirname(disk_path), exist_ok=True)
+            with open(disk_path, 'wb') as fh:
+                fh.write(raw)
+        except Exception:
+            pass
+
+        orig_name = os.path.basename(str(getattr(f, 'name', '') or f'photo{ext}').replace('\\', '/'))[:180]
+        return Response({
+            'url': f'/media/{rel_path}',
+            'name': orig_name,
+            'mime': mime,
+            'size': len(raw),
+        }, status=status.HTTP_201_CREATED)
+
     @action(detail=True, methods=['post'])
     def submit(self, request, pk=None):
         """Сдача задания учеником. Для теста баллы тянем из последней попытки,
-        для письменного задания нужен текст ответа."""
+        для письменного задания нужен текст ответа и/или фото тетради (attachments)."""
         a = self.get_object()
         u = request.user
         if not a.classroom.has_access(u):
@@ -890,10 +1149,11 @@ class AssignmentViewSet(viewsets.ModelViewSet):
             raise PermissionDenied('Сдавать задания может только ученик')
         if a.kind == 'manual':
             raise PermissionDenied('Ручная колонка журнала не сдаётся учеником')
-        score = request.data.get('score')
         answer = str(request.data.get('answer') or '').strip()
-        if a.kind == 'write' and not answer:
-            raise ValidationError({'answer': 'Напиши ответ — задание сдается текстом'})
+        has_attachments_key = 'attachments' in request.data
+        attachments = validate_attachments(request.data.get('attachments')) if has_attachments_key else []
+        if a.kind == 'write' and not answer and not attachments:
+            raise ValidationError({'answer': 'Напиши ответ или прикрепи фото тетради / файл'})
         if answer:
             answer = answer[:5000]
         attempt = None
@@ -911,6 +1171,8 @@ class AssignmentViewSet(viewsets.ModelViewSet):
         existing = Submission.objects.filter(assignment=a, student=u).first()
         defaults = {'status': 'late' if late else 'submitted',
                     'attempt': attempt, 'answer': answer}
+        if has_attachments_key or existing is None:
+            defaults['attachments'] = attachments
         if score is not None or existing is None:
             # новая автoоценка; повторная сдача без теста НЕ затирает оценку учителя
             defaults['score'] = score

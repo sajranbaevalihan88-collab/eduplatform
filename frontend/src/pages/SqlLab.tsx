@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import client from '../api/client'
 import { canTeach } from '../utils/role'
+import { useLang, type Lang } from '../context/LangContext'
 import { toast } from '../context/UIContext'
 import {
   SqlLabSession,
@@ -35,14 +36,280 @@ interface SqlBlock {
   isSchema?: boolean
 }
 
-function presetToBlocks(preset: SqlPreset): SqlBlock[] {
+const TR: Record<Lang, {
+  schemaBlockTitle: string
+  queryBlockTitle: (n: number) => string
+  emptySchemaTitle: string
+  taskSchemaTitle: string
+  taskSolutionTitle: (t: string) => string
+  previewPrefix: string
+  presetLoaded: (name: string) => string
+  emptyDbOpened: string
+  taskOpened: (t: string) => string
+  waitPgToast: string
+  writeSqlToast: string
+  loginSubmitToast: string
+  taskSolvedGradebook: (s: number, max: number) => string
+  taskSolved: (s: number, max: number) => string
+  taskPartial: (p: number, tot: number) => string
+  taskLocalSolved: (s: number, max: number) => string
+  taskCheckErr: string
+  snippetAdded: (label: string) => string
+  pgReadyTitle: string
+  runAllTitle: string
+  runAll: string
+  runShort: string
+  presetsBtn: string
+  emptyDbBtn: string
+  snippetsBtn: string
+  tasksTitle: string
+  tasksBtn: string
+  erTitle: string
+  erBtn: string
+  resetTitle: string
+  resetBtn: string
+  downloadTitle: string
+  tablesLabel: string
+  pgStarting: string
+  noTablesHint: string
+  inspectTableTitle: string
+  ctrlEnterHint: string
+  rowsCount: (n: number) => string
+  pgFailTitle: string
+  retryBootBtn: string
+  pgLoadingBanner: string
+  checkingBtn: string
+  verifySolutionBtn: string
+  closeTaskTitle: string
+  allChecksPassed: (s: number, max: number) => string
+  partialChecks: (p: number, tot: number, s: number, max: number) => string
+  gradebookSynced: string
+  expandSchemaTitle: string
+  collapseSchemaTitle: string
+  blockNameAria: string
+  runBlockTitle: string
+  runBlockBtn: string
+  explainTitle: string
+  deleteBlockTitle: string
+  loadingEditor: string
+  pgErrorTitle: string
+  lineCol: (line: number, col?: number) => string
+  hintLabel: string
+  schemaReady: (count: number, names: string) => string
+  noneLabel: string
+  execSuccess: string
+  addQueryBtn: string
+  erModalTitle: string
+  tableDetail: (n: number) => string
+}> = {
+  ru: {
+    schemaBlockTitle: '1. Таблицы и данные (CREATE / INSERT)',
+    queryBlockTitle: (n) => `${n}. SQL-запрос`,
+    emptySchemaTitle: '1. Создание таблиц (CREATE TABLE / INSERT)',
+    taskSchemaTitle: '1. Схема задачи (таблицы и данные)',
+    taskSolutionTitle: (t) => `2. Ваше решение — ${t}`,
+    previewPrefix: 'Просмотр:',
+    presetLoaded: (name) => `Загружен пример «${name}»`,
+    emptyDbOpened: 'Открыта чистая база PostgreSQL',
+    taskOpened: (t) => `Открыта SQL-задача «${t}»`,
+    waitPgToast: 'Подождите, PostgreSQL ещё запускается…',
+    writeSqlToast: 'Напишите SQL-запрос перед проверкой',
+    loginSubmitToast: 'Войдите в аккаунт, чтобы сдать задачу учителю',
+    taskSolvedGradebook: (s, max) => `SQL-задача решена (${s}/${max}) — записано в журнал!`,
+    taskSolved: (s, max) => `SQL-задача решена (${s}/${max})!`,
+    taskPartial: (p, tot) => `Пройдено ${p} из ${tot} проверок`,
+    taskLocalSolved: (s, max) => `Отлично! Задача решена (${s}/${max})`,
+    taskCheckErr: 'Не удалось проверить SQL-задачу',
+    snippetAdded: (label) => `Добавлен блок «${label}»`,
+    pgReadyTitle: 'PostgreSQL готов к работе',
+    runAllTitle: 'Создать базу заново и выполнить все SQL-блоки',
+    runAll: 'Запустить всё',
+    runShort: 'Пуск',
+    presetsBtn: 'Примеры',
+    emptyDbBtn: '+ Пустая база (написать с нуля)',
+    snippetsBtn: 'Шпаргалка',
+    tasksTitle: 'Практические задачи PostgreSQL с автопроверкой',
+    tasksBtn: 'Задачи',
+    erTitle: 'Показать визуальную схему связей таблиц',
+    erBtn: 'ER-схема',
+    resetTitle: 'Сбросить к примеру «Школа»',
+    resetBtn: 'Сброс',
+    downloadTitle: 'Скачать .sql файл',
+    tablesLabel: 'Таблицы:',
+    pgStarting: 'Запускается PostgreSQL…',
+    noTablesHint: 'Нет таблиц — нажмите «Запустить всё»',
+    inspectTableTitle: 'Нажмите, чтобы увидеть колонки и содержимое таблицы',
+    ctrlEnterHint: 'Ctrl+Enter в любом блоке — выполнить',
+    rowsCount: (n) => `${n} строк`,
+    pgFailTitle: 'Не удалось запустить PostgreSQL в браузере',
+    retryBootBtn: 'Повторить запуск',
+    pgLoadingBanner: 'Загружается настоящий PostgreSQL (WASM)… это займёт пару секунд.',
+    checkingBtn: 'Проверяем…',
+    verifySolutionBtn: 'Проверить решение',
+    closeTaskTitle: 'Закрыть задачу',
+    allChecksPassed: (s, max) => `✓ Все проверки пройдены — ${s}/${max} балл.`,
+    partialChecks: (p, tot, s, max) => `Пройдено ${p} из ${tot} (${s}/${max} балл.)`,
+    gradebookSynced: 'Записано в журнал класса',
+    expandSchemaTitle: 'Развернуть код создания таблиц',
+    collapseSchemaTitle: 'Свернуть код создания таблиц',
+    blockNameAria: 'Название SQL-блока',
+    runBlockTitle: 'Выполнить этот блок (Ctrl+Enter)',
+    runBlockBtn: 'Выполнить',
+    explainTitle: 'План выполнения запроса (EXPLAIN ANALYZE)',
+    deleteBlockTitle: 'Удалить блок',
+    loadingEditor: 'Загрузка редактора…',
+    pgErrorTitle: 'Ошибка PostgreSQL',
+    lineCol: (line, col) => `строка ${line}, кол. ${col ?? 1}`,
+    hintLabel: 'Подсказка:',
+    schemaReady: (count, names) => `Готово: создано таблиц — ${count} (${names})`,
+    noneLabel: 'нет',
+    execSuccess: 'Выполнено успешно',
+    addQueryBtn: 'Добавить ещё SQL-запрос',
+    erModalTitle: 'ER-схема базы данных',
+    tableDetail: (n) => `таблица (${n} строк)`,
+  },
+  kg: {
+    schemaBlockTitle: '1. Таблицалар жана маалыматтар (CREATE / INSERT)',
+    queryBlockTitle: (n) => `${n}. SQL-суроо`,
+    emptySchemaTitle: '1. Таблицаларды түзүү (CREATE TABLE / INSERT)',
+    taskSchemaTitle: '1. Тапшырма схемасы (таблицалар жана маалыматтар)',
+    taskSolutionTitle: (t) => `2. Сиздин чечимиңиз — ${t}`,
+    previewPrefix: 'Көрүү:',
+    presetLoaded: (name) => `«${name}» мисалы жүктөлдү`,
+    emptyDbOpened: 'Таза PostgreSQL маалымат базасы ачылды',
+    taskOpened: (t) => `«${t}» SQL-тапшырмасы ачылды`,
+    waitPgToast: 'Күтө туруңуз, PostgreSQL азыр ишке кирип жатат…',
+    writeSqlToast: 'Текшерүүдөн мурун SQL-суроо жазыңыз',
+    loginSubmitToast: 'Тапшырманы мугалимге тапшыруу үчүн аккаунтка кириңиз',
+    taskSolvedGradebook: (s, max) => `SQL-тапшырма чечилди (${s}/${max}) — журналга жазылды!`,
+    taskSolved: (s, max) => `SQL-тапшырма чечилди (${s}/${max})!`,
+    taskPartial: (p, tot) => `${tot} текшерүүдөн ${p} өтүлдү`,
+    taskLocalSolved: (s, max) => `Азаматсыз! Тапшырма чечилди (${s}/${max})`,
+    taskCheckErr: 'SQL-тапшырманы текшерүүдө ката кетти',
+    snippetAdded: (label) => `«${label}» блогу кошулду`,
+    pgReadyTitle: 'PostgreSQL иштөөгө даяр',
+    runAllTitle: 'Базаны кайра түзүп, бардык SQL-блокторду аткаруу',
+    runAll: 'Баарын иштетүү',
+    runShort: 'Иштетүү',
+    presetsBtn: 'Мисалдар',
+    emptyDbBtn: '+ Таза база (нөлдөн жазуу)',
+    snippetsBtn: 'Шпаргалка',
+    tasksTitle: 'Автотекшерүүсү бар PostgreSQL практикалык тапшырмалары',
+    tasksBtn: 'Тапшырмалар',
+    erTitle: 'Таблицалардын байланыш схемасын көрсөтүү',
+    erBtn: 'ER-схема',
+    resetTitle: 'Баштапкы «Мектеп» мисалына кайтаруу',
+    resetBtn: 'Баштапкы абалга',
+    downloadTitle: '.sql файлын жүктөп алуу',
+    tablesLabel: 'Таблицалар:',
+    pgStarting: 'PostgreSQL ишке кирүүдө…',
+    noTablesHint: 'Таблицалар жок — «Баарын иштетүү» баскычын басыңыз',
+    inspectTableTitle: 'Түркүктөрдү жана таблицанын мазмунун көрүү үчүн басыңыз',
+    ctrlEnterHint: 'Каалаган блокто Ctrl+Enter — аткаруу',
+    rowsCount: (n) => `${n} сап`,
+    pgFailTitle: 'Браузерде PostgreSQL иштетилген жок',
+    retryBootBtn: 'Кайра иштетүү',
+    pgLoadingBanner: 'Чыныгы PostgreSQL (WASM) жүктөлүүдө… бир нече секунда күтүңүз.',
+    checkingBtn: 'Текшерилүүдө…',
+    verifySolutionBtn: 'Чечимди текшерүү',
+    closeTaskTitle: 'Тапшырманы жабуу',
+    allChecksPassed: (s, max) => `✓ Бардык текшерүүлөр өтүлдү — ${s}/${max} упай`,
+    partialChecks: (p, tot, s, max) => `${tot} ичинен ${p} өтүлдү (${s}/${max} упай)`,
+    gradebookSynced: 'Класс журналына жазылды',
+    expandSchemaTitle: 'Таблица түзүү кодун ачуу',
+    collapseSchemaTitle: 'Таблица түзүү кодун жыйноо',
+    blockNameAria: 'SQL-блоктун аталышы',
+    runBlockTitle: 'Бул блокту аткаруу (Ctrl+Enter)',
+    runBlockBtn: 'Аткаруу',
+    explainTitle: 'Суроону аткаруу планы (EXPLAIN ANALYZE)',
+    deleteBlockTitle: 'Блокту өчүрүү',
+    loadingEditor: 'Түзөткүч жүктөлүүдө…',
+    pgErrorTitle: 'PostgreSQL катасы',
+    lineCol: (line, col) => `${line}-сап, ${col ?? 1}-мамыча`,
+    hintLabel: 'Кеңеш:',
+    schemaReady: (count, names) => `Даяр: ${count} таблица түзүлдү (${names})`,
+    noneLabel: 'жок',
+    execSuccess: 'Ийгиликтүү аткарылды',
+    addQueryBtn: 'Дагы SQL-суроо кошуу',
+    erModalTitle: 'Маалымат базасынын ER-схемасы',
+    tableDetail: (n) => `таблица (${n} сап)`,
+  },
+  en: {
+    schemaBlockTitle: '1. Tables & Data (CREATE / INSERT)',
+    queryBlockTitle: (n) => `${n}. SQL Query`,
+    emptySchemaTitle: '1. Create Tables (CREATE TABLE / INSERT)',
+    taskSchemaTitle: '1. Task Schema (tables & seed data)',
+    taskSolutionTitle: (t) => `2. Your solution — ${t}`,
+    previewPrefix: 'Preview:',
+    presetLoaded: (name) => `Loaded preset "${name}"`,
+    emptyDbOpened: 'Opened clean PostgreSQL database',
+    taskOpened: (t) => `Opened SQL task "${t}"`,
+    waitPgToast: 'Please wait, PostgreSQL is still starting…',
+    writeSqlToast: 'Write a SQL query before checking',
+    loginSubmitToast: 'Sign in to submit this task to your teacher',
+    taskSolvedGradebook: (s, max) => `SQL task solved (${s}/${max}) — synced to gradebook!`,
+    taskSolved: (s, max) => `SQL task solved (${s}/${max})!`,
+    taskPartial: (p, tot) => `Passed ${p} of ${tot} checks`,
+    taskLocalSolved: (s, max) => `Great! Task solved (${s}/${max})`,
+    taskCheckErr: 'Failed to verify SQL task',
+    snippetAdded: (label) => `Added block "${label}"`,
+    pgReadyTitle: 'PostgreSQL is ready',
+    runAllTitle: 'Reset database and execute all SQL blocks',
+    runAll: 'Run all',
+    runShort: 'Run',
+    presetsBtn: 'Presets',
+    emptyDbBtn: '+ Blank database (start from scratch)',
+    snippetsBtn: 'Snippets',
+    tasksTitle: 'Auto-graded PostgreSQL practice tasks',
+    tasksBtn: 'Tasks',
+    erTitle: 'Show visual entity-relationship diagram',
+    erBtn: 'ER Diagram',
+    resetTitle: 'Reset to default "School" preset',
+    resetBtn: 'Reset',
+    downloadTitle: 'Download .sql file',
+    tablesLabel: 'Tables:',
+    pgStarting: 'Starting PostgreSQL…',
+    noTablesHint: 'No tables yet — click "Run all"',
+    inspectTableTitle: 'Click to inspect table columns and rows',
+    ctrlEnterHint: 'Ctrl+Enter in any block to run',
+    rowsCount: (n) => `${n} rows`,
+    pgFailTitle: 'Failed to start PostgreSQL in browser',
+    retryBootBtn: 'Retry startup',
+    pgLoadingBanner: 'Loading real PostgreSQL (WASM)… this takes a few seconds.',
+    checkingBtn: 'Checking…',
+    verifySolutionBtn: 'Check solution',
+    closeTaskTitle: 'Close task',
+    allChecksPassed: (s, max) => `✓ All checks passed — ${s}/${max} pts`,
+    partialChecks: (p, tot, s, max) => `Passed ${p} of ${tot} (${s}/${max} pts)`,
+    gradebookSynced: 'Recorded in class gradebook',
+    expandSchemaTitle: 'Expand table schema code',
+    collapseSchemaTitle: 'Collapse table schema code',
+    blockNameAria: 'SQL block title',
+    runBlockTitle: 'Run this block (Ctrl+Enter)',
+    runBlockBtn: 'Run',
+    explainTitle: 'Query execution plan (EXPLAIN ANALYZE)',
+    deleteBlockTitle: 'Delete block',
+    loadingEditor: 'Loading editor…',
+    pgErrorTitle: 'PostgreSQL Error',
+    lineCol: (line, col) => `line ${line}, col ${col ?? 1}`,
+    hintLabel: 'Hint:',
+    schemaReady: (count, names) => `Ready: ${count} table(s) created (${names})`,
+    noneLabel: 'none',
+    execSuccess: 'Executed successfully',
+    addQueryBtn: 'Add another SQL query',
+    erModalTitle: 'Database ER Diagram',
+    tableDetail: (n) => `table (${n} rows)`,
+  },
+}
+
+function presetToBlocks(preset: SqlPreset, tr: (typeof TR)['ru']): SqlBlock[] {
   return [
-    { id: makeCellId(), title: '1. Таблицы и данные (CREATE / INSERT)', sql: preset.schema, isSchema: true },
-    { id: makeCellId(), title: '2. SQL-запрос', sql: preset.query },
+    { id: makeCellId(), title: tr.schemaBlockTitle, sql: preset.schema, isSchema: true },
+    { id: makeCellId(), title: tr.queryBlockTitle(2), sql: preset.query },
   ]
 }
 
-function loadSavedBlocks(): SqlBlock[] {
+function loadSavedBlocks(tr: (typeof TR)['ru']): SqlBlock[] {
   try {
     const raw = localStorage.getItem(STORE_KEY)
     if (raw) {
@@ -52,7 +319,7 @@ function loadSavedBlocks(): SqlBlock[] {
       }
     }
   } catch { }
-  return presetToBlocks(SQL_PRESETS[0])
+  return presetToBlocks(SQL_PRESETS[0], tr)
 }
 
 function calcEditorHeight(code: string, minH = 110, maxH = 340): number {
@@ -73,14 +340,19 @@ const PG_KEYWORDS = [
 
 let monacoRegistered = false
 const completionTablesRef: { current: TableSchemaInfo[] } = { current: [] }
+const tableDetailRef: { current: (n: number) => string } = { current: (n) => `table (${n})` }
 
 export default function SqlLab() {
+  const { lang } = useLang()
+  const tr = TR[lang] || TR.ru
+  tableDetailRef.current = tr.tableDetail
+
   const [phase, setPhase] = useState<'loading' | 'ready' | 'fail'>('loading')
   const [editorsReady, setEditorsReady] = useState(false)
   const [initErr, setInitErr] = useState('')
   const [pgVersion, setPgVersion] = useState('PostgreSQL')
 
-  const [blocks, setBlocks] = useState<SqlBlock[]>(() => loadSavedBlocks())
+  const [blocks, setBlocks] = useState<SqlBlock[]>(() => loadSavedBlocks(tr))
   const [outcomes, setOutcomes] = useState<Record<string, SqlExecOutcome>>({})
   const [runningId, setRunningId] = useState<string | null>(null)
   const [runningAll, setRunningAll] = useState(false)
@@ -138,7 +410,6 @@ export default function SqlLab() {
 
   useEffect(() => {
     mountedRef.current = true
-    // Даём браузеру сначала мгновенно отрисовать страницу, затем монтируем тяжёлые редакторы Monaco
     const raf = requestAnimationFrame(() => {
       if (mountedRef.current) setEditorsReady(true)
     })
@@ -170,7 +441,6 @@ export default function SqlLab() {
     setTables(list)
   }, [])
 
-  // Пересобрать чистую БД и выполнить все блоки сверху вниз
   const runAllBlocks = useCallback(async (overrideBlocks?: SqlBlock[]) => {
     const s = sessionRef.current
     if (!s) return
@@ -197,9 +467,6 @@ export default function SqlLab() {
     }
   }, [refreshSchema])
 
-  // Умный запуск одного блока:
-  // • Если это Блок 1 (схема) — сбрасываем БД и создаём таблицы заново (никаких "already exists"!)
-  // • Если это запрос (Блок 2+) и БД ещё пустая — сначала прогоняем Блок 1, затем этот запрос
   const runOneBlock = useCallback(async (blockId: string, explain = false) => {
     const s = sessionRef.current
     if (!s) return
@@ -244,7 +511,6 @@ export default function SqlLab() {
   const runOneRef = useRef(runOneBlock)
   runOneRef.current = runOneBlock
 
-  // Старт настоящего PostgreSQL (PGlite WASM в Web Worker — без зависания интерфейса)
   const bootPostgres = useCallback(async (initialBlocks?: SqlBlock[]) => {
     setPhase('loading')
     setInitErr('')
@@ -263,7 +529,6 @@ export default function SqlLab() {
   }, [runAllBlocks])
 
   useEffect(() => {
-    // Откладываем старт воркера на следующий кадр, чтобы переход по клику «База данных» был мгновенным
     const tid = window.setTimeout(() => {
       if (mountedRef.current) bootPostgres()
     }, 30)
@@ -274,21 +539,19 @@ export default function SqlLab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Загрузить готовый пример
   const applyPreset = async (preset: SqlPreset) => {
     setOpenMenu(null)
     setActiveTask(null)
     setTaskReport(null)
     setInspectedTable(null)
     setCollapsedSchema(false)
-    const nextBlocks = presetToBlocks(preset)
+    const nextBlocks = presetToBlocks(preset, tr)
     setBlocks(nextBlocks)
     blocksRef.current = nextBlocks
     await runAllBlocks(nextBlocks)
-    toast(`Загружен пример «${preset.name}»`, 'success')
+    toast(tr.presetLoaded(preset.name), 'success')
   }
 
-  // Пустая база для самостоятельной работы с нуля
   const startEmpty = async () => {
     setOpenMenu(null)
     setActiveTask(null)
@@ -298,20 +561,20 @@ export default function SqlLab() {
     const emptyBlocks: SqlBlock[] = [
       {
         id: makeCellId(),
-        title: '1. Создание таблиц (CREATE TABLE / INSERT)',
+        title: tr.emptySchemaTitle,
         isSchema: true,
-        sql: `-- Создайте свою таблицу в PostgreSQL\nCREATE TABLE users (\n  id   SERIAL PRIMARY KEY,\n  name TEXT NOT NULL,\n  age  INTEGER\n);\n\nINSERT INTO users (name, age) VALUES ('Алихан', 18), ('Айдана', 19);`,
+        sql: `-- PostgreSQL\nCREATE TABLE users (\n  id   SERIAL PRIMARY KEY,\n  name TEXT NOT NULL,\n  age  INTEGER\n);\n\nINSERT INTO users (name, age) VALUES ('Алихан', 18), ('Айдана', 19);`,
       },
       {
         id: makeCellId(),
-        title: '2. SQL-запрос',
+        title: tr.queryBlockTitle(2),
         sql: `SELECT * FROM users ORDER BY id;`,
       },
     ]
     setBlocks(emptyBlocks)
     blocksRef.current = emptyBlocks
     await runAllBlocks(emptyBlocks)
-    toast('Открыта чистая база PostgreSQL', 'info')
+    toast(tr.emptyDbOpened, 'info')
   }
 
   const resetToDefault = async () => {
@@ -327,14 +590,14 @@ export default function SqlLab() {
     const nextBlocks: SqlBlock[] = [
       {
         id: makeCellId(),
-        title: '1. Схема задачи (таблицы и данные)',
+        title: tr.taskSchemaTitle,
         sql: task.schema_sql || SQL_PRESETS[0].schema,
         isSchema: true,
       },
       {
         id: makeCellId(),
-        title: `2. Ваше решение — ${task.title}`,
-        sql: task.starter_code || '-- Напишите SQL-запрос здесь\n',
+        title: tr.taskSolutionTitle(task.title),
+        sql: task.starter_code || '-- SQL\n',
       },
     ]
     setBlocks(nextBlocks)
@@ -347,7 +610,7 @@ export default function SqlLab() {
       setOutcomes({ [nextBlocks[0].id]: schemaOut })
       await refreshSchema()
     }
-    toast(`Открыта SQL-задача «${task.title}»`, 'info')
+    toast(tr.taskOpened(task.title), 'info')
   }
 
   const captureReferenceSql = async (schemaSql: string, solutionSql: string): Promise<SqlExecOutcome | null> => {
@@ -370,20 +633,19 @@ export default function SqlLab() {
     if (!activeTask || checkingTask) return
     const s = sessionRef.current
     if (!s || phase !== 'ready') {
-      toast('Подождите, PostgreSQL ещё запускается…', 'info')
+      toast(tr.waitPgToast, 'info')
       return
     }
     const schemaBlk = blocks[0]
     const queryBlk = blocks[1] || blocks[0]
     const querySql = queryBlk?.sql || ''
     if (!querySql.trim()) {
-      toast('Напишите SQL-запрос перед проверкой', 'error')
+      toast(tr.writeSqlToast, 'error')
       return
     }
     setCheckingTask(true)
     setTaskReport(null)
     try {
-      // Всегда проверяем на чистой схеме задачи, чтобы правки предыдущих запусков не мешали
       await s.reset()
       dbInitializedRef.current = true
       const schemaSql = activeTask.schema_sql || schemaBlk?.sql || ''
@@ -404,7 +666,7 @@ export default function SqlLab() {
 
       if (!activeTask.builtin) {
         if (!isAuth) {
-          toast('Войдите в аккаунт, чтобы сдать задачу учителю', 'error')
+          toast(tr.loginSubmitToast, 'error')
           setCheckingTask(false)
           return
         }
@@ -434,12 +696,12 @@ export default function SqlLab() {
           )
           toast(
             rep.gradebook_synced
-              ? `SQL-задача решена (${rep.score}/${rep.max_score}) — записано в журнал!`
-              : `SQL-задача решена (${rep.score}/${rep.max_score})!`,
+              ? tr.taskSolvedGradebook(rep.score, rep.max_score)
+              : tr.taskSolved(rep.score, rep.max_score),
             'success'
           )
         } else {
-          toast(`Пройдено ${rep.passed_tests} из ${rep.total_tests} проверок`, 'info')
+          toast(tr.taskPartial(rep.passed_tests, rep.total_tests), 'info')
         }
         return
       }
@@ -456,12 +718,12 @@ export default function SqlLab() {
       })
       toast(
         ev.passed
-          ? `Отлично! Задача решена (${ev.score}/${maxPts})`
-          : `Пройдено ${ev.passedTests} из ${ev.totalTests} проверок`,
+          ? tr.taskLocalSolved(ev.score, maxPts)
+          : tr.taskPartial(ev.passedTests, ev.totalTests),
         ev.passed ? 'success' : 'info'
       )
     } catch (e: any) {
-      toast(e?.response?.data?.error || 'Не удалось проверить SQL-задачу', 'error')
+      toast(e?.response?.data?.error || tr.taskCheckErr, 'error')
     } finally {
       setCheckingTask(false)
     }
@@ -471,7 +733,7 @@ export default function SqlLab() {
     const num = blocksRef.current.length + 1
     const nb: SqlBlock = {
       id: makeCellId(),
-      title: title || `${num}. SQL-запрос`,
+      title: title || tr.queryBlockTitle(num),
       sql,
     }
     const next = [...blocksRef.current, nb]
@@ -494,20 +756,18 @@ export default function SqlLab() {
     })
   }
 
-  // Быстрый SELECT * по таблице из панели таблиц
   const previewTableRows = async (tableName: string) => {
     const safe = tableName.replace(/"/g, '""')
     const sql = `SELECT * FROM "${safe}" LIMIT 50;`
     setInspectedTable(null)
-    // Ищем существующий блок просмотра или обновляем последний запрос
-    const existing = blocks.find(b => b.title.startsWith('Просмотр:'))
+    const existing = blocks.find(b => b.title.startsWith('Просмотр:') || b.title.startsWith('Көрүү:') || b.title.startsWith('Preview:'))
     if (existing) {
-      const next = blocks.map(b => (b.id === existing.id ? { ...b, title: `Просмотр: ${tableName}`, sql } : b))
+      const next = blocks.map(b => (b.id === existing.id ? { ...b, title: `${tr.previewPrefix} ${tableName}`, sql } : b))
       setBlocks(next)
       blocksRef.current = next
       await runOneBlock(existing.id)
     } else {
-      const nid = addQueryBlock(sql, `Просмотр: ${tableName}`)
+      const nid = addQueryBlock(sql, `${tr.previewPrefix} ${tableName}`)
       await runOneBlock(nid)
     }
   }
@@ -523,7 +783,6 @@ export default function SqlLab() {
     setTimeout(() => URL.revokeObjectURL(url), 1500)
   }
 
-  // Автодополнение таблиц, колонок и PostgreSQL-команд в Monaco
   const mountEditor = (blockId: string): OnMount => (editor, monaco) => {
     if (!monacoRegistered) {
       monacoRegistered = true
@@ -541,7 +800,7 @@ export default function SqlLab() {
             suggestions.push({
               label: tbl.name,
               kind: monaco.languages.CompletionItemKind.Class,
-              detail: `таблица (${tbl.rowCount} строк)`,
+              detail: tableDetailRef.current(tbl.rowCount),
               insertText: tbl.name,
               range,
             })
@@ -595,7 +854,6 @@ export default function SqlLab() {
     <div className="-m-4 mb-[-7rem] lg:-m-8 flex flex-col h-[calc(100dvh-64px-env(safe-area-inset-top))] pb-[calc(57px+env(safe-area-inset-bottom))] lg:pb-0 bg-[#0d1117] text-slate-200 overflow-hidden text-sm">
       {/* ==================== 1. ШАПКА SQL-ЛАБОРАТОРИИ ==================== */}
       <div className="min-h-[3rem] bg-[#161b22] border-b border-[#262d38] px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0 relative z-30">
-        {/* Бейдж PostgreSQL */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pr-0.5 sm:pr-1">
           <div className="w-7 h-7 rounded-lg bg-sky-600 text-white flex items-center justify-center shrink-0">
             <Database size={15} />
@@ -604,7 +862,7 @@ export default function SqlLab() {
             <span className="font-extrabold text-white text-xs sm:text-sm whitespace-nowrap hidden sm:inline">{pgVersion}</span>
             <span className="font-extrabold text-white text-xs whitespace-nowrap sm:hidden">PostgreSQL</span>
             {phase === 'ready' && (
-              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="PostgreSQL готов к работе" />
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title={tr.pgReadyTitle} />
             )}
             {phase === 'loading' && (
               <Loader2 size={13} className="animate-spin text-sky-400 shrink-0" />
@@ -612,17 +870,16 @@ export default function SqlLab() {
           </div>
         </div>
 
-        {/* Главная кнопка запуска */}
         <button
           type="button"
           disabled={phase !== 'ready' || runningAll}
           onClick={() => runAllBlocks()}
           className="h-8 px-2.5 sm:px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 shadow shrink-0 whitespace-nowrap"
-          title="Создать базу заново и выполнить все SQL-блоки"
+          title={tr.runAllTitle}
         >
           {runningAll ? <Loader2 size={13} className="animate-spin" /> : <PlayCircle size={14} />}
-          <span className="hidden sm:inline">Запустить всё</span>
-          <span className="sm:hidden">Пуск</span>
+          <span className="hidden sm:inline">{tr.runAll}</span>
+          <span className="sm:hidden">{tr.runShort}</span>
         </button>
 
         {/* Примеры */}
@@ -634,7 +891,7 @@ export default function SqlLab() {
             className="h-8 px-2 sm:px-2.5 rounded-lg bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] text-slate-200 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
           >
             <Sparkles size={12} className="text-amber-400" />
-            <span>Примеры</span>
+            <span>{tr.presetsBtn}</span>
             <ChevronDown size={12} />
           </button>
           {openMenu === 'presets' && (
@@ -662,7 +919,7 @@ export default function SqlLab() {
                   onClick={startEmpty}
                   className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[#21262d] text-xs font-semibold text-sky-300"
                 >
-                  + Пустая база (написать с нуля)
+                  {tr.emptyDbBtn}
                 </button>
               </div>
             </div>
@@ -678,7 +935,7 @@ export default function SqlLab() {
             className="h-8 px-2.5 rounded-lg bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] text-slate-200 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
           >
             <BookOpen size={12} className="text-sky-400" />
-            <span className="hidden sm:inline">Шпаргалка</span>
+            <span className="hidden sm:inline">{tr.snippetsBtn}</span>
             <ChevronDown size={12} />
           </button>
           {openMenu === 'snippets' && (
@@ -693,7 +950,7 @@ export default function SqlLab() {
                   onClick={() => {
                     addQueryBlock(sn.code, sn.label)
                     setOpenMenu(null)
-                    toast(`Добавлен блок «${sn.label}»`, 'info')
+                    toast(tr.snippetAdded(sn.label), 'info')
                   }}
                   className="w-full text-left p-2 rounded-lg hover:bg-[#21262d] transition"
                 >
@@ -705,7 +962,7 @@ export default function SqlLab() {
           )}
         </div>
 
-        {/* Задачи с автопроверкой */}
+        {/* Задачи */}
         <button
           type="button"
           onClick={() => setShowTasksModal(true)}
@@ -713,10 +970,10 @@ export default function SqlLab() {
             ? 'bg-emerald-700 border-emerald-500 text-white'
             : 'bg-[#21262d] hover:bg-[#30363d] border-[#30363d] text-emerald-300'
             }`}
-          title="Практические задачи PostgreSQL с автопроверкой"
+          title={tr.tasksTitle}
         >
           <ClipboardCheck size={12} />
-          <span>Задачи</span>
+          <span>{tr.tasksBtn}</span>
         </button>
 
         {/* ER-схема */}
@@ -725,27 +982,27 @@ export default function SqlLab() {
           onClick={() => setShowErModal(true)}
           disabled={tables.length === 0}
           className="h-8 px-2.5 rounded-lg bg-[#21262d] hover:bg-[#30363d] disabled:opacity-40 border border-[#30363d] text-slate-200 text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap"
-          title="Показать визуальную схему связей таблиц"
+          title={tr.erTitle}
         >
           <GitFork size={12} className="text-sky-400" />
-          <span className="hidden sm:inline">ER-схема</span>
+          <span className="hidden sm:inline">{tr.erBtn}</span>
         </button>
 
-        {/* Справа: Сброс и Скачать .sql */}
+        {/* Сброс и .sql */}
         <div className="ml-auto flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={resetToDefault}
-            title="Сбросить к примеру «Школа»"
+            title={tr.resetTitle}
             className="h-8 px-2.5 rounded-lg bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] text-slate-300 text-xs flex items-center gap-1 whitespace-nowrap"
           >
             <RefreshCw size={12} />
-            <span className="hidden md:inline">Сброс</span>
+            <span className="hidden md:inline">{tr.resetBtn}</span>
           </button>
           <button
             type="button"
             onClick={downloadSql}
-            title="Скачать .sql файл"
+            title={tr.downloadTitle}
             className="h-8 px-2.5 rounded-lg bg-[#21262d] hover:bg-[#30363d] border border-[#30363d] text-slate-300 text-xs flex items-center gap-1 whitespace-nowrap"
           >
             <Download size={12} />
@@ -754,14 +1011,14 @@ export default function SqlLab() {
         </div>
       </div>
 
-      {/* ==================== 2. ПОЛОСА ТАБЛИЦ БАЗЫ (ВСЕГДА ПОД РУКОЙ) ==================== */}
+      {/* ==================== 2. ПОЛОСА ТАБЛИЦ БАЗЫ ==================== */}
       <div className="bg-[#12171f] border-b border-[#222a36] px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1 shrink-0 mr-1">
-          <Table2 size={12} className="text-emerald-400" /> Таблицы:
+          <Table2 size={12} className="text-emerald-400" /> {tr.tablesLabel}
         </span>
         {tables.length === 0 ? (
           <span className="text-[11px] text-slate-500">
-            {phase === 'loading' ? 'Запускается PostgreSQL…' : 'Нет таблиц — нажмите «Запустить всё»'}
+            {phase === 'loading' ? tr.pgStarting : tr.noTablesHint}
           </span>
         ) : (
           tables.map(tbl => {
@@ -775,7 +1032,7 @@ export default function SqlLab() {
                   ? 'bg-sky-600 text-white border-sky-500'
                   : 'bg-[#1a222d] hover:bg-[#222d3c] border-[#2c3645] text-slate-200'
                   }`}
-                title="Нажмите, чтобы увидеть колонки и содержимое таблицы"
+                title={tr.inspectTableTitle}
               >
                 {tbl.kind === 'view' ? <Eye size={11} className="text-violet-300" /> : null}
                 <span className="font-bold">{tbl.name}</span>
@@ -785,7 +1042,7 @@ export default function SqlLab() {
           })
         )}
         <span className="ml-auto text-[10.5px] text-slate-500 hidden lg:inline shrink-0">
-          Ctrl+Enter в любом блоке — выполнить
+          {tr.ctrlEnterHint}
         </span>
       </div>
 
@@ -795,7 +1052,7 @@ export default function SqlLab() {
           <div className="max-w-5xl mx-auto flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
               <span className="font-mono font-bold text-sm text-white">{activeInspected.name}</span>
-              <span className="text-xs text-slate-400">{activeInspected.rowCount} строк</span>
+              <span className="text-xs text-slate-400">{tr.rowsCount(activeInspected.rowCount)}</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 flex-1">
               {activeInspected.columns.map(col => (
@@ -830,18 +1087,18 @@ export default function SqlLab() {
         </div>
       )}
 
-      {/* ==================== 3. РАБОЧАЯ ОБЛАСТЬ (ПРОСТОЙ ПОНЯТНЫЙ БЛОКНОТ) ==================== */}
+      {/* ==================== 3. РАБОЧАЯ ОБЛАСТЬ ==================== */}
       {phase === 'fail' ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
           <div className="text-4xl">🐘</div>
-          <p className="text-slate-200 font-bold">Не удалось запустить PostgreSQL в браузере</p>
+          <p className="text-slate-200 font-bold">{tr.pgFailTitle}</p>
           {initErr && <p className="text-rose-400 text-xs font-mono max-w-lg break-all">{initErr}</p>}
           <button
             type="button"
             onClick={() => bootPostgres()}
             className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center gap-1.5"
           >
-            <RefreshCw size={13} /> Повторить запуск
+            <RefreshCw size={13} /> {tr.retryBootBtn}
           </button>
         </div>
       ) : (
@@ -850,11 +1107,11 @@ export default function SqlLab() {
             {phase === 'loading' && (
               <div className="rounded-xl border border-sky-800/60 bg-sky-950/30 px-4 py-3 flex items-center gap-3 text-xs text-sky-200">
                 <Loader2 size={16} className="animate-spin text-sky-400 shrink-0" />
-                <span>Загружается настоящий PostgreSQL (WASM)… это займёт пару секунд.</span>
+                <span>{tr.pgLoadingBanner}</span>
               </div>
             )}
 
-            {/* Карточка активной SQL-задачи с автопроверкой */}
+            {/* Карточка активной SQL-задачи */}
             {activeTask && (
               <div className="rounded-xl border border-emerald-700/60 bg-[#131d27] p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2">
@@ -878,13 +1135,13 @@ export default function SqlLab() {
                       className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow"
                     >
                       {checkingTask ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
-                      {checkingTask ? 'Проверяем…' : 'Проверить решение'}
+                      {checkingTask ? tr.checkingBtn : tr.verifySolutionBtn}
                     </button>
                     <button
                       type="button"
                       onClick={() => { setActiveTask(null); setTaskReport(null) }}
                       className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white"
-                      title="Закрыть задачу"
+                      title={tr.closeTaskTitle}
                     >
                       <X size={14} />
                     </button>
@@ -896,12 +1153,12 @@ export default function SqlLab() {
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className={`font-bold ${taskReport.passed ? 'text-emerald-400' : 'text-amber-300'}`}>
                         {taskReport.passed
-                          ? `✓ Все проверки пройдены — ${taskReport.score}/${taskReport.max_score} балл.`
-                          : `Пройдено ${taskReport.passed_tests} из ${taskReport.total_tests} (${taskReport.score}/${taskReport.max_score} балл.)`}
+                          ? tr.allChecksPassed(taskReport.score, taskReport.max_score)
+                          : tr.partialChecks(taskReport.passed_tests, taskReport.total_tests, taskReport.score, taskReport.max_score)}
                       </span>
                       {taskReport.gradebook_synced && (
                         <span className="px-2 py-0.5 rounded bg-emerald-950 border border-emerald-700/60 text-emerald-300 text-[10.5px]">
-                          Записано в журнал класса
+                          {tr.gradebookSynced}
                         </span>
                       )}
                     </div>
@@ -937,14 +1194,13 @@ export default function SqlLab() {
                   className={`rounded-xl border overflow-hidden transition ${out?.error ? 'border-rose-700/80 bg-[#141921]' : 'border-[#27303d] bg-[#141921]'
                     }`}
                 >
-                  {/* Шапка блока */}
                   <div className="px-2.5 sm:px-3 py-2 bg-[#181f29] border-b border-[#242d3a] flex items-center gap-1.5 sm:gap-2">
                     {isSchema && (
                       <button
                         type="button"
                         onClick={() => setCollapsedSchema(v => !v)}
                         className="p-0.5 rounded hover:bg-white/10 text-slate-400 shrink-0"
-                        title={isCollapsed ? 'Развернуть код создания таблиц' : 'Свернуть код создания таблиц'}
+                        title={isCollapsed ? tr.expandSchemaTitle : tr.collapseSchemaTitle}
                       >
                         {isCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
                       </button>
@@ -953,7 +1209,7 @@ export default function SqlLab() {
                     <input
                       value={blk.title}
                       onChange={e => updateBlock(blk.id, { title: e.target.value })}
-                      aria-label="Название SQL-блока"
+                      aria-label={tr.blockNameAria}
                       data-compact-input="1"
                       className="bg-transparent text-xs sm:text-sm font-bold text-slate-100 outline-none flex-1 min-w-0 truncate"
                     />
@@ -969,11 +1225,11 @@ export default function SqlLab() {
                       disabled={phase !== 'ready' || isRunning || runningAll}
                       onClick={() => runOneBlock(blk.id, false)}
                       className="px-2.5 sm:px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 shrink-0"
-                      title="Выполнить этот блок (Ctrl+Enter)"
+                      title={tr.runBlockTitle}
                     >
                       {isRunning ? <Loader2 size={12} className="animate-spin" /> : <Play size={11} className="fill-white" />}
-                      <span className="hidden sm:inline">Выполнить</span>
-                      <span className="sm:hidden">Пуск</span>
+                      <span className="hidden sm:inline">{tr.runBlockBtn}</span>
+                      <span className="sm:hidden">{tr.runShort}</span>
                     </button>
 
                     {!isSchema && (
@@ -982,7 +1238,7 @@ export default function SqlLab() {
                         disabled={phase !== 'ready' || isRunning || runningAll}
                         onClick={() => runOneBlock(blk.id, true)}
                         className="px-2 py-1 rounded-lg bg-[#222a36] hover:bg-sky-700 text-sky-300 hover:text-white text-[11px] font-mono font-bold hidden sm:flex items-center gap-1 shrink-0"
-                        title="План выполнения запроса (EXPLAIN ANALYZE)"
+                        title={tr.explainTitle}
                       >
                         <SearchCode size={12} /> EXPLAIN
                       </button>
@@ -992,7 +1248,7 @@ export default function SqlLab() {
                       <button
                         type="button"
                         onClick={() => removeBlock(blk.id)}
-                        title="Удалить блок"
+                        title={tr.deleteBlockTitle}
                         className="p-1.5 rounded-lg hover:bg-rose-900/50 text-slate-400 hover:text-rose-300 shrink-0"
                       >
                         <Trash2 size={13} />
@@ -1000,7 +1256,6 @@ export default function SqlLab() {
                     )}
                   </div>
 
-                  {/* Код SQL */}
                   {!isCollapsed && (
                     <div style={{ height: calcEditorHeight(blk.sql) }} className="relative bg-[#1e1e1e]">
                       {editorsReady ? (
@@ -1013,7 +1268,7 @@ export default function SqlLab() {
                           onMount={mountEditor(blk.id)}
                           theme="vs-dark"
                           options={editorOpts}
-                          loading={<div className="flex items-center justify-center h-full text-slate-500 text-xs">Загрузка редактора…</div>}
+                          loading={<div className="flex items-center justify-center h-full text-slate-500 text-xs">{tr.loadingEditor}</div>}
                         />
                       ) : (
                         <pre className="h-full overflow-hidden p-3 text-xs font-mono text-slate-400 whitespace-pre-wrap">{blk.sql}</pre>
@@ -1021,14 +1276,13 @@ export default function SqlLab() {
                     </div>
                   )}
 
-                  {/* Результат прямо под блоком */}
                   {out && (
                     <div className="p-3 bg-[#0f141b] border-t border-[#242d3a] space-y-2.5">
                       {out.error && (
                         <div className="rounded-lg border border-rose-800/70 bg-rose-950/40 p-3 text-xs space-y-1.5">
                           <div className="flex items-center gap-2 text-rose-300 font-bold">
                             <AlertTriangle size={14} className="shrink-0" />
-                            <span>Ошибка PostgreSQL</span>
+                            <span>{tr.pgErrorTitle}</span>
                             {out.error.code && (
                               <span className="px-1.5 py-0.5 rounded bg-rose-900/60 font-mono text-[10px]">
                                 {out.error.code}
@@ -1036,7 +1290,7 @@ export default function SqlLab() {
                             )}
                             {out.error.line && (
                               <span className="ml-auto font-mono text-[11px] text-amber-300">
-                                строка {out.error.line}, кол. {out.error.col}
+                                {tr.lineCol(out.error.line, out.error.col)}
                               </span>
                             )}
                           </div>
@@ -1047,7 +1301,7 @@ export default function SqlLab() {
                             </pre>
                           )}
                           {out.error.detail && <div className="text-[11px] text-slate-300">{out.error.detail}</div>}
-                          {out.error.hint && <div className="text-[11px] text-sky-300">Подсказка: {out.error.hint}</div>}
+                          {out.error.hint && <div className="text-[11px] text-sky-300">{tr.hintLabel} {out.error.hint}</div>}
                         </div>
                       )}
 
@@ -1056,8 +1310,8 @@ export default function SqlLab() {
                           <CircleCheck size={13} />
                           <span>
                             {isSchema
-                              ? `Готово: создано таблиц — ${tables.length} (${tables.map(t => t.name).join(', ') || 'нет'})`
-                              : out.notices.map(n => `${n.command}${n.rowCount ? ` (${n.rowCount})` : ''}`).join(' · ') || 'Выполнено успешно'}
+                              ? tr.schemaReady(tables.length, tables.map(t => t.name).join(', ') || tr.noneLabel)
+                              : out.notices.map(n => `${n.command}${n.rowCount ? ` (${n.rowCount})` : ''}`).join(' · ') || tr.execSuccess}
                           </span>
                         </div>
                       )}
@@ -1071,14 +1325,13 @@ export default function SqlLab() {
               )
             })}
 
-            {/* Кнопка добавить ещё запрос */}
             <div className="flex justify-center pt-1">
               <button
                 type="button"
                 onClick={() => addQueryBlock()}
                 className="px-4 py-2 rounded-xl bg-[#1a222d] hover:bg-sky-600 border border-[#303a49] hover:border-sky-500 text-slate-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition"
               >
-                <Plus size={14} /> Добавить ещё SQL-запрос
+                <Plus size={14} /> {tr.addQueryBtn}
               </button>
             </div>
           </div>
@@ -1094,7 +1347,7 @@ export default function SqlLab() {
           <div className="w-full max-w-4xl max-h-[85vh] rounded-2xl border border-[#30363d] bg-[#0d1117] shadow-2xl flex flex-col overflow-hidden">
             <div className="px-4 py-3 bg-[#161b22] border-b border-[#30363d] flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
-                <GitFork size={16} className="text-sky-400" /> ER-схема базы данных
+                <GitFork size={16} className="text-sky-400" /> {tr.erModalTitle}
               </div>
               <button
                 type="button"

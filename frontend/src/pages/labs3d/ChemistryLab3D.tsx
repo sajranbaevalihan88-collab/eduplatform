@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import * as THREE from 'three'
 import { ArrowLeft, CheckCircle2, Flame, FlaskConical, HelpCircle, Sparkles, Trash2, Volume2, VolumeX, Wind } from 'lucide-react'
 import { Lab3DContext, Lab3DViewport, loadGLB } from './components/Lab3DViewport'
+import { LabLMSBar } from './components/LabLMSBar'
 import { loadCompletedTasks, resetCompletedTasks, saveCompletedTasks } from './components/labStorage'
 import {
   makeBeakerScaleTexture,
@@ -822,6 +823,14 @@ export default function ChemistryLab3D() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <LabLMSBar
+            labSlug="chemistry"
+            labTitle="Химическая 3D-лаборатория"
+            tasksCompleted={doneIds.length}
+            totalTasks={tasks.length}
+            details={{ reactions_logged: log.length }}
+            theme="auto"
+          />
           <button
             type="button"
             onClick={startMystery}

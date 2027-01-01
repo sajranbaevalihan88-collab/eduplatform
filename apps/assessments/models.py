@@ -15,6 +15,9 @@ class Test(models.Model):
     pass_score = models.PositiveIntegerField(default=50, help_text="% для прохождения")
     time_limit = models.PositiveIntegerField(default=0, help_text="минуты, 0 = без лимита")
     time_per_question = models.PositiveIntegerField(default=30, help_text="секунд на вопрос при прохождении, 0 = без лимита (антиспид-чит)")
+    allow_retake = models.BooleanField(default=False, help_text='Тренировочный режим: можно пересдавать несколько раз')
+    max_attempts = models.PositiveSmallIntegerField(default=1, help_text='Максимум попыток (0 = без ограничений при allow_retake=True)')
+    show_explanations = models.BooleanField(default=True, help_text='Показывать правильные ответы и пояснения после сдачи')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -42,6 +45,7 @@ class Question(models.Model):
     points = models.PositiveIntegerField(default=1)
     order = models.PositiveIntegerField(default=0)
     explanation = models.TextField(blank=True)
+    image_url = models.CharField(max_length=500, blank=True, default='', help_text='URL картинки к вопросу (MediaBlob / media)')
 
     class Meta:
         ordering = ['order']
@@ -70,6 +74,7 @@ class AnswerOption(models.Model):
 class TestAttempt(models.Model):
     test = models.ForeignKey(Test, on_delete=models.CASCADE, related_name='attempts')
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, related_name='attempts')
+    attempt_number = models.PositiveSmallIntegerField(default=1)
     score = models.FloatField(default=0)
     max_score = models.FloatField(default=0)
     passed = models.BooleanField(default=False)
@@ -85,13 +90,6 @@ class TestAttempt(models.Model):
             models.Index(fields=['test', 'user', '-created_at'], name='attempt_test_usr_dt_idx'),
             models.Index(fields=['user', '-created_at'], name='attempt_usr_dt_idx'),
             models.Index(fields=['test', '-created_at'], name='attempt_test_dt_idx'),
-        ]
-        constraints = [
-            models.UniqueConstraint(
-                fields=['test', 'user'],
-                condition=models.Q(user__isnull=False),
-                name='uniq_test_attempt_user',
-            ),
         ]
 
     def __str__(self):

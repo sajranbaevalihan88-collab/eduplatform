@@ -381,10 +381,42 @@ const SlideThumbItem = memo(function SlideThumbItem({
 export default function PresentationEditor() {
   const { t, lang } = useLang()
   const PUI = {
-    ru: { imp: 'Импорт', prev: 'Предпросмотр', show: 'Слайд-шоу', full: 'На весь', exit: 'Выйти', home: 'Главная', insert: 'Вставка', design: 'Дизайн', trans: 'Переходы', anim: 'Анимации', pub: 'Публичная', priv: 'Приватная' },
-    en: { imp: 'Import', prev: 'Preview', show: 'Slideshow', full: 'Fullscreen', exit: 'Exit', home: 'Home', insert: 'Insert', design: 'Design', trans: 'Transitions', anim: 'Animations', pub: 'Public', priv: 'Private' },
-    kg: { imp: 'Импорт', prev: 'Алдын ала', show: 'Слайд-шоу', full: 'Толук экран', exit: 'Чыгуу', home: 'Башкы', insert: 'Киргизүү', design: 'Дизайн', trans: 'Өтүүлөр', anim: 'Анимация', pub: 'Ачык', priv: 'Жеке' },
-  }[lang] || { imp: 'Импорт', prev: 'Предпросмотр', show: 'Слайд-шоу', full: 'На весь', exit: 'Выйти', home: 'Главная', insert: 'Вставка', design: 'Дизайн', trans: 'Переходы', anim: 'Анимации', pub: 'Публичная', priv: 'Приватная' }
+    ru: {
+      imp: 'Импорт', prev: 'Предпросмотр', show: 'Слайд-шоу', full: 'На весь', exit: 'Выйти',
+      home: 'Главная', insert: 'Вставка', design: 'Дизайн', trans: 'Переходы', anim: 'Анимации',
+      pub: 'Публичная', priv: 'Приватная',
+      htmlBtn: 'Скачать офлайн (HTML)', htmlExporting: 'Экспорт…',
+      htmlTitle: 'Скачать автономный HTML-файл — открывается в любом браузере без интернета',
+      htmlOk: (n: string) => `Скачан офлайн-файл «${n}.html»`,
+      htmlErr: 'Не удалось экспортировать офлайн HTML',
+    },
+    en: {
+      imp: 'Import', prev: 'Preview', show: 'Slideshow', full: 'Fullscreen', exit: 'Exit',
+      home: 'Home', insert: 'Insert', design: 'Design', trans: 'Transitions', anim: 'Animations',
+      pub: 'Public', priv: 'Private',
+      htmlBtn: 'Download Offline (HTML)', htmlExporting: 'Exporting…',
+      htmlTitle: 'Download standalone offline HTML presentation — works without internet',
+      htmlOk: (n: string) => `Downloaded offline file "${n}.html"`,
+      htmlErr: 'Failed to export offline HTML',
+    },
+    kg: {
+      imp: 'Импорт', prev: 'Алдын ала', show: 'Слайд-шоу', full: 'Толук экран', exit: 'Чыгуу',
+      home: 'Башкы', insert: 'Киргизүү', design: 'Дизайн', trans: 'Өтүүлөр', anim: 'Анимация',
+      pub: 'Ачык', priv: 'Жеке',
+      htmlBtn: 'Офлайн жүктөө (HTML)', htmlExporting: 'Жүктөлүүдө…',
+      htmlTitle: 'Интернетсиз каалаган браузерде ачылуучу автономдуу HTML-презентацияны жүктөө',
+      htmlOk: (n: string) => `Офлайн-файл «${n}.html» жүктөлдү`,
+      htmlErr: 'Офлайн HTML экспорттоо ишке ашкан жок',
+    },
+  }[lang] || {
+    imp: 'Импорт', prev: 'Предпросмотр', show: 'Слайд-шоу', full: 'На весь', exit: 'Выйти',
+    home: 'Главная', insert: 'Вставка', design: 'Дизайн', trans: 'Переходы', anim: 'Анимации',
+    pub: 'Публичная', priv: 'Приватная',
+    htmlBtn: 'Скачать офлайн (HTML)', htmlExporting: 'Экспорт…',
+    htmlTitle: 'Скачать автономный HTML-файл — открывается в любом браузере без интернета',
+    htmlOk: (n: string) => `Скачан офлайн-файл «${n}.html»`,
+    htmlErr: 'Не удалось экспортировать офлайн HTML',
+  }
 
   const { id } = useParams()
   const nav = useNavigate()
@@ -1538,6 +1570,58 @@ export default function PresentationEditor() {
   }
 
   const [exportingPptx, setExportingPptx] = useState(false)
+  const [exportingHtml, setExportingHtml] = useState(false)
+
+  // ==================== АВТОНОМНЫЙ ОФЛАЙН HTML-ЭКСПОРТ ====================
+  const exportSlidesOfflineHtml = async () => {
+    if (exportingHtml) return
+    setExportingHtml(true)
+    try {
+      const presId = id || importedId
+      let res
+      if (presId && !dirty) {
+        res = await client.get(`/presentations/${presId}/export-html/`, { responseType: 'blob' })
+      } else {
+        const exportPayload = slides.map((s: any, i: number) => ({
+          ...s,
+          order: i,
+          background_type: s.backgroundType || s.background_type || 'solid',
+          bg_image: s.bgImage || s.bg_image || '',
+        }))
+        res = await client.post(
+          '/presentations/export-html/',
+          { title: title || 'Презентация', description: desc || '', slides: exportPayload },
+          { responseType: 'blob' }
+        )
+      }
+      const blob = new Blob([res.data], { type: 'text/html; charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      const cleanName = (title || 'presentation').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'presentation'
+      a.download = `${cleanName}.html`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10000)
+      toast(PUI.htmlOk(cleanName), 'success')
+    } catch (e: any) {
+      let msg = PUI.htmlErr
+      try {
+        const d = e?.response?.data
+        if (d instanceof Blob) {
+          const txt = await d.text()
+          const parsed = JSON.parse(txt)
+          msg = parsed?.error || parsed?.detail || msg
+        } else if (d?.error || d?.detail) {
+          msg = d.error || d.detail
+        }
+      } catch { }
+      toast(msg, 'error')
+    } finally {
+      setExportingHtml(false)
+    }
+  }
 
   // ==================== ЭКСПОРТ В НАСТОЯЩИЙ .PPTX ====================
   const exportSlidesPptx = async () => {
@@ -2074,10 +2158,20 @@ export default function PresentationEditor() {
           type="button"
           onClick={exportSlidesPptx}
           disabled={exportingPptx}
-          className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1 hover:bg-emerald-100 disabled:opacity-50"
+          className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 disabled:opacity-50"
           title="Скачать настоящий файл PowerPoint (.pptx) со слайдами, таблицами, фигурами и диаграммами"
         >
           <Download size={13} /> {exportingPptx ? 'Экспорт…' : 'Скачать .pptx'}
+        </button>
+        <button
+          type="button"
+          data-testid="pe-export-html-btn"
+          onClick={exportSlidesOfflineHtml}
+          disabled={exportingHtml}
+          className="px-2.5 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1 hover:bg-sky-100 dark:hover:bg-sky-900/50 disabled:opacity-50"
+          title={PUI.htmlTitle}
+        >
+          <Download size={13} /> {exportingHtml ? PUI.htmlExporting : PUI.htmlBtn}
         </button>
         <button
           type="button"

@@ -3,9 +3,58 @@ import { Link } from 'react-router-dom'
 import { Award, Code2, Languages, ArrowRight, CheckCircle2, Globe, Mic } from 'lucide-react'
 import client from '../../api/client'
 import { getRole } from '../../utils/role'
+import { useLang, type Lang } from '../../context/LangContext'
 import { DuoProfile, TopStatsBar } from '../../components/duolingo/TopStatsBar'
 
+const TR: Record<Lang, {
+  loadErr: string
+  badge: string
+  title: string
+  subtitle: string
+  studioBtn: string
+  certBadge: string
+  progress: string
+  continuePath: string
+  startCourse: string
+}> = {
+  ru: {
+    loadErr: 'Не удалось загрузить курсы',
+    badge: 'EduPlatform · Игровая траектория (A1 → C2)',
+    title: 'Интерактивные курсы',
+    subtitle: '1000 уровней шаг за шагом: Python с живым редактором кода, Кыргызский и Английский с озвучкой, микрофоном и именными сертификатами.',
+    studioBtn: 'Студия озвучки КР',
+    certBadge: 'Сертификат',
+    progress: 'Прогресс',
+    continuePath: 'Продолжить путь',
+    startCourse: 'Начать курс',
+  },
+  kg: {
+    loadErr: 'Курстар жүктөлгөн жок',
+    badge: 'EduPlatform · Оюн траекториясы (A1 → C2)',
+    title: 'Интерактивдүү курстар',
+    subtitle: 'Кадам сайын 1000 деңгээл: жандуу код түзөткүчү бар Python, үн коштоосу, микрофон жана жеке сертификаттары бар Кыргыз жана Англис тилдери.',
+    studioBtn: 'Кыргызча үн студиясы',
+    certBadge: 'Сертификат',
+    progress: 'Жетишкендик',
+    continuePath: 'Жолду улантуу',
+    startCourse: 'Курсту баштоо',
+  },
+  en: {
+    loadErr: 'Failed to load courses',
+    badge: 'EduPlatform · Gamified Learning Path (A1 → C2)',
+    title: 'Interactive Courses',
+    subtitle: '1000 levels step by step: Python with a live code editor, plus Kyrgyz and English with voice audio, microphone speaking drills, and verified certificates.',
+    studioBtn: 'Kyrgyz Voice Studio',
+    certBadge: 'Certificate',
+    progress: 'Progress',
+    continuePath: 'Continue path',
+    startCourse: 'Start course',
+  },
+}
+
 export default function DuoCoursesHome() {
+  const { lang } = useLang()
+  const tr = TR[lang] || TR.ru
   const [profile, setProfile] = useState<DuoProfile | null>(null)
   const [courses, setCourses] = useState<any[]>([])
   const [err, setErr] = useState('')
@@ -19,19 +68,19 @@ export default function DuoCoursesHome() {
         setProfile(r.data.profile)
         setCourses(r.data.courses || [])
       })
-      .catch((e) => setErr(e?.response?.data?.error || 'Не удалось загрузить курсы'))
-  }, [])
+      .catch((e) => setErr(e?.response?.data?.error || tr.loadErr))
+  }, [tr.loadErr])
 
   return (
     <div className="max-w-5xl mx-auto p-3 sm:p-6 space-y-5 sm:space-y-6">
       <div className="rounded-3xl bg-gradient-to-br from-emerald-600 via-teal-600 to-indigo-700 p-5 sm:p-8 text-white shadow-lg flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <div className="text-xs font-bold uppercase tracking-wider text-white/80 mb-1">
-            EduPlatform · Игровая траектория (A1 → C2)
+            {tr.badge}
           </div>
-          <h1 className="text-2xl sm:text-4xl font-extrabold">Интерактивные курсы</h1>
+          <h1 className="text-2xl sm:text-4xl font-extrabold">{tr.title}</h1>
           <p className="text-sm sm:text-base text-white/85 mt-2 max-w-2xl">
-            1000 уровней шаг за шагом: Python с живым редактором кода, Кыргызский и Английский с озвучкой, микрофоном и именными сертификатами.
+            {tr.subtitle}
           </p>
         </div>
         {canStudio && (
@@ -39,7 +88,7 @@ export default function DuoCoursesHome() {
             to="/duo-studio"
             className="px-4 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0 border border-white/25"
           >
-            <Mic size={15} /> Студия озвучки КР
+            <Mic size={15} /> {tr.studioBtn}
           </Link>
         )}
       </div>
@@ -70,7 +119,7 @@ export default function DuoCoursesHome() {
                       to={`/duo-verify/${c.certificate_code}`}
                       className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-xs font-bold"
                     >
-                      <Award size={14} /> Сертификат
+                      <Award size={14} /> {tr.certBadge}
                     </Link>
                   )}
                 </div>
@@ -78,7 +127,7 @@ export default function DuoCoursesHome() {
                 <p className="text-sm text-slate-600 dark:text-slate-400">{c.description}</p>
                 <div className="space-y-1">
                   <div className="flex justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
-                    <span>Прогресс: {c.completed_nodes} / {c.total_nodes}</span>
+                    <span>{tr.progress}: {c.completed_nodes} / {c.total_nodes}</span>
                     <span>{pct}%</span>
                   </div>
                   <div className="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -93,7 +142,7 @@ export default function DuoCoursesHome() {
                   data-testid={`open-course-${c.slug}`}
                   className="flex-1 py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition"
                 >
-                  {pct > 0 ? 'Продолжить путь' : 'Начать курс'} <ArrowRight size={16} />
+                  {pct > 0 ? tr.continuePath : tr.startCourse} <ArrowRight size={16} />
                 </Link>
                 {c.completed_nodes === c.total_nodes && c.total_nodes > 0 && (
                   <span className="text-emerald-600 flex items-center gap-1 text-xs font-bold">

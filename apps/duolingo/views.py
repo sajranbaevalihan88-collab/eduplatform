@@ -31,7 +31,7 @@ from .curriculum_1000 import (
     get_level_spec,
 )
 from .seed_data import seed_all_courses
-from .tts_service import phrase_digest, resolve_audio
+from .tts_service import TTSUnavailableError, phrase_digest, resolve_audio
 
 
 def _get_profile(request) -> LearnerProfile:
@@ -410,10 +410,22 @@ def tts_audio_view(request):
     lang = str(request.query_params.get('lang') or 'en').strip().lower()
     if not text:
         return Response({'error': 'Укажите параметр text'}, status=status.HTTP_400_BAD_REQUEST)
+    clean_text, norm_lang, _ = phrase_digest(text, lang)
     try:
         raw_bytes, file_path, content_type = resolve_audio(text, lang=lang)
-    except Exception as exc:
-        return Response({'error': f'Ошибка озвучки: {exc}'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    except ValueError as exc:
+        return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    except (TTSUnavailableError, Exception) as exc:
+        return Response(
+            {
+                'ok': False,
+                'fallback': 'browser_tts',
+                'lang': norm_lang,
+                'text': clean_text,
+                'reason': str(exc) or 'Server TTS unavailable',
+            },
+            status=status.HTTP_200_OK,
+        )
 
     if raw_bytes is not None:
         resp = HttpResponse(raw_bytes, content_type=content_type)
@@ -426,18 +438,40 @@ def tts_audio_view(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def asr_check_view(request):
-    from .asr_service import transcribe_and_evaluate
+    from .asr_service import evaluate_speech, transcribe_and_evaluate
 
     audio_file = request.FILES.get('audio')
     target_text = str(request.data.get('target_text') or '').strip()
+    transcript = request.data.get('transcript')
     lang = str(request.data.get('lang') or 'en').strip().lower()
-    if not audio_file or not target_text:
-        return Response({'error': 'Передайте audio и target_text'}, status=status.HTTP_400_BAD_REQUEST)
-    try:
-        res = transcribe_and_evaluate(audio_file.read(), audio_file.name or 'speech.webm', lang, target_text)
+    norm_lang = 'en' if lang.startswith('en') else 'ky'
+
+    if not target_text:
+        return Response({'error': 'Передайте target_text'}, status=status.HTTP_400_BAD_REQUEST)
+
+    if transcript is not None and not audio_file:
+        res = evaluate_speech(str(transcript), target_text)
+        res['ok'] = True
+        res['engine'] = 'browser-speech-recognition'
         return Response(res)
+
+    if not audio_file:
+        return Response({'error': 'Передайте audio или transcript и target_text'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        res = transcribe_and_evaluate(audio_file.read(), audio_file.name or 'speech.webm', norm_lang, target_text)
+        return Response(res, status=status.HTTP_200_OK)
     except Exception as exc:
-        return Response({'error': f'{exc}'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response(
+            {
+                'ok': False,
+                'fallback': 'browser_asr',
+                'lang': norm_lang,
+                'target_text': target_text,
+                'reason': str(exc) or 'Server ASR unavailable',
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 @api_view(['GET'])

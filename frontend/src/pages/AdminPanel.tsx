@@ -2,12 +2,57 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import client from '../api/client'
 import { toast } from '../context/UIContext'
+import { useLang } from '../context/LangContext'
 import {
   Shield, ShieldCheck, ShieldAlert, Users, UserPlus, GraduationCap, BookOpen,
   FlaskConical, Layers, Search, RefreshCw, Ban, CheckCircle2, KeyRound, Trash2,
   Unlock, Eye, EyeOff, Link2, Unlink, AlertTriangle, Activity, Clock,
-  ExternalLink, Lock, Sparkles, X, Filter, MessageSquare,
+  ExternalLink, Lock, Sparkles, X, Filter, MessageSquare, Mail, Pencil, MapPin, School,
 } from 'lucide-react'
+
+const AD_DICT = {
+  ru: {
+    email_ph: 'Email (для входа по коду и сброса)',
+    grade_ph: 'Класс (напр. 9А)',
+    school_ph: 'Школа',
+    region_ph: 'Область / город',
+    tg_ph: 'Telegram Chat ID',
+    no_email: 'без email',
+    edit_user: 'Редактировать данные',
+    save_changes: 'Сохранить',
+    cancel: 'Отмена',
+    email_invalid: 'Введите корректный email',
+    updated_ok: 'Данные пользователя обновлены',
+  },
+  kg: {
+    email_ph: 'Email (код менен кирүү жана калыбына келтирүү)',
+    grade_ph: 'Класс (мис. 9А)',
+    school_ph: 'Мектеп',
+    region_ph: 'Облус / шаар',
+    tg_ph: 'Telegram Chat ID',
+    no_email: 'email жок',
+    edit_user: 'Маалыматты оңдоо',
+    save_changes: 'Сактоо',
+    cancel: 'Жокко чыгаруу',
+    email_invalid: 'Туура email жазыңыз',
+    updated_ok: 'Колдонуучунун маалыматы жаңыланды',
+  },
+  en: {
+    email_ph: 'Email (for code sign-in & recovery)',
+    grade_ph: 'Grade (e.g. 9A)',
+    school_ph: 'School name',
+    region_ph: 'Region / city',
+    tg_ph: 'Telegram Chat ID',
+    no_email: 'no email',
+    edit_user: 'Edit details',
+    save_changes: 'Save',
+    cancel: 'Cancel',
+    email_invalid: 'Enter a valid email address',
+    updated_ok: 'User details updated',
+  },
+} as const
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 type AdminTab = 'overview' | 'users' | 'parents' | 'moderation' | 'security'
 type ModKind = 'classrooms' | 'lessons' | 'tests'
@@ -62,6 +107,8 @@ function genPassword() {
 }
 
 export default function AdminPanel() {
+  const { lang } = useLang()
+  const at = AD_DICT[lang] || AD_DICT.ru
   const [me, setMe] = useState<any>(() => {
     try { const raw = localStorage.getItem('user'); return raw ? JSON.parse(raw) : null } catch { return null }
   })
@@ -86,9 +133,31 @@ export default function AdminPanel() {
   const [pwVisible, setPwVisible] = useState(true)
   const [pwBusy, setPwBusy] = useState(false)
 
+  // Inline user edit (email, name, grade, school, region, telegram)
+  const [editUserId, setEditUserId] = useState<number | null>(null)
+  const [editForm, setEditForm] = useState({
+    first_name: '',
+    last_name: '',
+    email: '',
+    grade: '',
+    school_name: '',
+    region: '',
+    telegram_chat_id: '',
+  })
+
   // Create user modal
   const [createOpen, setCreateOpen] = useState(false)
-  const [createForm, setCreateForm] = useState({ username: '', first_name: '', last_name: '', role: 'student', password: '' })
+  const [createForm, setCreateForm] = useState({
+    username: '',
+    first_name: '',
+    last_name: '',
+    email: '',
+    grade: '',
+    school_name: '',
+    region: '',
+    role: 'student',
+    password: '',
+  })
   const [createBusy, setCreateBusy] = useState(false)
 
   // Parents tab
@@ -97,7 +166,7 @@ export default function AdminPanel() {
   const [linkParent, setLinkParent] = useState('')
   const [linkStudent, setLinkStudent] = useState('')
   const [linkBusy, setLinkBusy] = useState(false)
-  const [newParent, setNewParent] = useState({ username: '', first_name: '', password: '' })
+  const [newParent, setNewParent] = useState({ username: '', first_name: '', email: '', password: '' })
   const [newParentBusy, setNewParentBusy] = useState(false)
 
   // Moderation tab
@@ -277,17 +346,22 @@ export default function AdminPanel() {
     if (createBusy) return
     if (createForm.username.trim().length < 3) { toast('Логин должен быть не короче 3 символов', 'error'); return }
     if (createForm.password.length < 8) { toast('Пароль должен быть не короче 8 символов', 'error'); return }
+    if (createForm.email.trim() && !EMAIL_RE.test(createForm.email.trim())) { toast(at.email_invalid, 'error'); return }
     setCreateBusy(true)
     try {
       await client.post('/admin/users/create/', {
         username: createForm.username.trim(),
         first_name: createForm.first_name.trim(),
         last_name: createForm.last_name.trim(),
+        email: createForm.email.trim().toLowerCase(),
+        grade: createForm.grade.trim(),
+        school_name: createForm.school_name.trim(),
+        region: createForm.region.trim(),
         role: createForm.role,
         password: createForm.password,
       })
       toast(`Пользователь @${createForm.username.trim()} создан`, 'success')
-      setCreateForm({ username: '', first_name: '', last_name: '', role: 'student', password: '' })
+      setCreateForm({ username: '', first_name: '', last_name: '', email: '', grade: '', school_name: '', region: '', role: 'student', password: '' })
       setCreateOpen(false)
       loadUsers()
       loadOverview()
@@ -297,6 +371,49 @@ export default function AdminPanel() {
     setCreateBusy(false)
   }
 
+  const openEditUser = (u: any) => {
+    if (editUserId === u.id) {
+      setEditUserId(null)
+      return
+    }
+    setPwTarget(null)
+    setEditUserId(u.id)
+    setEditForm({
+      first_name: u.first_name || '',
+      last_name: u.last_name || '',
+      email: u.email || '',
+      grade: u.grade || '',
+      school_name: u.school_name || '',
+      region: u.region || '',
+      telegram_chat_id: u.telegram_chat_id || '',
+    })
+  }
+
+  const handleSaveEditUser = async (u: any) => {
+    if (editForm.email.trim() && !EMAIL_RE.test(editForm.email.trim())) {
+      toast(at.email_invalid, 'error')
+      return
+    }
+    setBusyUserId(u.id)
+    try {
+      await client.patch(`/admin/users/${u.id}/`, {
+        first_name: editForm.first_name.trim(),
+        last_name: editForm.last_name.trim(),
+        email: editForm.email.trim().toLowerCase(),
+        grade: editForm.grade.trim(),
+        school_name: editForm.school_name.trim(),
+        region: editForm.region.trim(),
+        telegram_chat_id: editForm.telegram_chat_id.trim(),
+      })
+      toast(`${at.updated_ok} (@${u.username})`, 'success')
+      setEditUserId(null)
+      await loadUsers()
+    } catch (e: any) {
+      toast(e?.response?.data?.error || e?.response?.data?.detail || 'Ошибка обновления', 'error')
+    }
+    setBusyUserId(null)
+  }
+
   // --- Parent actions ---
   const handleCreateParent = async () => {
     if (newParentBusy) return
@@ -304,15 +421,20 @@ export default function AdminPanel() {
       toast('Укажите логин (от 3 символов) и пароль (от 8 символов)', 'error')
       return
     }
+    if (newParent.email.trim() && !EMAIL_RE.test(newParent.email.trim())) {
+      toast(at.email_invalid, 'error')
+      return
+    }
     setNewParentBusy(true)
     try {
       await client.post('/auth/parents/create/', {
         username: newParent.username.trim(),
         first_name: newParent.first_name.trim(),
+        email: newParent.email.trim().toLowerCase(),
         password: newParent.password,
       })
       toast(`Родитель @${newParent.username.trim()} создан`, 'success')
-      setNewParent({ username: '', first_name: '', password: '' })
+      setNewParent({ username: '', first_name: '', email: '', password: '' })
       loadParents()
     } catch (e: any) {
       toast(e?.response?.data?.error || 'Не удалось создать родителя', 'error')
@@ -597,11 +719,18 @@ export default function AdminPanel() {
                 </h2>
                 <button onClick={() => setCreateOpen(false)} className="p-1 rounded-lg text-slate-400 hover:text-slate-600"><X size={16} /></button>
               </div>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <input
                   value={createForm.username}
                   onChange={e => setCreateForm({ ...createForm, username: e.target.value })}
                   placeholder="Логин (обязательно)"
+                  className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm dark:text-white"
+                />
+                <input
+                  type="email"
+                  value={createForm.email}
+                  onChange={e => setCreateForm({ ...createForm, email: e.target.value })}
+                  placeholder={at.email_ph}
                   className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm dark:text-white"
                 />
                 <input
@@ -626,6 +755,20 @@ export default function AdminPanel() {
                   <option value="parent">Родитель</option>
                   {isSuper && <option value="admin">Администратор</option>}
                 </select>
+                <input
+                  value={createForm.grade}
+                  onChange={e => setCreateForm({ ...createForm, grade: e.target.value })}
+                  placeholder={at.grade_ph}
+                  maxLength={16}
+                  className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm dark:text-white"
+                />
+                <input
+                  value={createForm.school_name}
+                  onChange={e => setCreateForm({ ...createForm, school_name: e.target.value })}
+                  placeholder={at.school_ph}
+                  maxLength={160}
+                  className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm dark:text-white"
+                />
                 <div className="flex gap-1.5">
                   <input
                     value={createForm.password}
@@ -743,9 +886,32 @@ export default function AdminPanel() {
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span>ID {u.id}</span>
-                          {u.email && <span>{u.email}</span>}
+                          {u.email ? (
+                            <span className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-200 font-medium break-all">
+                              <Mail size={11} className="text-indigo-500 shrink-0" /> {u.email}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-slate-400 italic">
+                              <Mail size={11} className="shrink-0" /> {at.no_email}
+                            </span>
+                          )}
+                          {u.grade && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-semibold">
+                              {u.grade}
+                            </span>
+                          )}
+                          {u.school_name && (
+                            <span className="inline-flex items-center gap-1">
+                              <School size={11} className="shrink-0" /> {u.school_name}
+                            </span>
+                          )}
+                          {u.region && (
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin size={11} className="shrink-0" /> {u.region}
+                            </span>
+                          )}
                           <span>Классов: {u.classes_count}</span>
                           {u.role === 'parent' && <span>Детей: {u.children_count}</span>}
                           {u.role === 'student' && u.parents_count > 0 && <span>Родителей: {u.parents_count}</span>}
@@ -804,7 +970,17 @@ export default function AdminPanel() {
                             <button
                               type="button"
                               disabled={busy}
-                              onClick={() => { setPwTarget(pwTarget === u.username ? null : u.username); setPwValue('') }}
+                              onClick={() => openEditUser(u)}
+                              className={`p-2 rounded-lg transition ${editUserId === u.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'}`}
+                              title={at.edit_user}
+                            >
+                              <Pencil size={14} />
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => { setEditUserId(null); setPwTarget(pwTarget === u.username ? null : u.username); setPwValue('') }}
                               className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
                               title="Сменить пароль"
                             >
@@ -828,6 +1004,78 @@ export default function AdminPanel() {
                         )}
                       </div>
                     </div>
+
+                    {/* Inline user edit bar */}
+                    {editUserId === u.id && (
+                      <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                          <input
+                            type="email"
+                            value={editForm.email}
+                            onChange={e => setEditForm({ ...editForm, email: e.target.value })}
+                            placeholder={at.email_ph}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white"
+                          />
+                          <input
+                            value={editForm.first_name}
+                            onChange={e => setEditForm({ ...editForm, first_name: e.target.value })}
+                            placeholder="Имя"
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white"
+                          />
+                          <input
+                            value={editForm.last_name}
+                            onChange={e => setEditForm({ ...editForm, last_name: e.target.value })}
+                            placeholder="Фамилия"
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white"
+                          />
+                          <input
+                            value={editForm.grade}
+                            onChange={e => setEditForm({ ...editForm, grade: e.target.value })}
+                            placeholder={at.grade_ph}
+                            maxLength={16}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white"
+                          />
+                          <input
+                            value={editForm.school_name}
+                            onChange={e => setEditForm({ ...editForm, school_name: e.target.value })}
+                            placeholder={at.school_ph}
+                            maxLength={160}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white"
+                          />
+                          <input
+                            value={editForm.region}
+                            onChange={e => setEditForm({ ...editForm, region: e.target.value })}
+                            placeholder={at.region_ph}
+                            maxLength={80}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs dark:text-white"
+                          />
+                          <input
+                            value={editForm.telegram_chat_id}
+                            onChange={e => setEditForm({ ...editForm, telegram_chat_id: e.target.value })}
+                            placeholder={at.tg_ph}
+                            maxLength={64}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono dark:text-white"
+                          />
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleSaveEditUser(u)}
+                              className="flex-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold disabled:opacity-40"
+                            >
+                              {busy ? '…' : at.save_changes}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditUserId(null)}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold"
+                            >
+                              {at.cancel}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Inline password reset bar */}
                     {pwTarget === u.username && (
@@ -934,7 +1182,7 @@ export default function AdminPanel() {
               <h2 className="font-bold text-slate-900 dark:text-white flex items-center gap-2 text-sm sm:text-base">
                 <UserPlus size={17} className="text-violet-500" /> Быстро создать родителя
               </h2>
-              <div className="grid sm:grid-cols-3 gap-2">
+              <div className="grid sm:grid-cols-2 gap-2">
                 <input
                   value={newParent.username}
                   onChange={e => setNewParent({ ...newParent, username: e.target.value })}
@@ -945,6 +1193,13 @@ export default function AdminPanel() {
                   value={newParent.first_name}
                   onChange={e => setNewParent({ ...newParent, first_name: e.target.value })}
                   placeholder="Имя"
+                  className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm dark:text-white"
+                />
+                <input
+                  type="email"
+                  value={newParent.email}
+                  onChange={e => setNewParent({ ...newParent, email: e.target.value })}
+                  placeholder={at.email_ph}
                   className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm dark:text-white"
                 />
                 <input
@@ -975,8 +1230,14 @@ export default function AdminPanel() {
               {parents.map(p => (
                 <div key={p.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="font-bold text-sm text-slate-900 dark:text-white">
-                      {p.first_name || p.username} <span className="text-xs font-mono text-slate-400">@{p.username}</span>
+                    <div className="font-bold text-sm text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
+                      <span>{p.first_name || p.username}</span>
+                      <span className="text-xs font-mono text-slate-400">@{p.username}</span>
+                      {p.email && (
+                        <span className="inline-flex items-center gap-1 text-xs font-normal text-slate-500 dark:text-slate-400">
+                          <Mail size={11} className="text-indigo-500" /> {p.email}
+                        </span>
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-1.5 mt-2">
                       {(p.children || []).length === 0 ? (

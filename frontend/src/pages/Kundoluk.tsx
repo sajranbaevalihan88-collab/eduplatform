@@ -5,7 +5,8 @@ import { toast } from '../context/UIContext'
 import { useLang } from '../context/LangContext'
 import {
   AlertTriangle, Award, BarChart3, Bell, BookMarked, BookOpen, BookOpenCheck,
-  CalendarClock, ChevronDown, ChevronUp, GraduationCap, HelpCircle, Users, X,
+  CalendarClock, ChevronDown, ChevronUp, Copy, GraduationCap, HelpCircle,
+  Loader2, MessageCircle, Send, Users, X,
 } from 'lucide-react'
 import { extractApiError, isCanceledErr, useKT } from '../components/kundoluk/i18n'
 import JournalTab from '../components/kundoluk/JournalTab'
@@ -16,7 +17,119 @@ import BopNoticesTab from '../components/kundoluk/BopNoticesTab'
 import StudentDiaryView from '../components/kundoluk/StudentDiaryView'
 
 type MainTab = 'journal' | 'quarters' | 'analytics' | 'homeroom' | 'bop'
+type WaLangMode = 'both' | 'ru' | 'kg'
 const VALID_TABS: MainTab[] = ['journal', 'quarters', 'analytics', 'homeroom', 'bop']
+
+const WA_DICT = {
+  ru: {
+    btn: 'Отправить родителю в WhatsApp',
+    btn_short: 'WhatsApp родителю',
+    modal_title: 'Сводка Э-Күндөлүк для родителя в WhatsApp',
+    student_label: 'Ученик',
+    phone_label: 'Телефон родителя (необязательно)',
+    phone_ph: '+996 555 123 456 (или оставьте пустым, чтобы выбрать чат)',
+    lang_label: 'Язык сводки',
+    lang_both: 'RU + KG',
+    preview_label: 'Текст сообщения (можно отредактировать)',
+    open_wa: 'Открыть WhatsApp',
+    copy_btn: 'Копировать',
+    copied: 'Сводка скопирована в буфер обмена',
+    loading: 'Собираем сводку по Э-Күндөлүк…',
+    no_students: 'В выбранном классе пока нет учеников',
+  },
+  kg: {
+    btn: 'Ата-энеге WhatsAppка жөнөтүү',
+    btn_short: 'WhatsApp ата-энеге',
+    modal_title: 'Ата-эне үчүн WhatsAppка Э-Күндөлүк жыйынтыгы',
+    student_label: 'Окуучу',
+    phone_label: 'Ата-эненин телефону (милдеттүү эмес)',
+    phone_ph: '+996 555 123 456 (же бош калтырып чатты тандаңыз)',
+    lang_label: 'Жыйынтык тили',
+    lang_both: 'RU + KG',
+    preview_label: 'Билдирүү тексти (оңдосоңуз болот)',
+    open_wa: 'WhatsApp ачуу',
+    copy_btn: 'Көчүрүү',
+    copied: 'Жыйынтык көчүрүлдү',
+    loading: 'Э-Күндөлүк маалыматы чогултулууда…',
+    no_students: 'Тандалган класста азырынча окуучулар жок',
+  },
+  en: {
+    btn: 'Send to parent via WhatsApp',
+    btn_short: 'WhatsApp Parent',
+    modal_title: 'E-Kundoluk Summary for Parent (WhatsApp)',
+    student_label: 'Student',
+    phone_label: 'Parent phone (optional)',
+    phone_ph: '+996 555 123 456 (or leave blank to choose chat)',
+    lang_label: 'Summary language',
+    lang_both: 'RU + KG',
+    preview_label: 'Message preview (editable)',
+    open_wa: 'Open WhatsApp',
+    copy_btn: 'Copy text',
+    copied: 'Summary copied to clipboard',
+    loading: 'Building E-Kundoluk summary…',
+    no_students: 'No students in the selected class yet',
+  },
+} as const
+
+type WaStudentDigest = {
+  id: number | string
+  fullName: string
+  classroomTitle: string
+  avgGrade: number | null
+  gradesCount: number
+  twosCount: number
+  absencesNb: number
+  hwDone: number
+  hwTotal: number
+  recentMarks: string[]
+}
+
+function buildWhatsAppText(d: WaStudentDigest, year: string, quarter: number, mode: WaLangMode): string {
+  const qRoman = ['I', 'II', 'III', 'IV'][Math.max(0, Math.min(3, quarter - 1))]
+  const avgRu = d.avgGrade !== null ? `${d.avgGrade.toFixed(2)} (оценок: ${d.gradesCount})` : 'нет оценок'
+  const avgKg = d.avgGrade !== null ? `${d.avgGrade.toFixed(2)} (баа саны: ${d.gradesCount})` : 'баа жок'
+  const marksLine = d.recentMarks.length > 0 ? d.recentMarks.slice(-8).join(', ') : ''
+
+  if (mode === 'ru') {
+    const lines = [
+      `📚 Э-Күндөлүк — Сводка успеваемости (${qRoman} четв., ${year})`,
+      `👤 Ученик: ${d.fullName}${d.classroomTitle ? ` (${d.classroomTitle})` : ''}`,
+      `• Средний балл: ${avgRu}`,
+      `• Двойки (2): ${d.twosCount}${d.twosCount > 0 ? ' ⚠️' : ''}`,
+      `• Пропуски (НБ): ${d.absencesNb}`,
+    ]
+    if (d.hwTotal > 0) lines.push(`• Домашние задания: выполнено ${d.hwDone} из ${d.hwTotal}`)
+    if (marksLine) lines.push(`• Последние оценки: ${marksLine}`)
+    lines.push('— Отправлено через EduPlatform · Э-Күндөлүк')
+    return lines.join('\n')
+  }
+
+  if (mode === 'kg') {
+    const lines = [
+      `📚 Э-Күндөлүк — Жетишкендик жыйынтыгы (${qRoman} чейрек, ${year})`,
+      `👤 Окуучу: ${d.fullName}${d.classroomTitle ? ` (${d.classroomTitle})` : ''}`,
+      `• Орточо баа: ${avgKg}`,
+      `• Экилер (2): ${d.twosCount}${d.twosCount > 0 ? ' ⚠️' : ''}`,
+      `• Катышпоо (Кж / НБ): ${d.absencesNb}`,
+    ]
+    if (d.hwTotal > 0) lines.push(`• Үй тапшырмалары: ${d.hwTotal} ичинен ${d.hwDone} аткарылды`)
+    if (marksLine) lines.push(`• Акыркы баалар: ${marksLine}`)
+    lines.push('— EduPlatform · Э-Күндөлүк аркылуу жөнөтүлдү')
+    return lines.join('\n')
+  }
+
+  const lines = [
+    `📚 Э-Күндөлүк — Сводка / Жыйынтык (${qRoman} четв. / чейрек, ${year})`,
+    `👤 ${d.fullName}${d.classroomTitle ? ` (${d.classroomTitle})` : ''}`,
+    `• Средний балл / Орточо баа: ${d.avgGrade !== null ? `${d.avgGrade.toFixed(2)} (${d.gradesCount})` : '—'}`,
+    `• Двойки (2) / Экилер: ${d.twosCount}${d.twosCount > 0 ? ' ⚠️' : ''}`,
+    `• Пропуски (НБ / Кж): ${d.absencesNb}`,
+  ]
+  if (d.hwTotal > 0) lines.push(`• ДЗ / Үй тапшырмасы: ${d.hwDone} / ${d.hwTotal}`)
+  if (marksLine) lines.push(`• Оценки / Баалар: ${marksLine}`)
+  lines.push('— EduPlatform · Э-Күндөлүк')
+  return lines.join('\n')
+}
 
 function normalizeTab(raw?: string | null): MainTab {
   return VALID_TABS.includes(raw as MainTab) ? (raw as MainTab) : 'journal'
@@ -39,6 +152,16 @@ export default function Kundoluk() {
   const [hubVersion, setHubVersion] = useState(0)
   const [showGuide, setShowGuide] = useState(false)
   const nonceRef = useRef(0)
+
+  // WhatsApp Parent Digest modal state
+  const wt = WA_DICT[lang] || WA_DICT.ru
+  const [waOpen, setWaOpen] = useState(false)
+  const [waLoading, setWaLoading] = useState(false)
+  const [waDigests, setWaDigests] = useState<WaStudentDigest[]>([])
+  const [waSelectedId, setWaSelectedId] = useState<string>('')
+  const [waPhone, setWaPhone] = useState('')
+  const [waLang, setWaLang] = useState<WaLangMode>('both')
+  const [waText, setWaText] = useState('')
 
   useEffect(() => {
     document.title = `${kt('title')} — ${t('platform_title')}`
@@ -151,6 +274,139 @@ export default function Kundoluk() {
     }
   }
 
+  const openWhatsAppModal = async () => {
+    setWaOpen(true)
+    setWaLoading(true)
+    setWaDigests([])
+    try {
+      if (boot?.can_edit && classroomId > 0) {
+        const r = await client.get('/kundoluk/journal/', {
+          params: { classroom: classroomId, academic_year: academicYear, quarter },
+        })
+        const jd = r.data || {}
+        const roomTitle = jd.classroom?.title || (boot.classrooms || []).find((c: any) => c.id === classroomId)?.title || ''
+        const lessons = Array.isArray(jd.lessons) ? jd.lessons : []
+        const entries = jd.entries || {}
+        const statsMap = jd.student_stats || {}
+        const hwTotal = lessons.filter((l: any) => l.homework && String(l.homework).trim()).length
+        const built: WaStudentDigest[] = (jd.students || []).map((st: any) => {
+          let twos = 0
+          let nb = 0
+          const marks: string[] = []
+          for (const les of lessons) {
+            const e = entries[`${les.id}:${st.id}`]
+            if (!e) continue
+            if (e.grade != null) {
+              marks.push(e.grade2 != null ? `${e.grade}/${e.grade2}` : String(e.grade))
+              if (Number(e.grade) === 2) twos += 1
+              if (e.grade2 != null && Number(e.grade2) === 2) twos += 1
+            }
+            if (e.attendance === 'absent') nb += 1
+          }
+          const stStat = statsMap[String(st.id)] || {}
+          return {
+            id: st.id,
+            fullName: st.full_name || st.username,
+            classroomTitle: roomTitle,
+            avgGrade: stStat.weighted_avg != null ? Number(stStat.weighted_avg) : null,
+            gradesCount: Number(stStat.grades_count || marks.length),
+            twosCount: twos,
+            absencesNb: nb,
+            hwDone: 0,
+            hwTotal,
+            recentMarks: marks,
+          }
+        })
+        setWaDigests(built)
+        if (built.length > 0) {
+          setWaSelectedId(String(built[0].id))
+          setWaText(buildWhatsAppText(built[0], academicYear, quarter, waLang))
+        } else {
+          setWaSelectedId('')
+          setWaText('')
+        }
+      } else {
+        const targets = boot?.role === 'parent' && (boot.children || []).length > 0
+          ? boot.children
+          : [{ id: boot?.user?.id || 0, username: boot?.user?.username || '', full_name: boot?.user?.full_name || boot?.user?.username || '' }]
+        const results: WaStudentDigest[] = []
+        for (const ch of targets) {
+          try {
+            const r = await client.get('/kundoluk/student_diary/', {
+              params: {
+                student: boot?.role === 'parent' ? ch.username : undefined,
+                academic_year: academicYear,
+                quarter,
+              },
+            })
+            const d = r.data || {}
+            const markRows = d.daily_marks?.rows || []
+            let twos = 0
+            const marks: string[] = []
+            for (const m of markRows) {
+              if (m.grade != null) {
+                marks.push(m.grade2 != null ? `${m.grade}/${m.grade2}` : String(m.grade))
+                if (Number(m.grade) === 2) twos += 1
+                if (m.grade2 != null && Number(m.grade2) === 2) twos += 1
+              }
+            }
+            const hws = d.homeworks || []
+            const hwDone = hws.filter((h: any) => !!h.hw_done).length
+            results.push({
+              id: ch.id || ch.username,
+              fullName: d.student?.full_name || ch.full_name || ch.username,
+              classroomTitle: '',
+              avgGrade: d.daily_marks?.kpi?.avg_grade != null ? Number(d.daily_marks.kpi.avg_grade) : null,
+              gradesCount: Number(d.daily_marks?.kpi?.total_marks || marks.length),
+              twosCount: twos,
+              absencesNb: Number(d.attendance?.kpi?.absent ?? d.attendance?.kpi?.total_missed ?? 0),
+              hwDone,
+              hwTotal: hws.length,
+              recentMarks: marks,
+            })
+          } catch {
+            // пропускаем ребёнка при ошибке загрузки
+          }
+        }
+        setWaDigests(results)
+        if (results.length > 0) {
+          setWaSelectedId(String(results[0].id))
+          setWaText(buildWhatsAppText(results[0], academicYear, quarter, waLang))
+        } else {
+          setWaSelectedId('')
+          setWaText('')
+        }
+      }
+    } catch (e: any) {
+      toast(extractApiError(e, kt('load_error')), 'error')
+    } finally {
+      setWaLoading(false)
+    }
+  }
+
+  const updateWaPreview = (nextId: string, nextLang: WaLangMode) => {
+    const found = waDigests.find(x => String(x.id) === nextId)
+    if (found) setWaText(buildWhatsAppText(found, academicYear, quarter, nextLang))
+  }
+
+  const openWhatsAppLink = () => {
+    if (!waText.trim()) return
+    const phoneDigits = waPhone.replace(/\D/g, '')
+    const base = phoneDigits ? `https://wa.me/${phoneDigits}` : 'https://wa.me/'
+    const url = `${base}?text=${encodeURIComponent(waText)}`
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+
+  const copyWhatsAppText = () => {
+    if (!waText.trim()) return
+    try {
+      navigator.clipboard.writeText(waText)
+      toast(wt.copied, 'success')
+    } catch {
+      toast(wt.copied, 'info')
+    }
+  }
+
   if (loading) {
     return (
       <div className="space-y-4">
@@ -193,6 +449,18 @@ export default function Kundoluk() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={openWhatsAppModal}
+            data-testid="kundoluk-whatsapp-btn"
+            className="px-3 py-2 min-h-[38px] rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 border border-emerald-300/60 shadow-sm flex items-center gap-1.5 transition"
+            title={wt.btn}
+          >
+            <MessageCircle size={14} />
+            <span className="hidden sm:inline">{wt.btn}</span>
+            <span className="sm:hidden">{wt.btn_short}</span>
+          </button>
+
           <button
             type="button"
             aria-expanded={showGuide}
@@ -515,6 +783,146 @@ export default function Kundoluk() {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Модалка «Отправить родителю в WhatsApp» */}
+      {waOpen && (
+        <div
+          className="print:hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={wt.modal_title}
+          onMouseDown={e => { if (e.target === e.currentTarget) setWaOpen(false) }}
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                <MessageCircle size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>{wt.modal_title}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaOpen(false)}
+                aria-label={kt('close')}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto">
+              {waLoading ? (
+                <div className="py-8 flex items-center justify-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                  <Loader2 size={16} className="animate-spin text-emerald-500" />
+                  <span>{wt.loading}</span>
+                </div>
+              ) : waDigests.length === 0 ? (
+                <div className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+                  {wt.no_students}
+                </div>
+              ) : (
+                <>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    {waDigests.length > 1 && (
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                          {wt.student_label}
+                        </label>
+                        <select
+                          value={waSelectedId}
+                          onChange={e => {
+                            setWaSelectedId(e.target.value)
+                            updateWaPreview(e.target.value, waLang)
+                          }}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm dark:text-white"
+                        >
+                          {waDigests.map(d => (
+                            <option key={String(d.id)} value={String(d.id)}>
+                              {d.fullName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div className={waDigests.length <= 1 ? 'sm:col-span-2' : ''}>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        {wt.lang_label}
+                      </label>
+                      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+                        {([
+                          { k: 'both' as WaLangMode, l: wt.lang_both },
+                          { k: 'ru' as WaLangMode, l: 'RU' },
+                          { k: 'kg' as WaLangMode, l: 'KG' },
+                        ]).map(opt => (
+                          <button
+                            key={opt.k}
+                            type="button"
+                            onClick={() => {
+                              setWaLang(opt.k)
+                              updateWaPreview(waSelectedId, opt.k)
+                            }}
+                            className={`py-1.5 rounded-lg text-xs font-bold transition ${
+                              waLang === opt.k
+                                ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-sm'
+                                : 'text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            {opt.l}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      {wt.phone_label}
+                    </label>
+                    <input
+                      type="tel"
+                      value={waPhone}
+                      onChange={e => setWaPhone(e.target.value)}
+                      placeholder={wt.phone_ph}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm dark:text-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                      {wt.preview_label}
+                    </label>
+                    <textarea
+                      rows={8}
+                      value={waText}
+                      onChange={e => setWaText(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm font-sans text-slate-900 dark:text-white leading-relaxed"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={copyWhatsAppText}
+                disabled={!waText.trim()}
+                className="px-4 py-2 min-h-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40"
+              >
+                <Copy size={14} /> {wt.copy_btn}
+              </button>
+              <button
+                type="button"
+                onClick={openWhatsAppLink}
+                disabled={!waText.trim()}
+                className="px-5 py-2 min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-40"
+              >
+                <Send size={14} /> {wt.open_wa}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
